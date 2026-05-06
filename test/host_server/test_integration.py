@@ -23,8 +23,22 @@ class HostServerTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
         if not cls.binary:
-            raise RuntimeError("Binary path not set")
+            cls.binary = os.path.join(root_dir, "build", "host_server", "HostServer")
+        
+        if not os.path.exists(cls.binary):
+            print(f"Binary {cls.binary} missing, attempting to build...")
+            subprocess.run(["bash", "test/run_host_server.sh"], cwd=root_dir, check=True, capture_output=True)
+            
+        if not os.path.exists(cls.binary):
+            raise RuntimeError(f"Binary still missing at {cls.binary}")
+
+        if cls.port is None:
+            s = socket.socket()
+            s.bind(("127.0.0.1", 0))
+            cls.port = s.getsockname()[1]
+            s.close()
         
         # Create temp dir and populate it
         cls.temp_dir = tempfile.mkdtemp(prefix="host_server_test_")
@@ -108,7 +122,10 @@ class HostServerTest(unittest.TestCase):
             with urllib.request.urlopen(req, data=data, timeout=5) as resp:
                 return resp.status, resp.read(), resp.headers
         except urllib.error.HTTPError as e:
-            return e.code, e.read(), e.headers
+            try:
+                return e.code, e.read(), e.headers
+            finally:
+                e.close()
         except urllib.error.URLError as e:
             self.fail(f"Request to {url} failed: {e}")
 
