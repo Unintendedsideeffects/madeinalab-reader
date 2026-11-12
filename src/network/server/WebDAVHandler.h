@@ -19,6 +19,7 @@ class WebDAVHandler : public RequestHandler {
   String _putPath;
   String _putTempPath;
   String _putBackupPath;
+  bool _putOriginAllowed = false;
   bool _putOk = false;
   bool _putExisted = false;
 
