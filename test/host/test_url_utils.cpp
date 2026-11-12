@@ -131,3 +131,17 @@ TEST_CASE("UrlUtils: isForeignHost") {
     CHECK_FALSE(isForeignHost(".local"));
   }
 }
+
+TEST_CASE("UrlUtils: sameOrigin") {
+  CHECK(sameOrigin("https://a.example/x", "https://A.Example/y"));
+  CHECK(sameOrigin("https://a.example", "https://a.example:443/"));
+  CHECK(sameOrigin("http://a.example", "http://a.example:80"));
+  CHECK_FALSE(sameOrigin("https://a.example", "http://a.example"));
+  CHECK_FALSE(sameOrigin("https://a.example", "https://b.example"));
+  CHECK_FALSE(sameOrigin("https://a.example", "https://a.example:8443"));
+  CHECK_FALSE(sameOrigin("https://a.example", "https://a.example.evil.test"));
+  CHECK(sameOrigin("https://user@a.example", "https://a.example"));
+  CHECK(sameOrigin("", ""));
+  CHECK_FALSE(sameOrigin("", "https://a.example"));
+  CHECK_FALSE(sameOrigin("garbage", "garbage"));
+}

@@ -2,6 +2,7 @@
 
 #include <ArduinoJson.h>
 
+#include <string>
 #include <vector>
 
 #include "SettingInfo.h"
@@ -11,7 +12,10 @@ namespace network {
 struct SettingsApplyTally {
   int appliedCount = 0;
   bool updatedKoreaderSettings = false;
+  bool rejectedCredentialRedirect = false;
 };
+
+bool reusesKoreaderPasswordAcrossOrigins(const JsonDocument& doc, const std::string& currentUrl);
 
 // Applies the values in `doc` to the matching entries in `settings` (matched by
 // SettingInfo::key), validating each per its type (TOGGLE/ENUM/VALUE/STRING) and

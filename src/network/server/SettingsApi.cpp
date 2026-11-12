@@ -211,6 +211,10 @@ SettingsApplyResult applySettingsJson(const String& body) {
     return {400, "text/plain", String("Invalid JSON: ") + err.c_str(), 0};
   }
 
+  if (reusesKoreaderPasswordAcrossOrigins(doc, core::FeatureModules::getKoreaderServerUrl())) {
+    return {400, "application/json", "{\"error\":\"koPassword required when koServerUrl changes origin\"}", 0};
+  }
+
   bool hasSleepImages = false;
   bool hasPokedexImages = false;
   SettingInfo fontFamily;
