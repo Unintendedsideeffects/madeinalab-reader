@@ -183,8 +183,9 @@ void TrmnlViewActivity::chargingTick() {
   const bool wifiBackoff = chargingRetryAtMs != 0 && static_cast<int32_t>(millis() - chargingRetryAtMs) < 0;
   switch (terminus_refresh::classifyChargingDashboardTick(
       gpio.isUsbConnected(), features::terminus_sleep::shouldRefreshBeforeSleep(),
-      features::terminus_sleep::fetchBusyOrBackingOff() || wifiBackoff)) {
+      features::terminus_sleep::fetchBusyOrBackingOff() || wifiBackoff, chargingSleepEntered)) {
     case DashboardTick::Sleep:
+      chargingSleepEntered = true;
       // The real sleep screen shows the same cached image, without the radio.
       LOG_INF("TRMNL", "Unplugged; handing the dashboard over to deep sleep");
       enterDeepSleep();

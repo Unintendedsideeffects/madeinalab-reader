@@ -77,6 +77,7 @@ class TrmnlViewActivity final : public Activity {
   // millis() before which charging mode will not retry. A NoWifi refresh never
   // reaches the fetch, so the shared fetch backoff is not armed and the cadence
   // stays "due"; without this every tick would block on another 20 s WiFi join.
+  bool chargingSleepEntered = false;
   uint32_t chargingRetryAtMs = 0;
 
   // Locates the newest /sleep/trmnl_latest.<ext> on the SD card, or clears
