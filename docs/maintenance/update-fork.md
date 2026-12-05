@@ -1,11 +1,6 @@
----
-name: update-repo
-description: Use when updating the crosspoint-reader fork from upstream, especially when the open-x4-sdk submodule also needs to be merged, pushed to the fork, and repointed in the parent repo. Covers safe fork-drift update flow, submodule remote expectations, verification steps, and CI-sensitive checks before push.
----
+# Updating the fork from upstream (maintainer runbook)
 
-# Update Repo
-
-Use this skill for repository maintenance on `crosspoint-reader`, especially when:
+Moved from `.skills/update-repo/SKILL.md` (a path no agent auto-loads). Use it for repository maintenance on `crosspoint-reader`, especially when:
 
 - syncing `fork-drift` with `upstream/master`
 - updating the `open-x4-sdk` submodule
