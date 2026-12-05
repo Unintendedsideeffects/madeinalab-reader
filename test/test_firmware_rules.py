@@ -50,6 +50,10 @@ CASES = [
      "uint32_t v; memcpy(&v, buf, sizeof(v));\n"),
     ("static-const-table", "src/a.cpp", "static const uint8_t LUT[] = {1, 2};\n",
      "static constexpr uint8_t LUT[] = {1, 2};\n"),
+    ("arduino-macro-identifier", "src/a.cpp", 'static constexpr char HEX[] = "0123456789abcdef";\n',
+     'static constexpr char kHexDigits[] = "0123456789abcdef";\n'),
+    ("arduino-macro-identifier", "lib/X/x.cpp", "static const char* const HEX = \"0123\";\n",
+     "Serial.print(value, HEX);\n"),
     ("pragma-once", "src/a.h", "int f();\n", "#pragma once\nint f();\n"),
 ]
 
@@ -114,3 +118,24 @@ def test_ratchet_reports_improvement_and_write_baseline_lowers(tmp_path):
 def test_repo_is_clean_against_its_baseline():
     rc, out = _run(SCRIPT.parents[1])
     assert rc == 0, out
+
+
+def test_baseline_raise_is_detected():
+    old = {"bare-new": {"src/a.cpp": 1}}
+    new = {"bare-new": {"src/a.cpp": 2, "src/b.cpp": 1}, "sdk-bypass": {}}
+    assert rules.baseline_raises(old, new) == [("bare-new", "src/a.cpp", 1, 2), ("bare-new", "src/b.cpp", 0, 1)]
+    assert rules.baseline_raises(new, old) == []
+
+
+def test_against_ref_fails_when_baseline_raised(tmp_path):
+    git = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=tmp_path, check=True, capture_output=True)
+    root = _tree(tmp_path, {"src/a.cpp": "auto* p = new Foo(1);\n"}, baseline={"bare-new": {"src/a.cpp": 1}})
+    git("init", "-q")
+    git("add", "-A")
+    git("commit", "-q", "-m", "base")
+    rc, out = _run(root, "--against", "HEAD")
+    assert rc == 0, out
+    (root / "src/a.cpp").write_text("auto* p = new Foo(1);\nauto* q = new Bar(2);\n")
+    (root / rules.BASELINE_NAME).write_text(json.dumps({"bare-new": {"src/a.cpp": 2}}))
+    rc, out = _run(root, "--against", "HEAD")
+    assert rc == 1 and "baseline-raised" in out, out

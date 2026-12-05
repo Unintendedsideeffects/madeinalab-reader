@@ -121,6 +121,16 @@ RULES: tuple[Rule, ...] = (
         "lookup tables should be `static constexpr` (guaranteed flash placement, compile-time init)",
     ),
     Rule(
+        "arduino-macro-identifier",
+        # Arduino's Print.h does `#define HEX 16` (also DEC/OCT/BIN). A variable of that name compiles
+        # on the host (no Arduino headers) and fails on the device build with "invalid types 'int[int]'".
+        re.compile(
+            r"\b(?:char|int|unsigned|auto|bool|size_t|u?int\d+_t|const|constexpr)\b[\s*&]*(?:const\s+)?(?:HEX|DEC|OCT|BIN)\b\s*(?:\[|=|;|\{)"
+        ),
+        "HEX/DEC/OCT/BIN are Arduino macros (Print.h); a variable with that name only fails on the "
+        "device build. Name it e.g. kHexDigits",
+    ),
+    Rule(
         "pragma-once",
         re.compile(r"^\s*#\s*pragma\s+once\b", re.MULTILINE),
         "headers use #pragma once",
@@ -232,11 +242,39 @@ def compare(current: dict[str, dict[str, int]], baseline: dict[str, dict[str, in
     return regressions, improvements
 
 
+def baseline_raises(old: dict[str, dict[str, int]], new: dict[str, dict[str, int]]) -> list[tuple[str, str, int, int]]:
+    """Entries where `new` allows more violations than `old` (including brand-new entries)."""
+    out: list[tuple[str, str, int, int]] = []
+    for rule_id, files in new.items():
+        for rel, n in files.items():
+            before = old.get(rule_id, {}).get(rel, 0)
+            if n > before:
+                out.append((rule_id, rel, before, n))
+    return out
+
+
+def baseline_at_ref(root: Path, ref: str) -> dict[str, dict[str, int]] | None:
+    import subprocess
+
+    try:
+        out = subprocess.run(
+            ["git", "show", f"{ref}:{BASELINE_NAME}"], cwd=root, capture_output=True, text=True, check=True
+        ).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return json.loads(out)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", type=Path, default=ROOT)
     ap.add_argument("--baseline", type=Path, default=None)
     ap.add_argument("--write-baseline", action="store_true")
+    ap.add_argument(
+        "--against",
+        metavar="REF",
+        help="also fail if the baseline file raises any allowance compared with the copy at REF",
+    )
     args = ap.parse_args(argv)
 
     root = args.root.resolve()
@@ -261,6 +299,13 @@ def main(argv: list[str] | None = None) -> int:
         shown = [h for h in result.hits if h.rule_id == rule_id and h.rel == rel][:5]
         for h in shown:
             print(f"     {rel}:{h.line}: {h.text[:120]}")
+
+    if args.against:
+        old = baseline_at_ref(root, args.against)
+        if old is not None:
+            for rule_id, rel, before, n in baseline_raises(old, baseline):
+                failed = True
+                print(f"FAIL [baseline-raised] {rule_id} {rel}: allowance {before} -> {n} (fix the code instead)")
 
     for bad in tracked_forbidden(root):
         failed = True
