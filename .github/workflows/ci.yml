@@ -159,6 +159,9 @@ jobs:
       - name: Check firmware coding rules (ratchet)
         run: python3 scripts/check_firmware_rules.py
 
+      - name: Check agent-facing instruction files
+        run: python3 scripts/check_agent_docs.py
+
   simulator-smoke-test:
     needs: changes
     if: needs.changes.outputs.simulator == 'true'

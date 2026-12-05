@@ -194,12 +194,14 @@ if [ -n "$STAGED_FEATURE_SYNC" ]; then
     fi
 fi
 
-# Firmware coding rules (ratchet against scripts/firmware_rules_baseline.json).
-# A pure-Python scan of src/ and lib/; takes well under a second.
+# Firmware coding rules (ratchet against scripts/firmware_rules_baseline.json) and
+# agent-facing instruction files (size budget, no stale paths/symbols/line cites).
+# Both are pure-Python scans of the tree and take well under a second.
 if command -v python3 &> /dev/null; then
     python3 scripts/check_firmware_rules.py
+    python3 scripts/check_agent_docs.py
 else
-    echo "Warning: python3 not found, skipping firmware-rule check"
+    echo "Warning: python3 not found, skipping firmware-rule and agent-doc checks"
 fi
 
 # Get staged C/C++ files (excluding lib/EpdFont/builtinFonts/ which are generated)
