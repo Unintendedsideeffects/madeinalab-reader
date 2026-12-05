@@ -22,8 +22,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-ROOT_BUDGET = 4096  # bytes, CLAUDE.md / AGENTS.md each
-SKILL_BUDGET = 3072  # bytes, each .claude/skills/*/SKILL.md
+ROOT_BUDGET = 1024  # bytes, CLAUDE.md / AGENTS.md each (pre-registered ablation: more text did not help)
+SKILL_BUDGET = 1024  # bytes, each .claude/skills/*/SKILL.md (none are kept today)
 
 PATH_EXTS = (".md", ".py", ".sh", ".cpp", ".h", ".hpp", ".c", ".ini", ".yaml", ".yml", ".json", ".csv", ".html")
 LINE_CITATION = re.compile(r"[\w./-]+\.(?:cpp|h|hpp|c|py|sh|ini|md)[:#]L?\d+")
