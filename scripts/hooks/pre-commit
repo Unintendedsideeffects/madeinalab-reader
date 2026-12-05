@@ -194,6 +194,14 @@ if [ -n "$STAGED_FEATURE_SYNC" ]; then
     fi
 fi
 
+# Firmware coding rules (ratchet against scripts/firmware_rules_baseline.json).
+# A pure-Python scan of src/ and lib/; takes well under a second.
+if command -v python3 &> /dev/null; then
+    python3 scripts/check_firmware_rules.py
+else
+    echo "Warning: python3 not found, skipping firmware-rule check"
+fi
+
 # Get staged C/C++ files (excluding lib/EpdFont/builtinFonts/ which are generated)
 STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACM \
     | grep -E '\.(c|cpp|h|hpp)$' \

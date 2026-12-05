@@ -156,6 +156,9 @@ jobs:
       - name: Check hardware coding patterns
         run: python3 scripts/check_hardware_patterns.py
 
+      - name: Check firmware coding rules (ratchet)
+        run: python3 scripts/check_firmware_rules.py
+
   simulator-smoke-test:
     needs: changes
     if: needs.changes.outputs.simulator == 'true'
