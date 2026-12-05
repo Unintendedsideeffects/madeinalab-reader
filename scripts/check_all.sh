@@ -21,7 +21,7 @@ run() {
   if ! "$@"; then failed+=("$name"); fi
 }
 
-run "firmware rules (ratchet)" python3 scripts/check_firmware_rules.py
+run "firmware rules (ratchet)" python3 scripts/check_firmware_rules.py --against "$(git merge-base HEAD fork-drift 2>/dev/null || git rev-parse -q --verify HEAD~1 2>/dev/null || echo HEAD)"
 run "agent docs" python3 scripts/check_agent_docs.py
 run "hardware patterns" python3 scripts/check_hardware_patterns.py
 run "feature key sync" python3 scripts/check_feature_key_sync.py
@@ -29,10 +29,8 @@ run "feature artifacts" python3 scripts/generate_feature_artifacts.py --check
 run "feature boundaries" bash scripts/check_feature_boundaries.sh "$(git merge-base HEAD fork-drift 2>/dev/null || git rev-parse HEAD~1)"
 
 if command -v uv >/dev/null 2>&1; then
-  run "clang-format (changed files)" bash -c '
-    git diff --name-only --diff-filter=ACM HEAD -- "*.c" "*.cpp" "*.h" "*.hpp" \
-      | grep -vE "^(lib/EpdFont/builtinFonts/|lib/Epub/Epub/hyphenation/generated/|lib/third_party/|lib/miniz/third_party/|lib/Lua/|test/doctest/|test/fixtures/)" \
-      | xargs -r uv run clang-format -style=file --dry-run -Werror'
+  run "clang-format (changed files)" bash -c \
+    'bash scripts/list_changed_cpp.sh | xargs -r uv run clang-format -style=file --dry-run -Werror'
 fi
 
 if [[ $FULL -eq 1 ]]; then
