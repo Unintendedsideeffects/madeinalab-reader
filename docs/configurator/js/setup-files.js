@@ -177,7 +177,7 @@ export function initSetupSection({ root, onSettingsChange, onWallpaperPreview })
 
     const renderSettingRow = (setting) => {
       if (!SETTINGS_UI.isSettingVisible(setting, values, active)) return null;
-      if (!SETTINGS_UI.isSettingEnabled(setting, active)) return null;
+      if (setting.featureKey && !active[setting.featureKey]) return null;
 
       const row = el("div", "settings-row");
       const labelWrap = el("div", null);

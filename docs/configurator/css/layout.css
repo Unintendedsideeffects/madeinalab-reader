@@ -414,6 +414,8 @@
 }
 
 .cat-sidebar {
+  min-width: 0;
+  max-width: 100%;
   position: sticky;
   top: calc(var(--header-h) + 18px);
   display: flex;
@@ -635,7 +637,7 @@
     display: none;
   }
   .customize-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
   }
   .cat-sidebar {
@@ -643,6 +645,7 @@
   }
   .cat-nav {
     flex-direction: row;
+    max-width: 100%;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
   }
@@ -690,6 +693,7 @@
     padding: var(--space-4);
   }
   .setup-tabs {
+    max-width: 100%;
     overflow-x: auto;
     flex-wrap: nowrap;
     -webkit-overflow-scrolling: touch;
