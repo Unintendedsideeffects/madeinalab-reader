@@ -73,7 +73,7 @@ void PortalPairingActivity::connectWifi() {
     startPairing();
     return;
   }
-  startActivityForResult(std::make_unique<WifiSelectionActivity>(renderer, mappedInput, false),
+  startActivityForResult(std::make_unique<WifiSelectionActivity>(renderer, mappedInput),
                          [this](const ActivityResult& result) {
                            if (result.isCancelled || WiFi.status() != WL_CONNECTED) {
                              fail(tr(STR_WIFI_CONN_FAILED));
