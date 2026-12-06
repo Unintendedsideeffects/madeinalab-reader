@@ -1,6 +1,7 @@
 #include "network/background/BackgroundWebServer.h"
 
 #include <Arduino.h>
+#include <HalPowerManager.h>
 #include <HardwareSerial.h>
 #include <Logging.h>
 #include <WiFi.h>
@@ -63,7 +64,9 @@ bool BackgroundWebServer::shouldPreventAutoSleep() const {
   return state == State::SCANNING || state == State::CONNECTING;
 }
 
-bool BackgroundWebServer::wantsFastLoop() const { return isRunning(); }
+bool BackgroundWebServer::wantsFastLoop() const {
+  return state == State::RUNNING || state == State::SCANNING || state == State::CONNECTING;
+}
 
 void BackgroundWebServer::invalidateCredentialsCache() {
   credentialsLoaded = false;
@@ -89,6 +92,10 @@ void BackgroundWebServer::startScan() {
   targetPassword.clear();
   scanFailureBurst = 0;
 
+  // Keep the CPU at normal frequency across RenderLock wait + WiFi.mode(WIFI_STA):
+  // ESP32-C3 Wi-Fi init hangs if entered at LOW_POWER_FREQ (10 MHz) after the
+  // render task releases its power lock.
+  HalPowerManager::Lock powerLock;
   // Release optional Home redraw caches (48 KB cover/carousel buffers) before
   // bringing up WiFi/HTTP so they do not stay pinned alongside the network stack.
   // cppcheck-suppress knownConditionTrueFalse
@@ -110,6 +117,10 @@ void BackgroundWebServer::startConnect(const std::string& ssid, const std::strin
   targetPassword = password;
   wifiOwned = true;
 
+  // Keep the CPU at normal frequency across RenderLock wait + WiFi.mode(WIFI_STA):
+  // ESP32-C3 Wi-Fi init hangs if entered at LOW_POWER_FREQ (10 MHz) after the
+  // render task releases its power lock.
+  HalPowerManager::Lock powerLock;
   // Release optional Home redraw caches (48 KB cover/carousel buffers) before
   // bringing up WiFi/HTTP so they do not stay pinned alongside the network stack.
   // cppcheck-suppress knownConditionTrueFalse

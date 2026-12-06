@@ -1,6 +1,7 @@
 #include "network/background/BackgroundWifiService.h"
 
 #include <Arduino.h>
+#include <HalPowerManager.h>
 #include <Logging.h>
 #include <WiFi.h>
 #include <esp_task_wdt.h>
@@ -148,6 +149,7 @@ void BackgroundWifiService::run(const char* ssid, const char* password, const bo
     LOG_DBG("BGWIFI", "Starting background WiFi, SSID: %s", ssid);
 
     // ── Connect ────────────────────────────────────────────────────────────
+    HalPowerManager::Lock powerLock;
     wifiOwned = true;
     WiFi.mode(WIFI_STA);
     if (password && password[0] != '\0') {
