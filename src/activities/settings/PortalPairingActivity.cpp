@@ -98,10 +98,12 @@ void PortalPairingActivity::launchRequest(Operation op) {
   if (xTaskCreate(
           [](void* param) {
             auto* self = static_cast<PortalPairingActivity*>(param);
-            if (self->operation == Operation::Start) {
-              self->reply = portal::post(self->base + "/api/forkdrift-device/start");
-            } else {
-              self->reply = portal::post(self->base + "/api/forkdrift-device/poll", "device_code", self->deviceCode);
+            const bool start = self->operation == Operation::Start;
+            const char* action = start ? "/start" : "/poll";
+            const std::string field = start ? "" : "device_code";
+            self->reply = portal::post(self->base + "/api/madeinalab-device" + action, field, self->deviceCode);
+            if (self->reply.status == 404) {
+              self->reply = portal::post(self->base + "/api/forkdrift-device" + action, field, self->deviceCode);
             }
             self->workerDone.store(true);
             vTaskDelete(nullptr);

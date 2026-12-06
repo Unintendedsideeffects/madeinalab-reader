@@ -9,7 +9,7 @@
 #include "test/mock/HalDisplay.h"
 #include "test/mock/HalStorage.h"
 
-// PngToBmpConverter is ForkDrift's miniz-backed PNG decoder (used for covers
+// PngToBmpConverter is Made in a Lab's miniz-backed PNG decoder (used for covers
 // and other BMP-output paths) and is the only PNG decode path this suite can
 // exercise end-to-end on the host: the EPUB in-book image path
 // (PngToFramebufferConverter.cpp) decodes through PNGdec, an ESP32-only

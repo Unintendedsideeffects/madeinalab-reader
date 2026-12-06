@@ -1,12 +1,12 @@
 #pragma once
 
 /**
- * Pure, hardware-free navigation helpers for the ForkDrift home screen.
+ * Pure, hardware-free navigation helpers for the Made in a Lab home screen.
  *
  * Keeping this logic separate from HomeActivity lets it be unit-tested
  * on the host without any hardware mock dependencies.
  */
-namespace ForkDriftNavigation {
+namespace MadeInALabNavigation {
 
 struct CoverNavResult {
   int bookIndex;
@@ -41,4 +41,4 @@ struct MenuNavResult {
 
 MenuNavResult navigateMenuGrid(int selectedIndex, int itemCount, int cols, bool left, bool right, bool up, bool down);
 
-}  // namespace ForkDriftNavigation
+}  // namespace MadeInALabNavigation

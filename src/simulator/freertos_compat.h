@@ -1,6 +1,6 @@
 #pragma once
 // Included before every simulator compilation unit via -include build flag.
-// Provides missing stubs from the crosspoint-simulator library for ForkDrift-
+// Provides missing stubs from the crosspoint-simulator library for Made in a Lab-
 // specific APIs (FreeRTOS static allocation, Arduino String extensions, etc.).
 #if defined(SIMULATOR) && defined(__cplusplus)
 #include <freertos/semphr.h>

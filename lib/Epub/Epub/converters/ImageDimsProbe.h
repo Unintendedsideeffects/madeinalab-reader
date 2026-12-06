@@ -8,7 +8,7 @@
 
 // Restored from upstream/master (crosspoint-reader), unchanged.
 //
-// ForkDrift had deleted this and replaced it with
+// Made in a Lab had deleted this and replaced it with
 // ImageToFramebufferDecoder::getDimensions(), which instantiates a full JPEGDEC
 // (~20KB; its guard demands 36,864 free) or PNG object (58,912 bytes; guard
 // demands 75,296 CONTIGUOUS) purely to read a width and a height -- on the text

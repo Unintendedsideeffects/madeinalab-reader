@@ -186,7 +186,7 @@ The Settings screen allows you to configure the device's behavior. There are a f
 
 - **UI Theme**: Set which UI theme to use (availability depends on your firmware build):
   - "Classic" - The original CrossPoint theme
-  - "Lyra", "Lyra Extended", "Lyra Carousel", "Fork Drift", "Terminal" - Lyra-family layouts (when Lyra theme is enabled)
+  - "Lyra", "Lyra Extended", "Lyra Carousel", "Made in a Lab", "Terminal" - Lyra-family layouts (when Lyra theme is enabled)
   - "Minimal" - Compact home layout (when enabled in build)
   - "Visual Covers" - Three-book cover grid on the **[Home Screen](#31-home-screen)** (when Visual Covers is enabled)
   - "Pokémon Party" - Party-themed recent-books layout (when Pokémon Party is enabled)
@@ -445,8 +445,8 @@ The **Sleep Screen** setting controls what is displayed when the device goes to 
 
 | Mode | Behavior |
 |------|----------|
-| **Dark** (default) | The ForkDrift logo on a dark background. |
-| **Light** | The ForkDrift logo on a white background. |
+| **Dark** (default) | The Made in a Lab logo on a dark background. |
+| **Light** | The Made in a Lab logo on a white background. |
 | **Follow Theme** | Matches the active light/dark UI theme. |
 | **Custom** | Images from the SD card (see below). Falls back to **Dark** if none are found. PNG/JPEG require the `image_sleep` feature in your build; BMP works in all builds. |
 | **Transparent** | Keeps the current screen content and overlays the lock icon. |

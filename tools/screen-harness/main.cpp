@@ -258,25 +258,25 @@ void drawHomeThemePreview(GfxRenderer& renderer, const HomePreviewScenario& scen
   const int pageWidth = renderer.getScreenWidth();
   const int pageHeight = renderer.getScreenHeight();
   const int bookCount = static_cast<int>(scenario.books.size());
-  const bool forkDriftLayout =
-      scenario.theme == CrossPointSettings::FORK_DRIFT || scenario.theme == CrossPointSettings::POKEMON_PARTY;
+  const bool madeInALabLayout =
+      scenario.theme == CrossPointSettings::MADEINALAB || scenario.theme == CrossPointSettings::POKEMON_PARTY;
   const bool pokemonPartyLayout = scenario.theme == CrossPointSettings::POKEMON_PARTY;
   const int gridRows = pokemonPartyLayout ? metrics.homeCoverGridRows : 2;
   const int booksForFullGrid = pokemonPartyLayout ? metrics.homeCoverGridColumns : 3;
   const int singleRowHeight = metrics.homeCoverTileHeight / gridRows;
-  const int rawCoverTileHeight =
-      forkDriftLayout ? ((bookCount > booksForFullGrid ? gridRows : 1) * singleRowHeight) : metrics.homeCoverTileHeight;
+  const int rawCoverTileHeight = madeInALabLayout ? ((bookCount > booksForFullGrid ? gridRows : 1) * singleRowHeight)
+                                                  : metrics.homeCoverTileHeight;
   const int menuCols = pokemonPartyLayout ? metrics.homeMenuColumns : 1;
   const int menuRowsForLayout = (static_cast<int>(scenario.menuLabels.size()) + menuCols - 1) / menuCols;
   const int menuMinHeight = metrics.verticalSpacing * 2 + metrics.buttonHintsHeight +
                             menuRowsForLayout * metrics.menuRowHeight +
                             std::max(0, menuRowsForLayout - 1) * metrics.menuSpacing;
   const int coverTileHeight =
-      forkDriftLayout ? std::min(rawCoverTileHeight, pageHeight - menuMinHeight) : rawCoverTileHeight;
+      madeInALabLayout ? std::min(rawCoverTileHeight, pageHeight - menuMinHeight) : rawCoverTileHeight;
   const int menuRectY = coverTileHeight + metrics.verticalSpacing;
   const int menuRectHeight = pageHeight - (coverTileHeight + metrics.verticalSpacing * 2 + metrics.buttonHintsHeight);
-  const int coverSelector = forkDriftLayout && scenario.inButtonGrid ? -1 : scenario.selectedBookIndex;
-  const int menuSelector = forkDriftLayout && !scenario.inButtonGrid ? -1 : scenario.selectedMenuIndex;
+  const int coverSelector = madeInALabLayout && scenario.inButtonGrid ? -1 : scenario.selectedBookIndex;
+  const int menuSelector = madeInALabLayout && !scenario.inButtonGrid ? -1 : scenario.selectedMenuIndex;
 
   bool coverRendered = false;
   bool coverBufferStored = false;
@@ -314,7 +314,7 @@ void drawSettingsMock(GfxRenderer& renderer) {
   drawRow(214, "Screen Margin", "Medium");
 
   drawGroupLabel(266, "Display");
-  drawRow(282, "UI Theme", "ForkDrift");
+  drawRow(282, "UI Theme", "Made in a Lab");
   drawRow(328, "E-Ink Refresh", "5 pages");
   drawRow(374, "Orientation", "Portrait");
 
@@ -689,7 +689,7 @@ int main(int argc, char* argv[]) {
        "Prev",
        "Next"},
       {"05_home_forkdrift",
-       CrossPointSettings::FORK_DRIFT,
+       CrossPointSettings::MADEINALAB,
        sampleBooks(6),
        {"Books", "Agenda", "File Transfer", "Settings"},
        {Folder, Text, Transfer, Settings},

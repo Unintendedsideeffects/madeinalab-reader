@@ -1,12 +1,12 @@
 openapi: 3.0.3
 info:
-  title: CrossPoint Reader HTTP API
+  title: MADEINALAB · Crosspoint fork HTTP API
   version: 1.0.0
   license:
     name: MIT
     url: https://opensource.org/license/mit
   description: |
-    Machine-readable contract for the CrossPoint Reader HTTP surface.
+    Machine-readable contract for the Made in a Lab firmware HTTP surface.
 
     Scope:
     - Included: HTTP endpoints exposed by the firmware web server.

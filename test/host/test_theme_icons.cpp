@@ -107,7 +107,7 @@ TEST_CASE("testThemeTableWinsOverSharedCatalogue") {
 }
 
 // The gate for the "theme forgot to wire an icon -> invisible blank tile" class
-// (Extras tile, ClaudeBridge row, then Home's Book/Bookmark on ForkDrift and
+// (Extras tile, ClaudeBridge row, then Home's Book/Bookmark on Made in a Lab and
 // Lyra Carousel). Even a theme with an EMPTY table must draw every icon.
 TEST_CASE("testEveryIconResolvesThroughAnEmptyThemeTable") {
   const auto emptyTable = [](UIIcon, int) -> const uint8_t* { return nullptr; };

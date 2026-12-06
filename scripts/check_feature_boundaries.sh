@@ -94,6 +94,7 @@ collect_debt() {
         | grep -vE "^[^:]+:[0-9]+:[[:space:]]*//" \
         | grep -vE "^[^:]+:[0-9]+:[[:space:]]*#(ifn?def|if)[[:space:]]+ENABLE_SERIAL_LOG([[:space:]]|$)" \
         | grep -Ev "$PERMANENT_PATHS_REGEX" \
+        | sed 's@^src/components/themes/lyra/ForkDriftTheme.cpp:@src/components/themes/lyra/MadeInALabTheme.cpp:@' \
         | sed -E 's/^([^:]+):[0-9]+:/\1:/' \
         | LC_ALL=C sort || true
 }

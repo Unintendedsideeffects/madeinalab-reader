@@ -1,12 +1,12 @@
-# FORKDRIFT — CrossPoint Reader Fork
+# MADEINALAB · Crosspoint fork
 
 <p align="center">
   <strong>An experimental, modular firmware fork for the <a href="https://xteink.com">Xteink X4</a> e-ink reader.</strong><br/>
-  Tracks <a href="https://github.com/crosspoint-reader/crosspoint-reader">upstream CrossPoint</a>, absorbs the best of <a href="https://github.com/uxjulia/CrossInk">CrossInk</a>, and adds new features on top.
+  Tracks <a href="https://github.com/crosspoint-reader/crosspoint-reader">upstream CrossPoint</a>, incorporates features from <a href="https://github.com/uxjulia/CrossInk">CrossInk</a>, and adds features.
 </p>
 
 <p align="center">
-  <a href="https://unintendedsideeffects.github.io/ForkDrift-crosspointReader/configurator/"><strong>→ Open the ForkDrift Configurator</strong></a>
+  <a href="https://unintendedsideeffects.github.io/madeinalab-reader/configurator/"><strong>→ Open the Made in a Lab Configurator</strong></a>
 </p>
 
 ---
@@ -28,12 +28,12 @@
   <tr>
     <td align="center"><img src="docs/configurator/screen-previews/08_home_lyra_carousel.png" width="140"/><br/><sub><b>Lyra Carousel</b></sub></td>
     <td align="center"><img src="docs/configurator/screen-previews/04_home_visual_covers.png" width="140"/><br/><sub><b>Lyra Extended</b></sub></td>
-    <td align="center"><img src="docs/configurator/screen-previews/05_home_forkdrift.png" width="140"/><br/><sub><b>Fork Drift ★</b></sub></td>
+    <td align="center"><img src="docs/configurator/screen-previews/05_home_forkdrift.png" width="140"/><br/><sub><b>Made in a Lab ★</b></sub></td>
     <td align="center"><img src="docs/configurator/screen-previews/06_home_pokemon_party.png" width="140"/><br/><sub><b>Pokémon Party ★</b></sub></td>
   </tr>
 </table>
 
-<sub>★ ForkDrift exclusive</sub>
+<sub>★ Made in a Lab exclusive</sub>
 
 ### Reader
 
@@ -54,7 +54,7 @@ Clean reading view with the status bar showing chapter, progress bar, and page p
   </tr>
 </table>
 
-<sub>★ ForkDrift exclusive · Additional compile-time modes: Reading Stats sleep screen, Roman Clock (requires WiFi Clock). Smart mode uses book covers and pinned images without a separate Cover setting.</sub>
+<sub>★ Made in a Lab exclusive · Additional compile-time modes: Reading Stats sleep screen, Roman Clock (requires WiFi Clock). Smart mode uses book covers and pinned images without a separate Cover setting.</sub>
 
 ---
 
@@ -195,23 +195,20 @@ otherwise turns WiFi off. `GET /health` provides a minimal availability check wh
 
 ---
 
-# SHOUTOUTS
+# Credits
 CrossPoint Reader is **not affiliated with Xteink or any manufacturer of the X4 hardware**.
 
-Huge shoutout to [**diy-esp32-epub-reader** by atomic14](https://github.com/atomic14/diy-esp32-epub-reader), which was a project I took a lot of inspiration from as I
-was making CrossPoint.
+[**diy-esp32-epub-reader** by atomic14](https://github.com/atomic14/diy-esp32-epub-reader) inspired CrossPoint.
 
-Shoutout also to [**BOOX-Pokedex-Wallpaper-Generator** by m86-tech](https://github.com/m86-tech/BOOX-Pokedex-Wallpaper-Generator),
-the upstream project behind CrossPoint's Pokedex companion plugin. Go check it out if you want Pokédex wallpapers on
-any E-Ink device — it supports Boox, Remarkable, Kindle, Kobo, and more.
+[**BOOX-Pokedex-Wallpaper-Generator** by m86-tech](https://github.com/m86-tech/BOOX-Pokedex-Wallpaper-Generator) is the upstream project behind the Pokédex plugin. It supports Boox, reMarkable, Kindle, Kobo, and other E Ink devices.
 
 ---
 
-## Sibling fork
+## CrossInk contributions
 
 Many features in this fork are absorbed from [**CrossInk** by uxjulia](https://github.com/uxjulia/CrossInk),
 a sibling personal fork of CrossPoint Reader. Themes (Lyra Carousel, Minimal), extra font sizes, reader
-controls, and reading-UX improvements originate there — go give it a look.
+controls, and reading-UX improvements originate there.
 
 ---
 
@@ -221,7 +218,7 @@ controls, and reading-UX improvements originate there — go give it a look.
 |-------|----------|
 | Monorepo build wrapper | [BUILD.md](../BUILD.md) — `./build-firmware.sh`, `./build-firmware.sh standard`, `./build-firmware.sh full` |
 | Feature flags & profiles | [docs/BUILD_CONFIGURATION.md](./docs/BUILD_CONFIGURATION.md) |
-| ForkDrift Configurator | https://unintendedsideeffects.github.io/ForkDrift-crosspointReader/configurator/ |
+| Made in a Lab Configurator | https://unintendedsideeffects.github.io/madeinalab-reader/configurator/ |
 | Contributing | [docs/contributing/README.md](./docs/contributing/README.md) |
 | User guide | [USER_GUIDE.md](./USER_GUIDE.md) |
 | Web server & API | [docs/webserver.md](./docs/webserver.md), [docs/webserver-endpoints.md](./docs/webserver-endpoints.md) |

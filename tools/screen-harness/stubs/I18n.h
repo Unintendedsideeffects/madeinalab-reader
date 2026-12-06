@@ -49,8 +49,8 @@ class I18n {
         return "Lyra";
       case StrId::STR_THEME_LYRA_EXTENDED:
         return "Visual Covers";
-      case StrId::STR_THEME_FORK_DRIFT:
-        return "Fork Drift";
+      case StrId::STR_THEME_MADEINALAB:
+        return "Made in a Lab";
       case StrId::STR_THEME_POKEMON_PARTY:
         return "Pokemon Party";
       case StrId::STR_THEME_MINIMAL:

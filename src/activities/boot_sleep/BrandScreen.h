@@ -18,7 +18,7 @@ inline void drawLogo(const GfxRenderer& renderer, const int pageWidth, const int
 }
 
 inline void drawTitle(const GfxRenderer& renderer, const int pageHeight) {
-  renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2 + kTitleOffsetFromCenter, "ForkDrift", true,
+  renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2 + kTitleOffsetFromCenter, "MADEINALAB", true,
                             EpdFontFamily::BOLD);
 }
 

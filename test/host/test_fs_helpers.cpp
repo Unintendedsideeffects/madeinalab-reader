@@ -1,6 +1,6 @@
 #include "doctest/doctest.h"
 #include "lib/FsHelpers/FsHelpers.h"
-#include "src/util/ForkDriftNavigation.h"
+#include "src/util/MadeInALabNavigation.h"
 #include "test/mock/Arduino.h"
 
 MockESP ESP;
@@ -34,8 +34,8 @@ TEST_CASE("testPathNormalisation") {
   CHECK(FsHelpers::normalisePath("a/./b/../c/.") == "a/c");
 }
 
-TEST_CASE("testForkDriftCoverNavigation") {
-  using ForkDriftNavigation::navigateCoverGrid;
+TEST_CASE("testMade in a LabCoverNavigation") {
+  using MadeInALabNavigation::navigateCoverGrid;
 
   constexpr int cols = 3;
   constexpr int rows = 2;
@@ -129,8 +129,8 @@ TEST_CASE("testForkDriftCoverNavigation") {
   }
 }
 
-TEST_CASE("ForkDriftNavigation menu grid uses two columns without leaving the menu row") {
-  using ForkDriftNavigation::navigateMenuGrid;
+TEST_CASE("MadeInALabNavigation menu grid uses two columns without leaving the menu row") {
+  using MadeInALabNavigation::navigateMenuGrid;
 
   constexpr int cols = 2;
 

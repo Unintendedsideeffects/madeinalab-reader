@@ -4,13 +4,13 @@
 
 #if ENABLE_POKEMON_PARTY
 
-#include "components/themes/lyra/ForkDriftTheme.h"
+#include "components/themes/lyra/MadeInALabTheme.h"
 
 class GfxRenderer;
 
 namespace PokemonPartyMetrics {
 constexpr ThemeMetrics values = [] {
-  ThemeMetrics v = ForkDriftMetrics::values;
+  ThemeMetrics v = MadeInALabMetrics::values;
   v.homeRecentBooksCount = 6;
   v.homeNavigationMode = HomeNavigationMode::CoverGridDualFocus;
   // One column of six slots: up/down walks the featured slot + rows in visual
@@ -31,7 +31,7 @@ constexpr ThemeMetrics values = [] {
 }();
 }  // namespace PokemonPartyMetrics
 
-class PokemonPartyTheme : public ForkDriftTheme {
+class PokemonPartyTheme : public MadeInALabTheme {
  public:
   static constexpr int kCoverIconSize = 56;
   static void invalidateCache();

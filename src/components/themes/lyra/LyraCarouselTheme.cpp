@@ -558,7 +558,7 @@ void LyraCarouselTheme::drawCarouselMenuSelectionOverlay(const GfxRenderer& rend
 
 // ---------------------------------------------------------------------------
 // List — delegate to LyraTheme (LyraCarouselMetrics has slightly different row height
-// but we don't have drawListWithMetrics in ForkDrift; close enough for now)
+// but we don't have drawListWithMetrics in Made in a Lab; close enough for now)
 // ---------------------------------------------------------------------------
 void LyraCarouselTheme::drawList(const GfxRenderer& renderer, Rect rect, int itemCount, int selectedIndex,
                                  const std::function<std::string(int index)>& rowTitle,

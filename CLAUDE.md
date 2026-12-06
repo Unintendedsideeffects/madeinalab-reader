@@ -1,4 +1,4 @@
-# CrossPoint Reader (ForkDrift)
+# MADEINALAB · Crosspoint fork
 
 E-reader firmware for the Xteink X4 (ESP32-C3, ~380 KB RAM, no PSRAM).
 

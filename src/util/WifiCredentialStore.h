@@ -16,7 +16,7 @@
  *
  * Thread-safety contract:
  *   - `credentialsMutex` guards the in-memory vectors only. It is NEVER held
- *     across an SD write or a cache invalidation: ForkDrift's storage path
+ *     across an SD write or a cache invalidation: Made in a Lab's storage path
  *     takes SpiBusMutex internally, so holding this mutex across it would
  *     invert lock order against the background tasks and deadlock. Every
  *     mutator therefore snapshots/mutates under the lock, releases, and only

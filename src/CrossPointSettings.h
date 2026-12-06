@@ -221,7 +221,7 @@ class CrossPointSettings {
     CLASSIC = 0,
     LYRA = 1,
     LYRA_EXTENDED = 2,
-    FORK_DRIFT = 3,
+    MADEINALAB = 3,
     POKEMON_PARTY = 4,
     MINIMAL = 5,
     LYRA_CAROUSEL = 6,
@@ -386,7 +386,7 @@ class CrossPointSettings {
   // Long-press page turn button behavior
   uint8_t longPressButtonBehavior = CHAPTER_SKIP;
   // UI theme
-  uint8_t uiTheme = FORK_DRIFT;
+  uint8_t uiTheme = MADEINALAB;
   uint8_t recentBooksView = RECENT_BOOKS_LIST;
   // Sunlight fading compensation
   uint8_t fadingFix = 0;

@@ -1,5 +1,5 @@
 // Source fork: https://github.com/franssjz/cpr-vcodex
-// Adapted for ForkDrift as the canonical no-legacy reading stats store.
+// Adapted for Made in a Lab as the canonical no-legacy reading stats store.
 #pragma once
 
 #include <cstdint>

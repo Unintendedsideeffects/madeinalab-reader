@@ -26,6 +26,7 @@
 #include "AnkiAddActivity.h"
 #include "core/features/FeatureCatalog.h"
 #include "core/registries/HeapReclaimRegistry.h"
+#include "simulator/SimulatorEnv.h"
 #if ENABLE_TEXT_SELECTION
 #include "ReaderOptionsMemoryPolicy.h"
 #include "util/AnnotationStore.h"
@@ -2589,7 +2590,7 @@ bool EpubReaderActivity::buildSelectionPageIndex(const Page& page, const int mar
   (void)marginBottom;
   invalidateSelectionPageIndex();
 #ifdef SIMULATOR
-  if (std::getenv("FORKDRIFT_SIMULATOR_SELECTION_INDEX_FALLBACK") != nullptr) {
+  if (simulatorEnv::get("SIMULATOR_SELECTION_INDEX_FALLBACK") != nullptr) {
     LOG_INF("ERS", "SELECTION_INDEX_FALLBACK forced");
     return false;
   }

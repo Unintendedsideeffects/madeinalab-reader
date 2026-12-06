@@ -1,5 +1,5 @@
-// ForkDrift-specific link stubs for the simulator build.
-// These provide definitions for symbols that exist in ForkDrift but are not
+// Made in a Lab-specific link stubs for the simulator build.
+// These provide definitions for symbols that exist in Made in a Lab but are not
 // present in the upstream crosspoint-simulator library stubs.
 #ifdef SIMULATOR
 
@@ -20,7 +20,7 @@ bool BackgroundWifiService::startUsingCurrentConnection() { return false; }
 bool BackgroundWifiService::stop(bool) { return true; }
 bool BackgroundWifiService::startRetryActive() const { return false; }
 
-// ForkDrift additions to CrossPointWebServer not in the simulator library.
+// Made in a Lab additions to CrossPointWebServer not in the simulator library.
 void CrossPointWebServer::noteWebUiAccess() const {}
 void CrossPointWebServer::setApRedirectPath(std::string) {}
 

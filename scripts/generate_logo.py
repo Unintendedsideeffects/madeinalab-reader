@@ -68,13 +68,13 @@ def main():
     script_dir = os.path.dirname(os.path.abspath(__file__))
     project_root = os.path.dirname(script_dir)
     
-    # Look for forkdrift.svg
-    svg_path = os.path.join(project_root, 'src', 'images', 'forkdrift.svg')
+    # Look for madeinalab.svg
+    svg_path = os.path.join(project_root, 'src', 'images', 'madeinalab.svg')
     if not os.path.exists(svg_path):
-        svg_path = os.path.join(project_root, '..', 'forkdrift.svg')
+        svg_path = os.path.join(project_root, '..', 'madeinalab.svg')
     
     if not os.path.exists(svg_path):
-        print(f"Error: forkdrift.svg not found at {svg_path}")
+        print(f"Error: madeinalab.svg not found at {svg_path}")
         sys.exit(1)
         
     logo160_path = os.path.join(project_root, 'src', 'images', 'Logo160.h')
