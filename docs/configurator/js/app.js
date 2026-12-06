@@ -1,6 +1,6 @@
 /* MADEINALAB Configurator — Main entrypoint */
 
-import { COMPARISON_ROWS, LOADOUTS } from "./catalog.js";
+import { COMPARISON_ROWS, FEATURE_NAMES, LOADOUTS } from "./catalog.js";
 import {
   MAX_FLASH_MB,
   computeProfileSizeMb,
@@ -20,7 +20,8 @@ import {
   downloadTextFile,
   getPresetDownloadUrls,
 } from "./export.js";
-import { createStore, profileToSelections } from "./state.js";
+import { createStore, formatLoadoutDiff, profileToSelections } from "./state.js";
+import { parseImportedConfig } from "./import.js";
 import { initFeatures } from "./features.js";
 import { initPreview } from "./preview.js";
 import { initSetupSection } from "./setup-files.js";
@@ -246,9 +247,7 @@ function initBuildBars({ store, exportDialog }) {
     currentOver = over;
 
     const enabledCount = Object.keys(FEATURES).filter((f) => snapshot.selections[f]).length;
-    const loadoutText = snapshot.matchingProfile
-      ? snapshot.matchingProfile.charAt(0).toUpperCase() + snapshot.matchingProfile.slice(1)
-      : `Custom (${snapshot.baseProfile})`;
+    const loadoutText = formatLoadoutDiff(snapshot.nearestDiff);
     const sizeLabel = `${formatFlashTotal(sizeMb)} / ${MAX_FLASH_MB.toFixed(1)} MB`;
     const subLabel = over
       ? `Over capacity (${formatFlashPercentage(pct)}) · ${enabledCount} features`
@@ -325,6 +324,141 @@ function boot() {
     btn.addEventListener("click", () => store.applyProfile(btn.dataset.quickLoadout));
   });
 
+  // Nearest-loadout diff strip
+  const diffLabelEl = document.querySelector("#loadout-diff-label");
+  const diffToggleBtn = document.querySelector("#loadout-diff-toggle");
+  const diffDetailsEl = document.querySelector("#loadout-diff-details");
+  let diffExpanded = false;
+
+  if (diffToggleBtn && diffDetailsEl) {
+    diffToggleBtn.addEventListener("click", () => {
+      diffExpanded = !diffExpanded;
+      diffDetailsEl.hidden = !diffExpanded;
+      diffToggleBtn.setAttribute("aria-expanded", diffExpanded ? "true" : "false");
+      diffToggleBtn.textContent = diffExpanded ? "Hide diff" : "Show diff";
+    });
+  }
+
+  function syncDiffStrip(snapshot) {
+    if (!diffLabelEl || !snapshot.nearestDiff) return;
+    const diff = snapshot.nearestDiff;
+    const label = formatLoadoutDiff(diff);
+    if (diff.exact) {
+      diffLabelEl.textContent = `Matches ${label} loadout`;
+      if (diffToggleBtn) diffToggleBtn.hidden = true;
+      if (diffDetailsEl) {
+        diffDetailsEl.hidden = true;
+        diffDetailsEl.textContent = "";
+      }
+      diffExpanded = false;
+      return;
+    }
+
+    diffLabelEl.textContent = `Diff vs nearest loadout: ${label}`;
+    if (diffToggleBtn) {
+      diffToggleBtn.hidden = false;
+      diffToggleBtn.setAttribute("aria-expanded", diffExpanded ? "true" : "false");
+      diffToggleBtn.textContent = diffExpanded ? "Hide diff" : "Show diff";
+    }
+    if (diffDetailsEl) {
+      diffDetailsEl.textContent = "";
+      for (const k of diff.added) {
+        diffDetailsEl.appendChild(el("span", "chip diff-chip-add", `+ ${FEATURE_NAMES.get(k) || k}`));
+      }
+      for (const k of diff.removed) {
+        diffDetailsEl.appendChild(el("span", "chip diff-chip-remove", `− ${FEATURE_NAMES.get(k) || k}`));
+      }
+      diffDetailsEl.hidden = !diffExpanded;
+    }
+  }
+
+  // Quick Copy Share URL button
+  const quickShareBtn = document.querySelector("#quick-share-btn");
+  if (quickShareBtn) {
+    quickShareBtn.addEventListener("click", () => {
+      copyToClipboard(buildShareUrl(store.getSnapshot()), quickShareBtn);
+    });
+  }
+
+  // Import Config dialog (platformio-custom.ini, settings.json, share URL)
+  const importDialogEl = document.querySelector("#import-dialog");
+  const openImportBtn = document.querySelector("#open-import-btn");
+  const settingsImportBtn = document.querySelector("#settings-import-btn");
+  const importCloseBtn = document.querySelector("#import-dialog-close");
+  const importFileInput = document.querySelector("#import-file-input");
+  const importClearBtn = document.querySelector("#import-clear-btn");
+  const importTextInput = document.querySelector("#import-text-input");
+  const importApplyBtn = document.querySelector("#import-apply-btn");
+  const importStatusEl = document.querySelector("#import-status");
+
+  function showImportStatus(message, isError = false) {
+    if (!importStatusEl) return;
+    importStatusEl.textContent = message;
+    importStatusEl.classList.toggle("notice-invert", isError);
+    importStatusEl.hidden = false;
+  }
+
+  function applyImportText(rawText) {
+    const parsed = parseImportedConfig(rawText);
+    if (parsed.kind === "settings") {
+      const res = setup.importSettings(parsed.settings);
+      const msg = `Imported settings.json (${res.applied} setting${res.applied === 1 ? "" : "s"} applied in Step 03).`;
+      showImportStatus(msg, false);
+      return { kind: "settings", applied: res.applied, message: msg };
+    }
+    store.importBuildConfig({
+      baseProfile: parsed.baseProfile,
+      selections: parsed.selections,
+      languages: parsed.languages,
+    });
+    const snap = store.getSnapshot();
+    const diffLabel = formatLoadoutDiff(snap.nearestDiff);
+    const enabledCount = Object.keys(FEATURES).filter((f) => snap.selections[f]).length;
+    const srcName = parsed.kind === "ini" ? "platformio-custom.ini" : "share link";
+    const msg = `Imported ${srcName}: ${enabledCount} features, ${snap.selectedLanguageCodes.length} languages (${diffLabel}).`;
+    showImportStatus(msg, false);
+    return { kind: parsed.kind, enabledCount, diffLabel, message: msg };
+  }
+
+  function openImportDialog() {
+    if (!importDialogEl) return;
+    if (importStatusEl) importStatusEl.hidden = true;
+    importDialogEl.showModal();
+  }
+
+  openImportBtn?.addEventListener("click", openImportDialog);
+  settingsImportBtn?.addEventListener("click", openImportDialog);
+  importCloseBtn?.addEventListener("click", () => importDialogEl?.close());
+  importDialogEl?.addEventListener("click", (e) => {
+    if (e.target === importDialogEl) importDialogEl.close();
+  });
+  importClearBtn?.addEventListener("click", () => {
+    if (importTextInput) importTextInput.value = "";
+    if (importFileInput) importFileInput.value = "";
+    if (importStatusEl) importStatusEl.hidden = true;
+  });
+  importFileInput?.addEventListener("change", () => {
+    const file = importFileInput.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (importTextInput) importTextInput.value = String(reader.result || "");
+      try {
+        applyImportText(String(reader.result || ""));
+      } catch (err) {
+        showImportStatus(err.message || "Failed to import file.", true);
+      }
+    };
+    reader.readAsText(file);
+  });
+  importApplyBtn?.addEventListener("click", () => {
+    try {
+      applyImportText(importTextInput?.value || "");
+    } catch (err) {
+      showImportStatus(err.message || "Failed to import configuration.", true);
+    }
+  });
+
   function syncAll(snapshot) {
     hero.sync(snapshot);
     features.sync(snapshot);
@@ -332,6 +466,7 @@ function boot() {
     setup.updateSelections(snapshot.selections);
     buildBars.sync(snapshot);
     exportDialog.sync(snapshot);
+    syncDiffStrip(snapshot);
 
     document.querySelectorAll("[data-quick-loadout]").forEach((btn) => {
       const active = btn.dataset.quickLoadout === snapshot.matchingProfile;
@@ -359,6 +494,9 @@ function boot() {
         sizeMb: computeSizeMb(snap.selections, snap.selectedLanguages),
       };
     },
+    importText: (text) => applyImportText(text),
+    getNearestDiff: () => store.getSnapshot().nearestDiff,
+    formatNearestDiff: () => formatLoadoutDiff(store.getSnapshot().nearestDiff),
     setup,
   };
 }

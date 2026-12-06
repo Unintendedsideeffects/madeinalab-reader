@@ -95,6 +95,49 @@ export function detectMatchingProfile(selections) {
   return null;
 }
 
+
+const PROFILE_ORDER = ["standard", "lean", "full"];
+
+export function computeNearestLoadoutDiff(selections) {
+  const names = [
+    ...PROFILE_ORDER.filter((p) => Object.prototype.hasOwnProperty.call(PROFILES, p)),
+    ...Object.keys(PROFILES).filter((p) => !PROFILE_ORDER.includes(p)),
+  ];
+  let best = null;
+  for (const profileName of names) {
+    const base = profileToSelections(profileName);
+    const added = [];
+    const removed = [];
+    for (const feature of Object.keys(FEATURES)) {
+      const cur = Boolean(selections[feature]);
+      const def = Boolean(base[feature]);
+      if (cur && !def) added.push(feature);
+      else if (!cur && def) removed.push(feature);
+    }
+    const totalDiff = added.length + removed.length;
+    if (!best || totalDiff < best.totalDiff) {
+      best = {
+        profile: profileName,
+        added,
+        removed,
+        totalDiff,
+        exact: totalDiff === 0,
+      };
+    }
+  }
+  return best || { profile: "standard", added: [], removed: [], totalDiff: 0, exact: true };
+}
+
+export function formatLoadoutDiff(diff) {
+  if (!diff) return "Standard";
+  const name = diff.profile.charAt(0).toUpperCase() + diff.profile.slice(1);
+  if (diff.exact) return name;
+  const parts = [];
+  if (diff.added.length > 0) parts.push(`+ ${diff.added.length}`);
+  if (diff.removed.length > 0) parts.push(`\u2212 ${diff.removed.length}`);
+  return `${name} ${parts.join(" / ")}`;
+}
+
 export function isFeatureBlocked(feature, selections) {
   const parents = FEATURE_DEPENDENCIES[feature] || [];
   if (parents.some((parent) => !selections[parent])) return true;
@@ -178,7 +221,7 @@ export function createStore() {
 
     // Optional restore from localStorage if user previously edited on this browser
     try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY) || "null");
       if (saved && typeof saved === "object" && saved.selections) {
         baseProfile = PROFILES[saved.baseProfile] ? saved.baseProfile : "standard";
         selections = profileToSelections(baseProfile);
@@ -242,6 +285,7 @@ export function createStore() {
       baseProfile,
       matchingProfile,
       selectedProfile: matchingProfile || "custom",
+      nearestDiff: computeNearestLoadoutDiff(selections),
       selections: { ...selections },
       selectedLanguages: new Set(selectedLanguages),
       allLanguagesSelected: allLanguagesSelected(),
@@ -256,6 +300,21 @@ export function createStore() {
     subscribe(fn) {
       listeners.add(fn);
       return () => listeners.delete(fn);
+    },
+    importBuildConfig({ baseProfile: nextBase, selections: nextSelections, languages }, { syncUrl = true } = {}) {
+      baseProfile = PROFILES[nextBase] ? nextBase : "standard";
+      selections = profileToSelections(baseProfile);
+      Object.keys(FEATURES).forEach((f) => {
+        if (nextSelections && typeof nextSelections[f] === "boolean") {
+          selections[f] = nextSelections[f];
+        }
+      });
+      applyDependencyRules(selections, null, null);
+      if (Array.isArray(languages)) {
+        setLanguageSelection(languages);
+      }
+      persistState(syncUrl);
+      notify({ type: "import" });
     },
     applyProfile(profileName, { syncUrl = true } = {}) {
       if (!PROFILES[profileName]) return;

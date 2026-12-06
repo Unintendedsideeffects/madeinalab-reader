@@ -557,6 +557,22 @@ export function initSetupSection({ root, onSettingsChange, onWallpaperPreview })
       if (onSettingsChange) onSettingsChange(readSettings(), {});
     },
     // Clean test/API hooks for parity verification
+    importSettings(rawObj) {
+      const knownKeys = new Set(schemaSettings.map((s) => s.key));
+      let applied = 0;
+      const next = { ...DEFAULTS };
+      for (const [key, value] of Object.entries(rawObj || {})) {
+        if (knownKeys.has(key)) {
+          next[key] = value;
+          applied += 1;
+        }
+      }
+      settingsValues = sanitizeSettings(next, currentSelections);
+      selectTab("settings");
+      renderSettingsForm();
+      if (onSettingsChange) onSettingsChange(readSettings(), {});
+      return { applied };
+    },
     setSetting(key, value) {
       settingsValues[key] = value;
       renderSettingsForm();

@@ -124,6 +124,18 @@
               <input id="feature-search" type="search" placeholder="Filter features, fonts, or languages…" autocomplete="off" />
               <button class="search-clear" id="feature-search-clear" type="button" hidden>Clear</button>
             </div>
+            <div class="btn-row">
+              <button class="btn btn-sm" id="open-import-btn" type="button">Import config</button>
+              <button class="btn btn-sm" id="quick-share-btn" type="button">Copy share URL</button>
+            </div>
+          </div>
+
+          <div class="diff-strip" id="loadout-diff-strip" aria-live="polite">
+            <div class="diff-strip-head">
+              <span class="diff-strip-label" id="loadout-diff-label">Matches Standard loadout</span>
+              <button class="btn btn-sm" id="loadout-diff-toggle" type="button" aria-expanded="false" aria-controls="loadout-diff-details" hidden>Show diff</button>
+            </div>
+            <div class="diff-strip-details" id="loadout-diff-details" hidden></div>
           </div>
 
           <div class="origin-filter-bar" id="origin-filter-bar" role="group" aria-label="Filter by feature origin"></div>
@@ -201,6 +213,7 @@
         <div id="settings-form-root"></div>
         <div class="btn-row" style="margin-top: 16px;">
           <button class="btn btn-primary" id="settings-download-btn" type="button">Download settings.json</button>
+          <button class="btn" id="settings-import-btn" type="button">Import settings.json</button>
           <button class="btn" id="settings-reset-btn" type="button">Reset to defaults</button>
         </div>
       </div>
@@ -478,6 +491,8 @@
         <strong>Over 6.4 MB flash limit.</strong> Disable one or more features or unused UI languages before exporting.
       </div>
 
+      <div class="notice" id="export-diff-summary"></div>
+
       <div class="btn-row">
         <button class="btn btn-primary" id="download-build-sh" type="button">Download build.sh</button>
         <button class="btn" id="download-ini" type="button">Download .ini</button>
@@ -507,6 +522,32 @@
           <label for="share-output">Shareable configurator link</label>
           <textarea id="share-output" readonly></textarea>
         </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Import Config Dialog -->
+  <dialog class="export-dialog" id="import-dialog" aria-labelledby="import-dialog-title">
+    <div class="dialog-head">
+      <h2 id="import-dialog-title">Import configuration</h2>
+      <button class="btn btn-sm" id="import-dialog-close" type="button">Close</button>
+    </div>
+    <div class="dialog-body">
+      <p class="feature-desc">
+        Load an existing <code>platformio-custom.ini</code>, <code>settings.json</code>, or configurator share URL.
+      </p>
+      <div class="btn-row">
+        <label class="btn btn-sm" for="import-file-input">Choose file (.ini / .json)</label>
+        <input id="import-file-input" type="file" accept=".ini,.json,.txt" class="sr-only" />
+        <button class="btn btn-sm" id="import-clear-btn" type="button">Clear</button>
+      </div>
+      <div class="field">
+        <label for="import-text-input">Or paste INI, settings.json, or share URL</label>
+        <textarea id="import-text-input" placeholder="Paste platformio-custom.ini, settings.json, or https://...#l=standard&amp;f=..."></textarea>
+      </div>
+      <div class="notice" id="import-status" role="status" aria-live="polite" hidden></div>
+      <div class="btn-row">
+        <button class="btn btn-primary" id="import-apply-btn" type="button">Import</button>
       </div>
     </div>
   </dialog>
