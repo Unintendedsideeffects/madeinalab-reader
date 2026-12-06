@@ -24,17 +24,6 @@ Made in a Lab is a fork of [CrossPoint Reader](https://github.com/crosspoint-rea
 includes features from [CrossInk](https://github.com/uxjulia/CrossInk) and cpr-vortex, and adds its own. Every feature is a compile-time flag,
 so a build only contains what you pick. The firmware is experimental. Some features are marked work in progress.
 
-## Install
-
-1. Download a build from [Releases](https://github.com/Unintendedsideeffects/madeinalab-reader/releases/latest):
-   `crosspoint-standard.bin` (recommended), `crosspoint-lean.bin` or `crosspoint-full.bin`.
-2. Flash it from the browser with [Xteink Flasher](https://unintendedsideeffects.github.io/xteink-flasher/), or with `esptool`.
-3. Later updates install over Wi‑Fi with the built-in OTA updater or from a `firmware.bin` on the SD card.
-
-To choose features, use the [Configurator](https://unintendedsideeffects.github.io/madeinalab-reader/configurator/). It shows
-each feature's flash cost, exports a build config and creates the setup files (`settings.json`, Wi‑Fi, OPDS, KOReader sync).
-If a device stops booting, see [docs/fix-bricked-xteink.md](docs/fix-bricked-xteink.md).
-
 ## Features
 
 Grouped by where each feature comes from. Sizes, descriptions and status are in the Configurator.
@@ -45,6 +34,17 @@ Grouped by where each feature comes from. Sizes, descriptions and status are in 
 | **CrossInk** | Minimal theme, focus reading, guide dots, reading stats, Bitter / Chare Ink / Lexend Deca fonts |
 | **cpr-vortex** | Anki flashcards, OPDS catalog support |
 | **Made in a Lab** | Visual covers home, Books tab, Flow theme, global landscape, per-book settings, text selection, annotations, Markdown / Obsidian vaults, notes, todo planner, home media picker, background server, smart network sessions, BLE Wi‑Fi provisioning, remote control and keyboard input, SD web plugins, Lua plugins, integrations (portal pairing, OPDS and KOReader sync setup), Wi‑Fi clock, Roman clock / Haiku clock / Terminus sleep screens, web wallpaper, Pokémon party and wallpaper, Claude Code questions |
+
+## Install
+
+1. Download a build from [Releases](https://github.com/Unintendedsideeffects/madeinalab-reader/releases/latest):
+   `crosspoint-standard.bin` (recommended), `crosspoint-lean.bin` or `crosspoint-full.bin`.
+2. Flash it from the browser with [Xteink Flasher](https://unintendedsideeffects.github.io/xteink-flasher/), or with `esptool`.
+3. Later updates install over Wi‑Fi with the built-in OTA updater or from a `firmware.bin` on the SD card.
+
+To choose features, use the [Configurator](https://unintendedsideeffects.github.io/madeinalab-reader/configurator/). It shows
+each feature's flash cost, exports a build config and creates the setup files (`settings.json`, Wi‑Fi, OPDS, KOReader sync).
+If a device stops booting, see [docs/fix-bricked-xteink.md](docs/fix-bricked-xteink.md).
 
 ## Build
 
