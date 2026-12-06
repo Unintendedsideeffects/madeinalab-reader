@@ -225,7 +225,7 @@ def run_smoke(args: argparse.Namespace) -> int:
     # Default: throwaway isolated fs_ (seeded with a single copied book unless a
     # boot-flow mode that opens no book is selected).
     if not needs_book:
-        with tempfile.TemporaryDirectory(prefix="forkdrift-sim-smoke-") as temp_dir_name:
+        with tempfile.TemporaryDirectory(prefix="madeinalab-sim-smoke-") as temp_dir_name:
             temp_root = Path(temp_dir_name)
             (temp_root / "fs_" / "books").mkdir(parents=True, exist_ok=True)
             print(f"Running simulator smoke test with isolated fs_: {temp_root / 'fs_'}", flush=True)
@@ -236,7 +236,7 @@ def run_smoke(args: argparse.Namespace) -> int:
         print(f"Smoke test book not found: {book}", file=sys.stderr)
         return 2
 
-    with tempfile.TemporaryDirectory(prefix="forkdrift-sim-smoke-") as temp_dir_name:
+    with tempfile.TemporaryDirectory(prefix="madeinalab-sim-smoke-") as temp_dir_name:
         temp_root = Path(temp_dir_name)
         env["MADEINALAB_SIMULATOR_SMOKE_BOOK"] = prepare_fs(temp_root, book)
         # The runner owns this throwaway tree, so clearing state is safe and

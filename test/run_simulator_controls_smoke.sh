@@ -19,7 +19,7 @@ run_case() {
   local expect_recovery="$5"
   local expect_preview_retry="$6"
   local log_file
-  log_file="$(mktemp "${TMPDIR:-/tmp}/forkdrift-controls-smoke.XXXXXX.log")"
+  log_file="$(mktemp "${TMPDIR:-/tmp}/madeinalab-controls-smoke.XXXXXX.log")"
   SMOKE_LOGS+=("$log_file")
   local -a env_args=("SIM_HEAP_BUDGET=$total_budget")
 

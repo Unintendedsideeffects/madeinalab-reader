@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Executable contract checks for the fork-drift consumer HTTP surface.
+Executable contract checks for the Made in a Lab consumer HTTP surface.
 
 This validates the stable response/request shapes published for consumers by
 exercising scripts/contract_server.py directly.
@@ -80,7 +80,7 @@ def post_form(base_url: str, path: str, payload: dict[str, str]) -> HttpResponse
 
 
 def post_multipart(base_url: str, path: str, file_name: str, file_bytes: bytes) -> HttpResponse:
-    boundary = "forkdrift-contract-boundary"
+    boundary = "madeinalab-contract-boundary"
     body = (
         f"--{boundary}\r\n"
         f'Content-Disposition: form-data; name="file"; filename="{file_name}"\r\n'

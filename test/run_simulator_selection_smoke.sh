@@ -16,7 +16,7 @@ run_case() {
   local expected_loads="$2"
   shift 2
   local log_file
-  log_file="$(mktemp "${TMPDIR:-/tmp}/forkdrift-selection-smoke.XXXXXX.log")"
+  log_file="$(mktemp "${TMPDIR:-/tmp}/madeinalab-selection-smoke.XXXXXX.log")"
   SMOKE_LOGS+=("$log_file")
 
   echo "Testing $name..."

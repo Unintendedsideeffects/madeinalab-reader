@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-FIXTURE_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/forkdrift-reader-open.XXXXXX")"
+FIXTURE_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/madeinalab-reader-open.XXXXXX")"
 trap 'rm -rf -- "$FIXTURE_ROOT"' EXIT
 
 mkdir -p "$FIXTURE_ROOT/books"

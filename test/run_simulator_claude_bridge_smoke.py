@@ -103,7 +103,7 @@ def run(args: argparse.Namespace) -> int:
         print(f"Simulator binary not found: {program}", file=sys.stderr)
         return 2
 
-    with tempfile.TemporaryDirectory(prefix="forkdrift-claude-sim-") as temp_name:
+    with tempfile.TemporaryDirectory(prefix="madeinalab-claude-sim-") as temp_name:
         port = pick_port()
         fs_root = Path(temp_name) / "fs_"
         fs_root.mkdir()
