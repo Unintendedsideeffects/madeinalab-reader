@@ -341,7 +341,7 @@ with sync_playwright() as p:
         pg.on("response", lambda r: http_errs.append(f"{r.status} {r.url}") if r.status >= 400 else None)
 
         pg.goto(new_url, wait_until="networkidle")
-        # Visit Sleep preview too to prove assets/forkdriftDark.svg loads with 200
+        # Visit Sleep preview too to prove assets/madeinalabDark.svg loads with 200
         pg.click('[data-preview-mode="sleep"]')
         pg.wait_for_timeout(400)
         pg.click('[data-preview-mode="reader"]')
@@ -363,6 +363,153 @@ with sync_playwright() as p:
         if not (console_errs or page_errs or http_errs or overflow > 0):
             print(f"PASS health [{label}]: 0 console errs, 0 page errs, 0 404s, overflow={overflow}px")
         ctx.close()
+
+
+    # 5. Round 2 assertions: 54-feature inventory, origin filter, polish fixes, import & nearest-loadout diff
+    ctx_r2 = browser.new_context(viewport={"width": 1440, "height": 900})
+    pg_r2 = ctx_r2.new_page()
+    pg_r2.goto(new_url, wait_until="networkidle")
+
+    # 5a. Brand + Build on GitHub repo rename check
+    gh_url = pg_r2.evaluate("() => window.__CONFIGURATOR_API__.getBuildOutputs().ghUrl")
+    if "https://github.com/Unintendedsideeffects/madeinalab-reader/actions/workflows/build-custom.yml?" not in gh_url:
+        failures.append(f"Expected madeinalab-reader in ghUrl, got: {gh_url}")
+    else:
+        print("PASS rebrand ghUrl points to Unintendedsideeffects/madeinalab-reader")
+
+    # 5b. All 54 features rendered with origin chips, zero count mismatch across presets, Book Images size, Storage count
+    inv = pg_r2.evaluate("""() => {
+      const api = window.__CONFIGURATOR_API__;
+      const rows = Array.from(document.querySelectorAll("[data-feature]"));
+      const missingChips = rows.filter((r) => !r.querySelector(".chip-origin")).map((r) => r.dataset.feature);
+      const bookImgSize = document.querySelector("[data-feature=book_images] .feature-size")?.textContent?.trim() || "";
+      const presetCounts = {};
+      for (const name of ["lean", "standard", "full"]) {
+        api.applyProfile(name);
+        const allNav = document.querySelector("[data-cat=all] .cat-nav-count")?.textContent?.trim() || "";
+        const storageNav = document.querySelector("[data-cat=storage] .cat-nav-count")?.textContent?.trim() || "";
+        const barSub = document.getElementById("desktop-bar-sub")?.textContent?.trim() || "";
+        const enabled = Object.values(api.getSnapshot().selections).filter(Boolean).length;
+        presetCounts[name] = { allNav, storageNav, barSub, enabled };
+      }
+      return { totalFeatures: Object.keys(FEATURES).length, domRows: rows.length, missingChips, bookImgSize, presetCounts };
+    }""")
+    if inv["domRows"] != inv["totalFeatures"]:
+        failures.append(f"DOM feature rows ({inv['domRows']}) != FEATURES ({inv['totalFeatures']})")
+    elif inv["missingChips"]:
+        failures.append(f"Features missing origin chips: {inv['missingChips']}")
+    elif inv["bookImgSize"] != "~0 KB":
+        failures.append(f"Book Images size expected ~0 KB, got {inv['bookImgSize']!r}")
+    else:
+        count_ok = True
+        for pname, pc in inv["presetCounts"].items():
+            expected_nav = f"{pc['enabled']} of {inv['totalFeatures']}"
+            if pc["allNav"] != expected_nav or f"{pc['enabled']} features" not in pc["barSub"]:
+                failures.append(f"Count mismatch on {pname}: nav={pc['allNav']!r}, bar={pc['barSub']!r}, expected={expected_nav!r}")
+                count_ok = False
+            if pc["storageNav"] == "0 of 0":
+                failures.append(f"Storage count is 0 of 0 on {pname}")
+                count_ok = False
+        if count_ok:
+            print(f"PASS inventory: {inv['domRows']}/{inv['totalFeatures']} features, origin chips on all rows, Book Images={inv['bookImgSize']}, sidebar==bar counts aligned")
+
+    # 5c. Origin filter check
+    for origin_id in ("crosspoint", "crossink", "cpr-vortex", "madeinalab"):
+        pg_r2.click(f"[data-origin-filter='{origin_id}']")
+        vis = pg_r2.evaluate("""(oid) => {
+          const visible = Array.from(document.querySelectorAll(".feature-group:not([hidden]) .feature-row[data-origin]:not([hidden])"));
+          const direct = visible.filter((r) => !r.classList.contains("is-context-parent"));
+          const wrong = direct.filter((r) => r.dataset.origin !== oid).map((r) => r.dataset.feature || r.dataset.staticFeature);
+          return { count: direct.length, wrong };
+        }""", origin_id)
+        if vis["count"] == 0 or vis["wrong"]:
+            failures.append(f"Origin filter {origin_id} failed: count={vis['count']}, wrong={vis['wrong']}")
+    pg_r2.click("[data-origin-filter='all']")
+    print("PASS origin filters (CrossPoint, CrossInk, cpr-vortex, Made in a Lab)")
+
+    # 5d. Nearest-loadout diff check (Standard + 3 / - 1)
+    diff_res = pg_r2.evaluate("""() => {
+      const api = window.__CONFIGURATOR_API__;
+      api.applyProfile("standard");
+      api.toggleFeature("markdown", true);
+      api.toggleFeature("notes", true);
+      api.toggleFeature("todo_planner", true);
+      api.toggleFeature("notosans_fonts", false);
+      return {
+        label: api.formatNearestDiff(),
+        barText: document.getElementById("desktop-bar-loadout")?.textContent?.trim(),
+        stripText: document.getElementById("loadout-diff-label")?.textContent?.trim(),
+      };
+    }""")
+    expected_diff = "Standard + 3 / \u2212 1"
+    if diff_res["label"] != expected_diff or diff_res["barText"] != expected_diff or expected_diff not in (diff_res["stripText"] or ""):
+        failures.append(f"Nearest-loadout diff mismatch: got {diff_res}, expected {expected_diff}")
+    else:
+        print(f"PASS nearest-loadout diff: {diff_res['label']}")
+
+    # 5e. Config import round-trip (platformio-custom.ini, settings.json, share URL)
+    imp_res = pg_r2.evaluate("""() => {
+      const api = window.__CONFIGURATOR_API__;
+      api.applyProfile("standard");
+      api.toggleFeature("markdown", true);
+      api.toggleFeature("lua_plugins", true);
+      api.setLanguages(["EN", "DE", "IT"]);
+      const before = api.getBuildOutputs();
+      const shareUrl = document.getElementById("share-output").value;
+
+      // Reset to lean, then import INI
+      api.applyProfile("lean");
+      api.importText(before.ini);
+      const afterIni = api.getBuildOutputs();
+
+      // Reset to lean, then import share URL
+      api.applyProfile("lean");
+      api.importText(shareUrl);
+      const afterUrl = api.getBuildOutputs();
+
+      // Import settings.json with legacy ForkDrift theme string migration
+      const settingsRes = api.importText(JSON.stringify({ fontSize: 2, uiTheme: "ForkDrift", hideBatteryPercentage: 1 }));
+      const exportedSettings = JSON.parse(api.setup.getExports().settingsJson);
+
+      return {
+        iniExact: before.flags === afterIni.flags && before.ini === afterIni.ini,
+        urlExact: before.flags === afterUrl.flags && before.ini === afterUrl.ini,
+        settingsApplied: settingsRes.applied,
+        exportedSettings,
+      };
+    }""")
+    if not imp_res["iniExact"] or not imp_res["urlExact"] or imp_res["settingsApplied"] < 2 or imp_res["exportedSettings"].get("fontSize") != 2:
+        failures.append(f"Config import round-trip failed: {imp_res}")
+    else:
+        print("PASS config import round-trip (platformio-custom.ini, share URL, settings.json)")
+
+    # 5f. Desktop build-bar vs header border clearance
+    geom_desk = pg_r2.evaluate("""() => {
+      const h = document.querySelector(".site-header").getBoundingClientRect();
+      const b = document.querySelector(".build-bar-desktop").getBoundingClientRect();
+      return { headerBottom: h.bottom, barBottom: b.bottom, gap: h.bottom - b.bottom };
+    }""")
+    if geom_desk["gap"] < 6:
+        failures.append(f"Desktop build bar overlaps/touches header bottom border: gap={geom_desk['gap']}px")
+    else:
+        print(f"PASS desktop header/build-bar clearance: {geom_desk['gap']:.1f}px")
+    ctx_r2.close()
+
+    # 5g. Mobile 390px header Pokedex right edge (no clipping)
+    ctx_mob = browser.new_context(viewport={"width": 390, "height": 844})
+    pg_mob = ctx_mob.new_page()
+    pg_mob.goto(new_url, wait_until="networkidle")
+    geom_mob = pg_mob.evaluate("""() => {
+      const links = Array.from(document.querySelectorAll(".top-nav a"));
+      const pokedex = links.find((a) => a.textContent.includes("Pok"));
+      const rect = pokedex ? pokedex.getBoundingClientRect() : null;
+      return { right: rect ? rect.right : 999, vw: window.innerWidth, overflow: document.documentElement.scrollWidth - window.innerWidth };
+    }""")
+    if geom_mob["right"] > 386 or geom_mob["overflow"] > 0:
+        failures.append(f"Mobile 390px header clips Pokedex or overflows: {geom_mob}")
+    else:
+        print(f"PASS mobile 390px header Pokedex fit: right={geom_mob['right']:.1f}px / {geom_mob['vw']}px")
+    ctx_mob.close()
 
     browser.close()
 

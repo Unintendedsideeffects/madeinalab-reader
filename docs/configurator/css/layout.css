@@ -100,14 +100,14 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
-  min-width: 170px;
+  min-width: 224px;
 }
 
 .build-bar-top {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--space-2);
+  gap: var(--space-3);
   font-size: var(--text-xs);
 }
 
