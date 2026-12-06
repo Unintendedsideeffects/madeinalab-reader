@@ -12,6 +12,7 @@
 
 #include "KOReaderCredentialStore.h"
 #include "KOReaderProgressPolicy.h"
+#include "KOReaderResponsePolicy.h"
 
 int KOReaderSyncClient::lastHttpCode = 0;
 
@@ -231,14 +232,7 @@ KOReaderSyncClient::Error KOReaderSyncClient::authenticate() {
 
   LOG_DBG("KOSync", "Auth response: %d (err: %d)", httpCode, err);
 
-  if (err != ESP_OK) return NETWORK_ERROR;
-  if (buf.overflowed) return SERVER_ERROR;
-  // Any 2xx is success. The reference kosync server answers 200, but
-  // KOSync-compatible implementations differ — BookLore is a Spring service
-  // and uses the idiomatic codes.
-  if (httpCode >= 200 && httpCode < 300) return OK;
-  if (httpCode == 401) return AUTH_FAILED;
-  return SERVER_ERROR;
+  return koSyncResponseError(httpCode, err == ESP_OK, buf.overflowed);
 }
 
 KOReaderSyncClient::Error KOReaderSyncClient::getProgress(const std::string& documentHash,
@@ -270,16 +264,10 @@ KOReaderSyncClient::Error KOReaderSyncClient::getProgress(const std::string& doc
 
   LOG_DBG("KOSync", "Get progress response: %d (err: %d)", httpCode, err);
 
-  if (err != ESP_OK) return NETWORK_ERROR;
-  if (buf.overflowed) return SERVER_ERROR;
+  const auto response = koSyncResponseError(httpCode, err == ESP_OK, buf.overflowed, KoSyncRequest::GetProgress);
+  if (response != OK) return response;
 
-  // 204 = success with no stored progress for this document (Spring-style
-  // KOSync implementations; the reference server answers 200 with an empty
-  // object instead). Map it to the same graceful no-remote-progress path as
-  // 404 rather than letting it fall through to SERVER_ERROR.
-  if (httpCode == 204) return NOT_FOUND;
-
-  if (httpCode >= 200 && httpCode < 300 && buf.data) {
+  if (buf.data) {
     JsonDocument doc;
     const DeserializationError error = deserializeJson(doc, buf.data);
 
@@ -321,8 +309,6 @@ KOReaderSyncClient::Error KOReaderSyncClient::getProgress(const std::string& doc
     return OK;
   }
 
-  if (httpCode == 401) return AUTH_FAILED;
-  if (httpCode == 404) return NOT_FOUND;
   return SERVER_ERROR;
 }
 
@@ -373,14 +359,7 @@ KOReaderSyncClient::Error KOReaderSyncClient::updateProgress(const KOReaderProgr
 
   LOG_DBG("KOSync", "Update progress response: %d (err: %d)", httpCode, err);
 
-  if (err != ESP_OK) return NETWORK_ERROR;
-  if (buf.overflowed) return SERVER_ERROR;
-  // Any 2xx accepts the progress. Spring-based KOSync implementations answer a
-  // PUT with the idiomatic 201/204, which used to land in SERVER_ERROR and made
-  // every push fail after a successful pull.
-  if (httpCode >= 200 && httpCode < 300) return OK;
-  if (httpCode == 401) return AUTH_FAILED;
-  return SERVER_ERROR;
+  return koSyncResponseError(httpCode, err == ESP_OK, buf.overflowed);
 }
 
 const char* KOReaderSyncClient::errorString(Error error) {
