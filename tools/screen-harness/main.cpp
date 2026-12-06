@@ -37,6 +37,10 @@ void installFonts(GfxRenderer& renderer) {
   static EpdFont smallFont(&ubuntu_10_regular);
   static EpdFontFamily smallFontFamily(&smallFont);
 
+  static EpdFont ui8RegularFont(&ubuntu_8_regular);
+  static EpdFont ui8BoldFont(&ubuntu_8_bold);
+  static EpdFontFamily ui8FontFamily(&ui8RegularFont, &ui8BoldFont);
+
   static EpdFont ui10RegularFont(&ubuntu_10_regular);
   static EpdFont ui10BoldFont(&ubuntu_10_bold);
   static EpdFontFamily ui10FontFamily(&ui10RegularFont, &ui10BoldFont);
@@ -53,6 +57,7 @@ void installFonts(GfxRenderer& renderer) {
                                              &notoserif14BoldItalicFont);
 
   renderer.insertFont(SMALL_FONT_ID, smallFontFamily);
+  renderer.insertFont(UI_8_FONT_ID, ui8FontFamily);
   renderer.insertFont(UI_10_FONT_ID, ui10FontFamily);
   renderer.insertFont(UI_12_FONT_ID, ui12FontFamily);
   renderer.insertFont(NOTOSERIF_14_FONT_ID, notoserif14FontFamily);
@@ -122,8 +127,7 @@ void seedSettingsFromConfiguratorDefaults() {
   SETTINGS.sideButtonLongPress = CrossPointSettings::SIDE_LONG_CHAPTER_SKIP;
   SETTINGS.shortPwrBtn = 0;
   SETTINGS.longPressButtonBehavior = CrossPointSettings::CHAPTER_SKIP;
-  SETTINGS.backgroundServerOnCharge = 1;
-  SETTINGS.wifiAutoConnect = 0;
+  SETTINGS.backgroundServerMode = CrossPointSettings::BACKGROUND_SERVER_SMART;
   SETTINGS.deviceName[0] = '\0';
 }
 
@@ -170,8 +174,7 @@ void applySettingsJson(const std::filesystem::path& settingsJsonPath) {
   readJsonNumber(json, "sideButtonLongPress", SETTINGS.sideButtonLongPress);
   readJsonNumber(json, "shortPwrBtn", SETTINGS.shortPwrBtn);
   readJsonNumber(json, "longPressButtonBehavior", SETTINGS.longPressButtonBehavior);
-  readJsonNumber(json, "backgroundServerOnCharge", SETTINGS.backgroundServerOnCharge);
-  readJsonNumber(json, "wifiAutoConnect", SETTINGS.wifiAutoConnect);
+  readJsonNumber(json, "backgroundServerMode", SETTINGS.backgroundServerMode);
   readJsonString(json, "deviceName", SETTINGS.deviceName, sizeof(SETTINGS.deviceName));
   SETTINGS.validateAndClamp();
 }
@@ -247,7 +250,8 @@ struct HomePreviewScenario {
 void drawHomeThemePreview(GfxRenderer& renderer, const HomePreviewScenario& scenario) {
   SETTINGS.uiTheme = static_cast<uint8_t>(scenario.theme);
   SETTINGS.globalStatusBar = CrossPointSettings::GLOBAL_STATUS_BAR_OFF;
-  std::strncpy(SETTINGS.deviceName, "crosspoint", sizeof(SETTINGS.deviceName) - 1);
+  const char* deviceName = scenario.theme == CrossPointSettings::MADEINALAB ? "Made in a Lab" : "crosspoint";
+  std::strncpy(SETTINGS.deviceName, deviceName, sizeof(SETTINGS.deviceName) - 1);
   SETTINGS.deviceName[sizeof(SETTINGS.deviceName) - 1] = '\0';
 
   auto& uiTheme = UITheme::getInstance();
@@ -299,7 +303,7 @@ void drawSettingsMock(GfxRenderer& renderer) {
   drawHeader(renderer, "Settings");
 
   const auto drawGroupLabel = [&](int y, const char* label) {
-    renderer.drawText(SMALL_FONT_ID, 24, y, label, true, EpdFontFamily::BOLD);
+    renderer.drawText(SMALL_FONT_ID, 24, y - 6, label, true, EpdFontFamily::BOLD);
   };
   const auto drawRow = [&](int y, const char* label, const char* value) {
     renderer.drawRoundedRect(24, y, 432, 42, 1, 6, true);
@@ -320,7 +324,7 @@ void drawSettingsMock(GfxRenderer& renderer) {
 
   drawGroupLabel(426, "Network");
   drawRow(442, "WiFi Network", "HomeNetwork");
-  drawRow(488, "Auto-Connect", "On");
+  drawRow(488, "Background Server", "Smart");
 
   drawGroupLabel(540, "Sleep");
   drawRow(556, "Sleep Screen", "Custom");
@@ -328,7 +332,7 @@ void drawSettingsMock(GfxRenderer& renderer) {
 
   drawGroupLabel(654, "About");
   drawRow(670, "Device Name", "crosspoint");
-  drawRow(716, "Firmware", "v0.9.2");
+  drawRow(716, "Firmware", CROSSPOINT_VERSION);
 
   renderer.drawButtonHints(UI_10_FONT_ID, "Back", "Edit", "Prev", "Next");
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
@@ -402,13 +406,21 @@ void drawReaderMock(GfxRenderer& renderer) {
   renderer.clearScreen();
   drawHeader(renderer, "Reader");
 
-  renderer.drawText(NOTOSERIF_14_FONT_ID, 28, 62, "We walked through the quiet city as", true);
-  renderer.drawText(NOTOSERIF_14_FONT_ID, 28, 88, "the daylight thinned into a pale", true);
-  renderer.drawText(NOTOSERIF_14_FONT_ID, 28, 114, "silver dusk over the harbor.", true);
-  renderer.drawText(NOTOSERIF_14_FONT_ID, 28, 140, "", true);
-  renderer.drawText(NOTOSERIF_14_FONT_ID, 28, 166, "No one spoke. The only sound was", true);
-  renderer.drawText(NOTOSERIF_14_FONT_ID, 28, 192, "the wind pressing at the shutters", true);
-  renderer.drawText(NOTOSERIF_14_FONT_ID, 28, 218, "and the pages turning in my hand.", true);
+  constexpr int textMargin = 28;
+  constexpr int fontId = NOTOSERIF_14_FONT_ID;
+  const int textWidth = renderer.getScreenWidth() - 2 * textMargin;
+  const int lineHeight = renderer.getLineHeight(fontId) + 4;
+  int y = 62;
+  for (const char* paragraph : {
+           "We walked through the quiet city as the daylight thinned into a pale silver dusk over the harbor.",
+           "No one spoke. The only sound was the wind pressing at the shutters and the pages turning in my hand.",
+       }) {
+    for (const auto& line : renderer.wrappedText(fontId, paragraph, textWidth, 8)) {
+      renderer.drawText(fontId, textMargin, y, line.c_str(), true);
+      y += lineHeight;
+    }
+    y += lineHeight;
+  }
 
   renderer.drawRect(28, 760, 424, 10, 1, true);
   renderer.fillRect(30, 762, 242, 6, true);
@@ -446,17 +458,17 @@ void drawSleepCustomMock(GfxRenderer& renderer) {
   renderer.drawCenteredText(SMALL_FONT_ID, 108, "preview from /sleep/night-sky.png", false);
 
   renderer.drawRect(88, 160, 304, 188, 2, false);
-  renderer.drawLine(118, 324, 208, 212);
-  renderer.drawLine(208, 212, 262, 276);
-  renderer.drawLine(262, 276, 360, 196);
-  renderer.drawLine(360, 196, 392, 230);
+  renderer.drawLine(118, 324, 208, 212, false);
+  renderer.drawLine(208, 212, 262, 276, false);
+  renderer.drawLine(262, 276, 360, 196, false);
+  renderer.drawLine(360, 196, 392, 230, false);
   renderer.fillRect(124, 224, 42, 42, false);
   renderer.fillRect(300, 250, 26, 26, false);
-  renderer.fillRect(344, 110, 8, 8, false);
-  renderer.fillRect(120, 116, 6, 6, false);
-  renderer.fillRect(166, 92, 4, 4, false);
-  renderer.fillRect(276, 128, 5, 5, false);
-  renderer.fillRect(214, 74, 7, 7, false);
+  renderer.fillRect(344, 188, 8, 8, false);
+  renderer.fillRect(120, 190, 6, 6, false);
+  renderer.fillRect(166, 206, 4, 4, false);
+  renderer.fillRect(276, 194, 5, 5, false);
+  renderer.fillRect(214, 182, 7, 7, false);
 
   renderer.drawRoundedRect(88, 412, 304, 210, 2, 12, false);
   renderer.drawCenteredText(UI_12_FONT_ID, 446, "CURRENT BOOK COVER", false, EpdFontFamily::BOLD);
@@ -464,7 +476,7 @@ void drawSleepCustomMock(GfxRenderer& renderer) {
   renderer.drawCenteredText(SMALL_FONT_ID, 512, "Fit: Crop", false);
   renderer.drawCenteredText(SMALL_FONT_ID, 534, "Filter: None", false);
   renderer.drawLine(132, 564, 348, 564, false);
-  renderer.drawCenteredText(SMALL_FONT_ID, 590, "Custom sleep art fills the panel", false);
+  renderer.drawCenteredText(SMALL_FONT_ID, 590, "Crop to screen", false);
 
   renderer.displayBuffer(HalDisplay::HALF_REFRESH);
 }
@@ -659,7 +671,7 @@ int main(int argc, char* argv[]) {
        CrossPointSettings::CLASSIC,
        sampleBooks(1),
        {"Open Book", "My Library", "File Transfer", "Settings"},
-       {Book, Folder, Transfer, Settings},
+       {UIIcon::Book, UIIcon::Folder, UIIcon::Transfer, UIIcon::Settings},
        0,
        0,
        true,
@@ -670,7 +682,7 @@ int main(int argc, char* argv[]) {
        CrossPointSettings::LYRA,
        sampleBooks(1),
        {"Open Book", "My Library", "File Transfer", "Settings"},
-       {Book, Folder, Transfer, Settings},
+       {UIIcon::Book, UIIcon::Folder, UIIcon::Transfer, UIIcon::Settings},
        0,
        0,
        true,
@@ -681,7 +693,7 @@ int main(int argc, char* argv[]) {
        CrossPointSettings::LYRA_EXTENDED,
        sampleBooks(3),
        {"Open Book", "My Library", "File Transfer", "Settings"},
-       {Book, Folder, Transfer, Settings},
+       {UIIcon::Book, UIIcon::Folder, UIIcon::Transfer, UIIcon::Settings},
        1,
        0,
        true,
@@ -692,7 +704,7 @@ int main(int argc, char* argv[]) {
        CrossPointSettings::MADEINALAB,
        sampleBooks(6),
        {"Books", "Agenda", "File Transfer", "Settings"},
-       {Folder, Text, Transfer, Settings},
+       {UIIcon::Folder, UIIcon::Text, UIIcon::Transfer, UIIcon::Settings},
        0,
        0,
        true,
@@ -703,7 +715,7 @@ int main(int argc, char* argv[]) {
        CrossPointSettings::POKEMON_PARTY,
        partyBooks,
        {"Books", "Agenda", "File Transfer", "Settings"},
-       {Folder, Text, Transfer, Settings},
+       {UIIcon::Folder, UIIcon::Text, UIIcon::Transfer, UIIcon::Settings},
        4,
        0,
        false,
@@ -714,7 +726,7 @@ int main(int argc, char* argv[]) {
        CrossPointSettings::MINIMAL,
        sampleBooks(1),
        {"Open Book", "My Library", "File Transfer", "Settings"},
-       {Book, Folder, Transfer, Settings},
+       {UIIcon::Book, UIIcon::Folder, UIIcon::Transfer, UIIcon::Settings},
        0,
        0,
        true,
@@ -725,7 +737,7 @@ int main(int argc, char* argv[]) {
        CrossPointSettings::LYRA_CAROUSEL,
        sampleBooks(6),
        {"Open Book", "My Library", "File Transfer", "Settings"},
-       {Book, Folder, Transfer, Settings},
+       {UIIcon::Book, UIIcon::Folder, UIIcon::Transfer, UIIcon::Settings},
        2,
        0,
        true,

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -22,10 +23,14 @@ class HalFile {
   }
 
   size_t write(const uint8_t* data, const size_t len) {
-    if (!buf_) {
+    if (!buf_ || len == 0) {
       return 0;
     }
-    buf_->insert(buf_->end(), data, data + len);
+    if (pos_ + len > buf_->size()) {
+      buf_->resize(pos_ + len);
+    }
+    std::memcpy(buf_->data() + pos_, data, len);
+    pos_ += len;
     return len;
   }
 
@@ -46,6 +51,8 @@ class HalFile {
     }
     return static_cast<int>((*buf_)[pos_++]);
   }
+
+  size_t position() const { return pos_; }
 
   uint64_t fileSize64() const { return buf_ ? buf_->size() : 0; }
 
