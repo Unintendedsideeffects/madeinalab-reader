@@ -202,7 +202,7 @@ export function initPreview({ root }) {
     renderButtons();
     if (mode === "reader") renderReader();
     else if (mode === "sleep") renderImage(resolveSleepImage());
-    else renderImage(resolveHomeImage() || { src: "./screen-previews/05_home_forkdrift.png", label: "Home — Made in a Lab" });
+    else renderImage(resolveHomeImage() || { src: "./screen-previews/05_home_madeinalab.png", label: "Home — Made in a Lab" });
   }
 
   async function loadManifest() {
@@ -251,7 +251,7 @@ export function initPreview({ root }) {
             lyra_theme: { src: "./screen-previews/03_home_lyra.png", label: "Home — Lyra" },
             pokemon_party: { src: "./screen-previews/06_home_pokemon_party.png", label: "Home — Pokemon Party" },
             visual_cover_picker: { src: "./screen-previews/04_home_visual_covers.png", label: "Home — Visual Covers" },
-            madeinalab_theme: { src: "./screen-previews/05_home_forkdrift.png", label: "Home — Made in a Lab" },
+            madeinalab_theme: { src: "./screen-previews/05_home_madeinalab.png", label: "Home — Made in a Lab" },
           };
           renderImage(map[featureId]);
         }

@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/configurator/screen-previews/05_home_forkdrift.png" width="150" alt="Home screen"/>
+  <img src="docs/configurator/screen-previews/05_home_madeinalab.png" width="150" alt="Home screen"/>
   <img src="docs/configurator/screen-previews/11_reader_mock.png" width="150" alt="Reader"/>
   <img src="docs/configurator/screen-previews/09_settings.png" width="150" alt="Settings"/>
   <img src="docs/configurator/screen-previews/17_sleep_roman_clock.png" width="150" alt="Sleep screen"/>

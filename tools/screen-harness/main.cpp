@@ -688,7 +688,7 @@ int main(int argc, char* argv[]) {
        "",
        "Prev",
        "Next"},
-      {"05_home_forkdrift",
+      {"05_home_madeinalab",
        CrossPointSettings::MADEINALAB,
        sampleBooks(6),
        {"Books", "Agenda", "File Transfer", "Settings"},
@@ -739,7 +739,7 @@ int main(int argc, char* argv[]) {
       {"02_home_classic", [&] { drawHomeThemePreview(renderer, homeScenarios[0]); }},
       {"03_home_lyra", [&] { drawHomeThemePreview(renderer, homeScenarios[1]); }},
       {"04_home_visual_covers", [&] { drawHomeThemePreview(renderer, homeScenarios[2]); }},
-      {"05_home_forkdrift", [&] { drawHomeThemePreview(renderer, homeScenarios[3]); }},
+      {"05_home_madeinalab", [&] { drawHomeThemePreview(renderer, homeScenarios[3]); }},
       {"06_home_pokemon_party", [&] { drawHomeThemePreview(renderer, homeScenarios[4]); }},
       {"06b_home_pokemon_party_landscape",
        [&] {
