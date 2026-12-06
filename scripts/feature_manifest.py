@@ -27,6 +27,7 @@ MACRO_NAME_RE = re.compile(r"^ENABLE_[A-Z][A-Z0-9_]*$")
 IDENTIFIER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 ENABLED_MACRO_RE = re.compile(r"^(ENABLE_[A-Z][A-Z0-9_]*) != 0$")
 ENABLED_LITERALS = {"true", "false"}
+VALID_ORIGINS = frozenset({"crosspoint", "crossink", "cpr-vortex", "madeinalab"})
 FEATURE_RECORD_KEYS = frozenset(
     {
         "macro",
@@ -53,6 +54,7 @@ FEATURE_RECORD_KEYS = frozenset(
         "owner",
         "category",
         "user_selectable",
+        "origin",
     }
 )
 COMPILE_KEYS = frozenset(
@@ -129,6 +131,7 @@ class FeatureRecord:
     owner: str = ""
     category: str = ""
     user_selectable: bool = True
+    origin: str = "crosspoint"
 
 
 @dataclass(frozen=True)
@@ -503,6 +506,9 @@ class FeatureManifest:
             owner = _optional_str(data, "owner", key) or ""
             category = _optional_str(data, "category", key) or ""
             user_selectable = _optional_bool(data, "user_selectable", key, True)
+            origin = _optional_str(data, "origin", key) or "crosspoint"
+            if origin not in VALID_ORIGINS:
+                raise ValueError(f"Feature {key} has invalid origin {origin!r}; expected one of {sorted(VALID_ORIGINS)}")
             if catalog_empty_requires_all_array:
                 resolved_all = (
                     catalog_requires_all if catalog_requires_all is not None else requires_all
@@ -538,6 +544,7 @@ class FeatureManifest:
                 owner=owner,
                 category=category,
                 user_selectable=user_selectable,
+                origin=origin,
             )
             self._features[key] = feat
 
