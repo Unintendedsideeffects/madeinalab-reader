@@ -1,4 +1,4 @@
-/* ForkDrift Configurator — Section 02: Customize feature picker, search, hierarchy, UI languages */
+/* MADEINALAB Configurator — Section 02: Customize feature picker, search, hierarchy, UI languages */
 
 import {
   CATEGORIES,

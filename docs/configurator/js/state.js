@@ -1,8 +1,9 @@
-/* ForkDrift Configurator — Reactive feature & language state, dependencies, URL hash + query sync */
+/* MADEINALAB Configurator — Reactive feature & language state, dependencies, URL hash + query sync */
 
 import { getUiLanguages } from "./budget.js";
 
-const STORAGE_KEY = "forkdrift_configurator_v2";
+const STORAGE_KEY = "madeinalab_configurator_v1";
+const LEGACY_STORAGE_KEY = "forkdrift_configurator_v2";
 
 function parseBooleanParam(value) {
   if (value == null) return null;

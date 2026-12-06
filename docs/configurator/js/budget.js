@@ -1,4 +1,4 @@
-/* ForkDrift Configurator — Flash size budget calculations (exact parity with legacy page) */
+/* MADEINALAB Configurator — Flash size budget calculations (exact parity with legacy page) */
 
 export const MAX_FLASH_MB = 6.4;
 

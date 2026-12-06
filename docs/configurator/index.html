@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ForkDrift Configurator — CrossPoint Reader Firmware</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 fill=%27%23111%27/%3E%3Ctext x=%2716%27 y=%2722%27 text-anchor=%27middle%27 font-family=%27monospace%27 font-weight=%27700%27 font-size=%2716%27 fill=%27%23f7f4ed%27%3EFD%3C/text%3E%3C/svg%3E" />
+  <title>MADEINALAB Configurator — Crosspoint fork</title>
+  <meta name="description" content="MADEINALAB — Crosspoint fork firmware configurator for Xteink X4 e-ink readers." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 fill=%27%23111%27/%3E%3Ctext x=%2716%27 y=%2722%27 text-anchor=%27middle%27 font-family=%27monospace%27 font-weight=%27700%27 font-size=%2716%27 fill=%27%23f7f4ed%27%3EML%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="./css/tokens.css" />
   <link rel="stylesheet" href="./css/layout.css" />
   <link rel="stylesheet" href="./css/components.css" />
@@ -15,13 +16,13 @@
   <header class="site-header">
     <div class="header-inner">
       <a class="brand" href="#get-firmware">
-        <span class="brand-mark" aria-hidden="true">FD</span>
-        <span class="brand-wordmark">ForkDrift</span>
-        <span class="brand-sub">Xteink X4 Configurator</span>
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><line x1="8" y1="3" x2="16" y2="3"/><path d="M10 3v6L4 19v2h16v-2l-6-10V3"/><path d="M6.5 16h11l1.5 3v1H5v-1z" fill="currentColor" stroke="none"/></svg></span>
+        <span class="brand-wordmark">MADEINALAB</span>
+        <span class="brand-sub">Crosspoint fork</span>
       </a>
 
       <nav class="top-nav" aria-label="Primary">
-        <a href="https://github.com/Unintendedsideeffects/ForkDrift-crosspointReader#readme" target="_blank" rel="noopener noreferrer">Project README</a>
+        <a href="https://github.com/Unintendedsideeffects/madeinalab-reader#readme" target="_blank" rel="noopener noreferrer">README</a>
         <a href="./" aria-current="page">Configurator</a>
         <a href="../plugins/x4-pokedex-grayscale/">Pokédex</a>
       </nav>
@@ -55,7 +56,7 @@
           </div>
           <h1 class="step-title" id="step-01-title">Pick a ready-to-flash loadout</h1>
           <p class="step-lead">
-            Pre-built binaries are compiled from <code>fork-drift</code> on every push. Most readers can download
+            Pre-built binaries are compiled from <code>main-lab</code> on every push. Most readers can download
             <strong>Standard</strong>, flash it in the browser, and stop right here — or customize below.
           </p>
         </div>
@@ -68,7 +69,7 @@
       <div class="loadout-grid" id="loadout-grid"></div>
 
       <div class="hero-footer">
-        <span>Updated automatically on every push to <code>fork-drift</code>. Flash via <a href="https://unintendedsideeffects.github.io/xteink-flasher/" target="_blank" rel="noopener noreferrer">Xteink Flasher</a> or <code>esptool</code>.</span>
+        <span>Updated automatically on every push to <code>main-lab</code>. Flash via <a href="https://unintendedsideeffects.github.io/xteink-flasher/" target="_blank" rel="noopener noreferrer">Xteink Flasher</a> or <code>esptool</code>.</span>
         <a href="#setup">Already flashed? Jump to device setup ↓</a>
       </div>
 
@@ -236,7 +237,7 @@
         </div>
         <div class="form-stack">
           <div class="notice">
-            Have a portal that supports ForkDrift pairing? Use <strong>Settings → OPDS Servers → Pair with Portal</strong> on the device or <strong>Quick Connect</strong> in its web UI.
+            Have a portal that supports Made in a Lab pairing? Use <strong>Settings → OPDS Servers → Pair with Portal</strong> on the device or <strong>Quick Connect</strong> in its web UI.
           </div>
           <div id="opds-server-list" class="form-stack">
             <p class="feature-desc" id="opds-empty-hint">No catalogs added yet. Select Add catalog to begin.</p>
@@ -262,7 +263,7 @@
         </div>
         <div class="form-stack">
           <div class="notice">
-            Have a portal that supports ForkDrift pairing? Use <strong>Settings → OPDS Servers → Pair with Portal</strong> on the device or <strong>Quick Connect</strong> in its web UI.
+            Have a portal that supports Made in a Lab pairing? Use <strong>Settings → OPDS Servers → Pair with Portal</strong> on the device or <strong>Quick Connect</strong> in its web UI.
           </div>
           <div class="form-grid">
             <div class="field">
@@ -432,7 +433,7 @@
   </main>
 
   <footer class="site-footer">
-    <span>ForkDrift CrossPoint Reader — static configurator (zero external scripts or tracking).</span>
+    <span>MADEINALAB · Crosspoint fork — static configurator (zero external scripts or tracking).</span>
     <a href="./README.md">Configurator README</a>
   </footer>
 

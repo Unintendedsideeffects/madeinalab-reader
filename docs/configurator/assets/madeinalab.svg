@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 800" width="480" height="800" role="img" aria-label="MADEINALAB — Crosspoint fork">
+  <rect width="480" height="800" fill="#f7f4ed" />
+  <rect x="24" y="24" width="432" height="752" fill="none" stroke="#111111" stroke-width="3" />
+  <rect x="34" y="34" width="412" height="732" fill="none" stroke="#111111" stroke-width="1" />
+
+  <!-- Minimal geometric laboratory flask + e-ink page mark -->
+  <g transform="translate(240, 320)" fill="none" stroke="#111111" stroke-linecap="square" stroke-linejoin="miter">
+    <!-- Top rim -->
+    <line x1="-30" y1="-96" x2="30" y2="-96" stroke-width="6" />
+    <!-- Neck -->
+    <line x1="-18" y1="-96" x2="-18" y2="-38" stroke-width="6" />
+    <line x1="18" y1="-96" x2="18" y2="-38" stroke-width="6" />
+    <!-- Triangular flask body -->
+    <path d="M -18 -38 L -84 78 L -84 92 L 84 92 L 84 78 L 18 -38" stroke-width="6" />
+    <!-- Liquid fill (solid ink lower band) -->
+    <path d="M -52 24 L 52 24 L 78 72 L 78 86 L -78 86 L -78 72 Z" fill="#111111" stroke="none" />
+    <!-- Graduated scale marks on flask -->
+    <line x1="-12" y1="-64" x2="-2" y2="-64" stroke-width="3" />
+    <line x1="-12" y1="-48" x2="2" y2="-48" stroke-width="3" />
+    <!-- Negative-space horizontal book lines inside liquid -->
+    <line x1="-42" y1="46" x2="42" y2="46" stroke="#f7f4ed" stroke-width="3" />
+    <line x1="-54" y1="62" x2="26" y2="62" stroke="#f7f4ed" stroke-width="3" />
+  </g>
+
+  <!-- Hairline divider -->
+  <line x1="96" y1="462" x2="384" y2="462" stroke="#111111" stroke-width="2" />
+
+  <!-- Wordmark and tagline -->
+  <text x="240" y="514" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="34" font-weight="800" letter-spacing="6" fill="#111111">MADEINALAB</text>
+  <text x="240" y="548" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="600" letter-spacing="4" fill="#4b4b4b">CROSSPOINT FORK</text>
+</svg>

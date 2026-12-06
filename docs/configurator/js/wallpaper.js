@@ -1,4 +1,4 @@
-/* ForkDrift Configurator — Wallpaper Studio (480x800 BMP encoder: Fill/Fit/Stretch, 9-way anchor, 4-bit/1-bit, Rotate, Invert) */
+/* MADEINALAB Configurator — Wallpaper Studio (480x800 BMP encoder: Fill/Fit/Stretch, 9-way anchor, 4-bit/1-bit, Rotate, Invert) */
 
 const TARGET_W = 480;
 const TARGET_H = 800;

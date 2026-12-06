@@ -1,4 +1,4 @@
-/* ForkDrift Configurator — Main entrypoint */
+/* MADEINALAB Configurator — Main entrypoint */
 
 import { COMPARISON_ROWS, LOADOUTS } from "./catalog.js";
 import {

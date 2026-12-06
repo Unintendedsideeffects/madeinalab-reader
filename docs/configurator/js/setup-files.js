@@ -1,4 +1,4 @@
-/* ForkDrift Configurator — Section 03: Device Setup Files
+/* MADEINALAB Configurator — Section 03: Device Setup Files
    Settings (settings.json), Wi-Fi (wifi.json), Catalogs (opds.json),
    Reading Sync (koreader.json), Wallpaper Studio, Plugins, and Fonts. */
 

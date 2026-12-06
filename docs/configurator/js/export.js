@@ -1,4 +1,4 @@
-/* ForkDrift Configurator — Byte-identical firmware build exports & preset downloads */
+/* MADEINALAB Configurator — Byte-identical firmware build exports & preset downloads */
 
 import { profileToSelections } from "./state.js";
 
@@ -13,7 +13,7 @@ export function getRepoInfo() {
   if (host.endsWith("github.io") && pathParts.length > 0) {
     return { owner: host.split(".")[0], repo: pathParts[0] };
   }
-  return { owner: "Unintendedsideeffects", repo: "ForkDrift-crosspointReader" };
+  return { owner: "Unintendedsideeffects", repo: "madeinalab-reader" };
 }
 
 export function getPresetDownloadUrls() {

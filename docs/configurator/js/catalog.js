@@ -1,4 +1,4 @@
-/* ForkDrift Configurator — Authoritative UI catalog metadata.
+/* MADEINALAB Configurator — Authoritative UI catalog metadata.
    Feature keys, flags, dependencies, profiles, and sizes come from features.generated.js. */
 
 export const CROSSINK_FEATURES = new Set([

@@ -1,11 +1,12 @@
-/* ForkDrift Configurator — Live Xteink X4 Device Preview (Home, Reader, Sleep, Gallery)
-   Uses real harness PNGs from screen-previews/manifest.json and local assets/forkdriftDark.svg. */
+/* MADEINALAB Configurator — Live Xteink X4 Device Preview (Home, Reader, Sleep, Gallery)
+   Uses real harness PNGs from screen-previews/manifest.json and local assets/madeinalabDark.svg. */
 
-const SLEEP_FALLBACK_LOGO = "./assets/forkdriftDark.svg";
+const SLEEP_FALLBACK_LOGO = "./assets/madeinalabDark.svg";
+const SLEEP_LIGHT_LOGO = "./assets/madeinalab.svg";
 
 const SAMPLE_PARAGRAPHS = [
-  "We walked through the quiet city as the daylight thinned into a pale silver dusk over the harbor, and every closed window along the street held the last of the afternoon like a secret.",
-  "On an e-ink screen there is no backlight competing with the room—only paper, ink, and clean lines that hold steady while you read.",
+  "Chapter 1: Sample reading page. Selected font family, Focus Reading, Guide Dots, and Dark Mode settings update this preview.",
+  "Text layout reflects the active reader options for the Xteink X4 480 by 800 monochrome e-ink display.",
 ];
 
 function formatFocusWord(word) {
@@ -93,7 +94,7 @@ export function initPreview({ root }) {
     if (sleepVal === 2 || currentSelections.image_sleep) {
       return { src: "./screen-previews/15_sleep_custom.png", label: "Sleep — Custom Image" };
     }
-    return { src: SLEEP_FALLBACK_LOGO, label: "Sleep — ForkDrift Dark" };
+    return { src: SLEEP_FALLBACK_LOGO, label: "Sleep — MADEINALAB Dark" };
   }
 
   function renderReader() {
@@ -201,7 +202,7 @@ export function initPreview({ root }) {
     renderButtons();
     if (mode === "reader") renderReader();
     else if (mode === "sleep") renderImage(resolveSleepImage());
-    else renderImage(resolveHomeImage() || { src: "./screen-previews/05_home_forkdrift.png", label: "Home — ForkDrift" });
+    else renderImage(resolveHomeImage() || { src: "./screen-previews/05_home_forkdrift.png", label: "Home — Made in a Lab" });
   }
 
   async function loadManifest() {
