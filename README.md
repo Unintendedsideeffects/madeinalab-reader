@@ -1,224 +1,75 @@
-# MADEINALAB · Crosspoint fork
+<p align="center">
+  <img src="docs/configurator/assets/madeinalab.svg" alt="MADEINALAB" width="96"/>
+</p>
+
+<h1 align="center">MADEINALAB</h1>
+
+<p align="center">Crosspoint fork · modular firmware for the <a href="https://xteink.com">Xteink X4</a> e-ink reader</p>
 
 <p align="center">
-  <strong>An experimental, modular firmware fork for the <a href="https://xteink.com">Xteink X4</a> e-ink reader.</strong><br/>
-  Tracks <a href="https://github.com/crosspoint-reader/crosspoint-reader">upstream CrossPoint</a>, incorporates features from <a href="https://github.com/uxjulia/CrossInk">CrossInk</a>, and adds features.
+  <a href="https://unintendedsideeffects.github.io/madeinalab-reader/configurator/">Configurator</a> ·
+  <a href="https://github.com/Unintendedsideeffects/madeinalab-reader/releases/latest">Download</a> ·
+  <a href="USER_GUIDE.md">User guide</a> ·
+  <a href="docs/contributing/README.md">Contributing</a>
 </p>
 
 <p align="center">
-  <a href="https://unintendedsideeffects.github.io/madeinalab-reader/configurator/"><strong>→ Open the Made in a Lab Configurator</strong></a>
+  <img src="docs/configurator/screen-previews/05_home_forkdrift.png" width="150" alt="Home screen"/>
+  <img src="docs/configurator/screen-previews/11_reader_mock.png" width="150" alt="Reader"/>
+  <img src="docs/configurator/screen-previews/09_settings.png" width="150" alt="Settings"/>
+  <img src="docs/configurator/screen-previews/17_sleep_roman_clock.png" width="150" alt="Sleep screen"/>
 </p>
 
----
+Made in a Lab is a fork of [CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader). It tracks upstream,
+includes features from [CrossInk](https://github.com/uxjulia/CrossInk) and cpr-vortex, and adds its own. Every feature is a compile-time flag,
+so a build only contains what you pick. The firmware is experimental. Some features are marked work in progress.
 
-> **Experimental.** Many features are a work in progress and not everything is guaranteed to work at all times. We track upstream commits when they merge to `main` — we do not watch upstream PRs or issues. Features are absorbed when they land.
+## Install
 
----
+1. Download a build from [Releases](https://github.com/Unintendedsideeffects/madeinalab-reader/releases/latest):
+   `crosspoint-standard.bin` (recommended), `crosspoint-lean.bin` or `crosspoint-full.bin`.
+2. Flash it from the browser with [Xteink Flasher](https://unintendedsideeffects.github.io/xteink-flasher/), or with `esptool`.
+3. Later updates install over Wi‑Fi with the built-in OTA updater or from a `firmware.bin` on the SD card.
 
-## Screens
+To choose features, use the [Configurator](https://unintendedsideeffects.github.io/madeinalab-reader/configurator/). It shows
+each feature's flash cost, exports a build config and creates the setup files (`settings.json`, Wi‑Fi, OPDS, KOReader sync).
+If a device stops booting, see [docs/fix-bricked-xteink.md](docs/fix-bricked-xteink.md).
 
-### Home — Choose your theme
+## Features
 
-<table>
-  <tr>
-    <td align="center"><img src="docs/configurator/screen-previews/02_home_classic.png" width="140"/><br/><sub><b>Classic</b></sub></td>
-    <td align="center"><img src="docs/configurator/screen-previews/03_home_lyra.png" width="140"/><br/><sub><b>Lyra</b></sub></td>
-    <td align="center"><img src="docs/configurator/screen-previews/07_home_minimal.png" width="140"/><br/><sub><b>Minimal</b></sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/configurator/screen-previews/08_home_lyra_carousel.png" width="140"/><br/><sub><b>Lyra Carousel</b></sub></td>
-    <td align="center"><img src="docs/configurator/screen-previews/04_home_visual_covers.png" width="140"/><br/><sub><b>Lyra Extended</b></sub></td>
-    <td align="center"><img src="docs/configurator/screen-previews/05_home_forkdrift.png" width="140"/><br/><sub><b>Made in a Lab ★</b></sub></td>
-    <td align="center"><img src="docs/configurator/screen-previews/06_home_pokemon_party.png" width="140"/><br/><sub><b>Pokémon Party ★</b></sub></td>
-  </tr>
-</table>
+Grouped by where each feature comes from. Sizes, descriptions and status are in the Configurator.
 
-<sub>★ Made in a Lab exclusive</sub>
+| Origin | Features |
+|---|---|
+| **CrossPoint** (upstream) | EPUB, XTC, hyphenation, book images, EPUB GIF images, dictionary lookup, dark mode, Lyra theme, Bookerly / Noto Sans / OpenDyslexic fonts, user fonts, OPDS, KOReader sync, OTA updates, web Wi‑Fi setup, PNG/JPEG sleep images, BLE page turner |
+| **CrossInk** | Minimal theme, focus reading, guide dots, reading stats, Bitter / Chare Ink / Lexend Deca fonts |
+| **cpr-vortex** | Anki flashcards, OPDS catalog support |
+| **Made in a Lab** | Visual covers home, Books tab, Flow theme, global landscape, per-book settings, text selection, annotations, Markdown / Obsidian vaults, notes, todo planner, home media picker, background server, smart network sessions, BLE Wi‑Fi provisioning, remote control and keyboard input, SD web plugins, Lua plugins, integrations (portal pairing, OPDS and KOReader sync setup), Wi‑Fi clock, Roman clock / Haiku clock / Terminus sleep screens, web wallpaper, Pokémon party and wallpaper, Claude Code questions |
 
-### Reader
+## Build
 
-<p>
-  <img src="docs/configurator/screen-previews/11_reader_mock.png" width="200"/>
-</p>
+Requires [uv](https://docs.astral.sh/uv/) and PlatformIO (installed by `uv`).
 
-Clean reading view with the status bar showing chapter, progress bar, and page percentage. Font, size, margins, alignment, and hyphenation are all adjustable without leaving the book.
+```bash
+git clone --recursive https://github.com/Unintendedsideeffects/madeinalab-reader --branch main-lab
+cd madeinalab-reader
+uv run pio run                                                   # default build
+uv run python scripts/generate_build_config.py --profile standard && uv run pio run -e custom
+```
 
-### Sleep Screens
+Profiles, flags and CI builds: [docs/BUILD_CONFIGURATION.md](docs/BUILD_CONFIGURATION.md).
+Web server and HTTP API: [docs/webserver.md](docs/webserver.md), [docs/http-api.openapi.yaml](docs/http-api.openapi.yaml).
+Tests and checks: `./test/run_host_tests.sh`, `./scripts/check_all.sh`.
 
-<table>
-  <tr>
-    <td align="center"><img src="docs/configurator/screen-previews/13_sleep_dark.png" width="140"/><br/><sub><b>Dark (default)</b></sub></td>
-    <td align="center"><img src="docs/configurator/screen-previews/14_sleep_light.png" width="140"/><br/><sub><b>Light</b></sub></td>
-    <td align="center"><img src="docs/configurator/screen-previews/17_sleep_roman_clock.png" width="140"/><br/><sub><b>Roman Clock ★</b></sub></td>
-    <td align="center"><img src="docs/configurator/screen-previews/15_sleep_custom.png" width="140"/><br/><sub><b>Custom image</b></sub></td>
-  </tr>
-</table>
+## Contributing
 
-<sub>★ Made in a Lab exclusive · Additional compile-time modes: Reading Stats sleep screen, Roman Clock (requires WiFi Clock). Smart mode uses book covers and pinned images without a separate Cover setting.</sub>
+Pull requests go to `main-lab`. See [docs/contributing](docs/contributing/README.md). Translations: [docs/translators.md](docs/translators.md).
 
----
+## Credits and license
 
-## Feature List vs [Upstream](https://github.com/crosspoint-reader/crosspoint-reader)/[CrossInk](https://github.com/uxjulia/CrossInk)
+Built on [CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader), with features from
+[CrossInk](https://github.com/uxjulia/CrossInk) and cpr-vortex.
+The Pokédex plugin is based on [BOOX-Pokedex-Wallpaper-Generator](https://github.com/m86-tech/BOOX-Pokedex-Wallpaper-Generator).
+Not affiliated with Xteink.
 
-Legend: ✅ present · ❌ absent · ⚙️ compile-time flag (off by default)
-
-### Themes & UI
-
-| Feature | Upstream | CrossInk | ForkDrift |
-|---|---|---|---|
-| Classic theme | ✅ | ✅ | ✅ |
-| Lyra theme (rounded elements, menu icons) | ✅ | ✅ | ✅ |
-| Lyra Extended theme | ✅ | ❌ | ✅ |
-| Minimal theme | ❌ | ✅ | ✅ |
-| Visual Covers home layout (3-book grid) | ❌ | ❌ | ✅ (Lyra Extended theme) |
-| Fork Drift home layout (6-book grid) | ❌ | ❌ | ✅ |
-| Dark mode | ✅ | ✅ | ✅ |
-| Global status bar (battery, time, progress modes) | ✅ | ✅ | ✅ |
-| Status bar: hide battery % in reader / always | ❌ | ❌ | ✅ |
-| Sunlight fading fix (white model software fix) | ✅ | ✅ | ✅ |
-
-### Fonts
-
-| Feature | Upstream | CrossInk | ForkDrift |
-|---|---|---|---|
-| Noto Serif | ✅ | ✅ | ✅ |
-| Noto Sans | ✅ | ✅ | ✅ |
-| OpenDyslexic | ✅ | ✅ | ✅ |
-| Bookerly | ❌ | ❌ | ⚙️ |
-| Bitter | ❌ | ✅ | ⚙️ |
-| Lexend Deca | ❌ | ✅ | ⚙️ |
-| CharEInk | ❌ | ✅ | ⚙️ |
-| Extra font size steps (XL, etc.) | ❌ | ✅ | ✅ |
-| User font install (custom fonts from SD/web) | ✅ | ✅ | ✅ |
-
-### Reading Experience
-
-| Feature | Upstream | CrossInk | ForkDrift |
-|---|---|---|---|
-| EPUB reading | ✅ | ✅ | ✅ |
-| XTC format | ✅ | ✅ | ✅ |
-| TXT reader | ✅ | ✅ | ✅ |
-| Markdown reader | ❌ | ❌ | ✅ |
-| Hyphenation engine | ✅ | ✅ | ✅ |
-| Table of contents / chapter selection | ✅ | ✅ | ✅ |
-| Percent-jump navigation | ✅ | ✅ | ✅ |
-| Embedded CSS/HTML styling | ✅ | ✅ | ✅ |
-| Inline book images | ✅ | ✅ | ✅ |
-| Text anti-aliasing | ✅ | ✅ | ✅ |
-| Footnote viewer | ✅ | ✅ | ✅ |
-| Auto page turn (customizable interval) | ✅ | ✅ | ✅ |
-| Tilt page turn (X3 only) | ✅ | ✅ | ❌ |
-| Long-press chapter skip / page scroll toggle | ❌ | ✅ | ✅ |
-| Focus reading mode | ✅ | ✅ | ✅ |
-| Bionic Reading mode | ❌ | ✅ | ✅ |
-| Guide Dots mode | ❌ | ✅ | ✅ |
-| Reading statistics (per-book + global) | ❌ | ✅ | ⚙️ |
-| KOReader progress sync | ✅ | ✅ | ✅ |
-| Anki flashcard integration | ❌ | ❌ | ⚙️ |
-
-### Library & Navigation
-
-| Feature | Upstream | CrossInk | ForkDrift |
-|---|---|---|---|
-| File browser | ✅ | ✅ | ✅ |
-| File deletion from browser | ✅ | ✅ | ✅ |
-| Hidden files toggle | ✅ | ✅ | ✅ |
-| Recent books list | ✅ | ✅ | ✅ |
-| Recent books grid view | ❌ | ✅ | ✅ |
-| Bookmarks | ❌ | ✅ | ✅ |
-| "Finished" book marking + auto-move to /Read | ❌ | ✅ | ✅ |
-| OPDS catalog browser (up to 8 saved servers) | ✅ | ✅ | ✅ |
-| Pokémon wallpaper companion plugin | ✅ | ✅ | ✅ |
-| Pokémon Party companion | ❌ | ❌ | ✅ |
-| Todo / planner | ❌ | ❌ | ✅ |
-| Quick notes / scratch pad | ❌ | ❌ | ✅ |
-
-### Connectivity & Transfer
-
-| Feature | Upstream | CrossInk | ForkDrift |
-|---|---|---|---|
-| WiFi setup (saved networks) | ✅ | ✅ | ✅ |
-| Web file transfer (drag-and-drop upload) | ✅ | ✅ | ✅ |
-| WebDAV file access | ✅ | ✅ | ✅ |
-| AP / hotspot mode with QR code | ✅ | ✅ | ✅ |
-| Calibre wireless send-to-device | ✅ | ✅ | ✅ |
-| Calibre content server sync | ✅ | ✅ | ✅ |
-| Web settings UI (WiFi + OPDS via browser) | ✅ | ✅ | ✅ |
-| Background web server (always-on) | ❌ | ❌ | ✅ |
-| BLE WiFi provisioning | ❌ | ❌ | ✅ |
-| USB serial firmware OTA | ❌ | ❌ | ✅ |
-| Remote control (virtual button injection over WiFi) | ❌ | ❌ | ✅ |
-| Remote keyboard input | ❌ | ❌ | ✅ |
-| WiFi clock (NTP sync) | ❌ | ❌ | ✅ |
-| OTA firmware updates | ✅ | ✅ | ✅ |
-| SD card firmware update | ❌ | ❌ | ✅ |
-
-### Remote access through Tailscale
-
-CrossPoint Reader does not run Tailscale itself. It remains an ordinary device on your LAN and can be reached remotely
-through a separate Tailscale subnet router that advertises the reader's LAN subnet. Approve that subnet route in
-Tailscale, restrict access with tailnet ACLs, then open the reader's LAN IP address from an authorized tailnet device.
-Use the LAN IP rather than the reader's mDNS `.local` name, because mDNS generally does not cross routed tailnet subnet
-boundaries.
-
-For dependable access, use the existing **Background Server** setting. **Only on Charge** is recommended; **Always**
-keeps WiFi available more often but increases battery use. The reader is unreachable whenever it enters deep sleep or
-otherwise turns WiFi off. `GET /health` provides a minimal availability check while the web server is running.
-
-### Sleep Screen
-
-| Feature | Upstream | CrossInk | ForkDrift |
-|---|---|---|---|
-| Dark / Light logo sleep screen | ✅ | ✅ | ✅ |
-| Custom BMP image(s) from SD card | ✅ | ✅ | ✅ |
-| Sleep image pinning (pin a specific image as default) | ❌ | ✅ | ✅ |
-| Reading stats as sleep screen | ❌ | ✅ | ⚙️ |
-| Book cover sleep screen (fit / crop modes) | ❌ | ✅ | ⚙️ |
-| Cover + Custom fallback mode | ❌ | ✅ | ⚙️ |
-| Cover filter options (none / contrast / inverted) | ❌ | ✅ | ⚙️ |
-| Roman numeral clock sleep screen | ❌ | ❌ | ⚙️ |
-| PNG/JPEG sleep images (not just BMP) | ❌ | ❌ | ✅ |
-
-### Controls & Settings
-
-| Feature | Upstream | CrossInk | ForkDrift |
-|---|---|---|---|
-| Button remapping (front 4 buttons) | ✅ | ✅ | ✅ |
-| Side button swap (reader) | ✅ | ✅ | ✅ |
-| Short power-button action (sleep / page turn / select) | ✅ | ✅ | ✅ |
-| Double-tap power-button action (configurable; default: refresh screen) | ❌ | ❌ | ✅ |
-| Screenshot (power+vol-down, or reader menu) | ✅ | ✅ | ✅ |
-| Language / i18n support (24 languages) | ✅ | ✅ | ✅ |
-| Per-orientation layout | ✅ | ✅ | ✅ |
-| Modular compile-time feature flags (`ENABLE_*`) | ❌ | ❌ | ✅ |
-| ForkDrift web configurator (choose features, build online) | ❌ | ❌ | ✅ |
-
----
-
-# Credits
-CrossPoint Reader is **not affiliated with Xteink or any manufacturer of the X4 hardware**.
-
-[**diy-esp32-epub-reader** by atomic14](https://github.com/atomic14/diy-esp32-epub-reader) inspired CrossPoint.
-
-[**BOOX-Pokedex-Wallpaper-Generator** by m86-tech](https://github.com/m86-tech/BOOX-Pokedex-Wallpaper-Generator) is the upstream project behind the Pokédex plugin. It supports Boox, reMarkable, Kindle, Kobo, and other E Ink devices.
-
----
-
-## CrossInk contributions
-
-Many features in this fork are absorbed from [**CrossInk** by uxjulia](https://github.com/uxjulia/CrossInk),
-a sibling personal fork of CrossPoint Reader. Themes (Lyra Carousel, Minimal), extra font sizes, reader
-controls, and reading-UX improvements originate there.
-
----
-
-## Build & documentation
-
-| Topic | Location |
-|-------|----------|
-| Monorepo build wrapper | [BUILD.md](../BUILD.md) — `./build-firmware.sh`, `./build-firmware.sh standard`, `./build-firmware.sh full` |
-| Feature flags & profiles | [docs/BUILD_CONFIGURATION.md](./docs/BUILD_CONFIGURATION.md) |
-| Made in a Lab Configurator | https://unintendedsideeffects.github.io/madeinalab-reader/configurator/ |
-| Contributing | [docs/contributing/README.md](./docs/contributing/README.md) |
-| User guide | [USER_GUIDE.md](./USER_GUIDE.md) |
-| Web server & API | [docs/webserver.md](./docs/webserver.md), [docs/webserver-endpoints.md](./docs/webserver-endpoints.md) |
+[MIT](LICENSE)
