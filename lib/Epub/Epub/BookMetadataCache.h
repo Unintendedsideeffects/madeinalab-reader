@@ -20,7 +20,8 @@ class BookMetadataCache {
   // build would never have written.
   // v10: added hasDeflatedEntries flag — whether any ZIP entry uses DEFLATE
   // compression, used to conditionally reserve the 32 KB inflate window.
-  static constexpr uint8_t kFormatVersion = 10;
+  // v11: TOC titles stored without soft hyphens (U+00AD).
+  static constexpr uint8_t kFormatVersion = 11;
 
   struct BookMetadata {
     std::string title;

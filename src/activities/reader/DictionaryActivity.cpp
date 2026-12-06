@@ -102,11 +102,13 @@ void DictionaryActivity::loop() {
     if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
       showingDefinition = false;
       requestUpdate();
-    } else if (mappedInput.wasReleased(MappedInputManager::Button::Right)) {
+    } else if (mappedInput.wasReleased(MappedInputManager::Button::Right) ||
+               mappedInput.wasReleased(MappedInputManager::Button::PageForward)) {
       scrollLine += visibleLines;
       if (scrollLine > maxScroll) scrollLine = maxScroll;
       requestUpdate();
-    } else if (mappedInput.wasReleased(MappedInputManager::Button::Left)) {
+    } else if (mappedInput.wasReleased(MappedInputManager::Button::Left) ||
+               mappedInput.wasReleased(MappedInputManager::Button::PageBack)) {
       scrollLine -= visibleLines;
       if (scrollLine < 0) scrollLine = 0;
       requestUpdate();

@@ -546,13 +546,16 @@ void FileBrowserActivity::loop() {
     std::string selectedBook;
     {
       RenderLock lock(*this);
-      if (basepath.back() != '/') basepath += "/";
+      // Build the path locally: opening a file must not leave a trailing '/' on
+      // basepath, which would break Back and the header title if the open fails.
+      std::string dir = basepath;
+      if (dir.back() != '/') dir += "/";
       if (isDirectory) {
-        basepath += entry.substr(0, entry.length() - 1);
+        basepath = dir + entry.substr(0, entry.length() - 1);
         loadFiles();
         selectorIndex = 0;
       } else {
-        selectedBook = basepath + entry;
+        selectedBook = dir + entry;
       }
     }
     if (isDirectory) {

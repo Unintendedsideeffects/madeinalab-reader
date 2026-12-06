@@ -314,6 +314,7 @@ void EpubReaderActivity::onEnter() {
   epub->setupCacheDir();
 
   HalFile f;
+  bool progressLoaded = false;
   if (Storage.openFileForRead("ERS", epub->getCachePath() + "/progress.bin", f)) {
     uint8_t data[10];
     const int dataSize = f.read(data, sizeof(data));
@@ -323,6 +324,7 @@ void EpubReaderActivity::onEnter() {
     int loadedPage = 0;
     if (EpubReaderUtils::decodeProgressBytes(data, static_cast<size_t>(dataSize), loadedSpine, loadedPage,
                                              loadedPageCount, loadedOffset)) {
+      progressLoaded = true;
       currentSpineIndex = loadedSpine;
       nextPageNumber = loadedPage;
       if (nextPageNumber == UINT16_MAX) {
@@ -344,9 +346,9 @@ void EpubReaderActivity::onEnter() {
   // attempt at arrival (upload / OPDS) is not retried at Home or mid-book.
   const bool openedAtFirstPage = currentSpineIndex == 0 && nextPageNumber == 0;
 
-  // We may want a better condition to detect if we are opening for the first time.
-  // This will trigger if the book is re-opened at Chapter 0.
-  if (currentSpineIndex == 0) {
+  // Jump to the text reference only on a first open: a reader who paged back to
+  // chapter 0 has saved progress and must not be thrown forward on every reopen.
+  if (!progressLoaded && currentSpineIndex == 0) {
     int textSpineIndex = epub->getSpineIndexForTextReference();
     if (textSpineIndex != 0) {
       currentSpineIndex = textSpineIndex;

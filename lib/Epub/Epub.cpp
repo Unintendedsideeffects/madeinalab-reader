@@ -1150,14 +1150,16 @@ int Epub::resolveHrefToSpineIndex(const std::string& href) const {
   size_t targetSlash = target.find_last_of('/');
   std::string targetFilename = (targetSlash != std::string::npos) ? target.substr(targetSlash + 1) : target;
 
+  // An exact path match anywhere in the spine wins over an earlier filename-only match
+  // (two chapters named "index.xhtml" in different folders).
+  int filenameMatch = -1;
   for (int i = 0; i < getSpineItemsCount(); i++) {
     const auto& spineHref = getSpineItem(i).href;
-    // Try exact match first
     if (spineHref == target) return i;
-    // Then filename-only match
+    if (filenameMatch >= 0) continue;
     size_t spineSlash = spineHref.find_last_of('/');
     std::string spineFilename = (spineSlash != std::string::npos) ? spineHref.substr(spineSlash + 1) : spineHref;
-    if (spineFilename == targetFilename) return i;
+    if (spineFilename == targetFilename) filenameMatch = i;
   }
-  return -1;
+  return filenameMatch;
 }

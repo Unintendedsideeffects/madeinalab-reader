@@ -1307,18 +1307,18 @@ void loop() {
     activityManager.requestUpdate();
   }
 
-#if LOG_LEVEL >= 2
   const unsigned long activityStartTime = millis();
-#endif
   activityManager.loop();
   // Clear unconsumed virtual bits — activities that don't call wasPressed(idx) would otherwise
   // leave bits set forever, causing wasAnyPressed() to permanently block auto-sleep.
 #ifndef SIMULATOR
   gpio.drainVirtualMask();
 #endif
-#if LOG_LEVEL >= 2
   const unsigned long activityDuration = millis() - activityStartTime;
-#endif
+  // Time blocked inside an activity (sync download, long render) is not idle time:
+  // without this the device auto-sleeps or power-saves right after it returns.
+  // lastActivityTime is only ever set before this point, so this never passes millis().
+  lastActivityTime += activityDuration;
 
   const unsigned long loopDuration = millis() - loopStartTime;
   if (loopDuration > maxLoopDuration) {

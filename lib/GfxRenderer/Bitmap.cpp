@@ -139,6 +139,8 @@ BmpReaderError Bitmap::parseHeaders() {
   rowBytes = (width * bpp + 31) / 32 * 4;
 
   for (int i = 0; i < 256; i++) paletteLum[i] = static_cast<uint8_t>(i);
+  // The palette follows the DIB header, which is longer than 40 bytes for V4/V5 files.
+  if (colorsUsed > 0 && !file.seek(14 + biSize)) return BmpReaderError::SeekPixelDataFailed;
   if (colorsUsed > 0) {
     for (uint32_t i = 0; i < colorsUsed; i++) {
       uint8_t rgb[4];
@@ -149,10 +151,10 @@ BmpReaderError Bitmap::parseHeaders() {
 
   // Reject a pixel-data offset that points into the headers/palette: such a
   // value would seek backward and parse header/palette bytes as pixels with no
-  // error. Minimum legal offset = 14-byte file header + 40-byte DIB header +
-  // palette (colorsUsed * 4). The upper bound is enforced by file.seek() below
-  // failing past EOF.
-  const uint32_t minOffBits = 54u + colorsUsed * 4u;
+  // error. Minimum legal offset = 14-byte file header + DIB header (biSize, 40+
+  // bytes) + palette (colorsUsed * 4). The upper bound is enforced by
+  // file.seek() below failing past EOF.
+  const uint32_t minOffBits = 14u + biSize + colorsUsed * 4u;
   if (bfOffBits < minOffBits) {
     return BmpReaderError::SeekPixelDataFailed;
   }
@@ -165,7 +167,8 @@ BmpReaderError Bitmap::parseHeaders() {
   // Native levels are 0, 85, 170, 255 — i.e. values where (lum >> 6) is lossless.
   // If all palette entries are near a native level, we can skip dithering entirely.
   nativePalette = bpp <= 2;  // 1-bit and 2-bit are always native
-  if (!nativePalette && colorsUsed > 0) {
+  // Only paletted formats have a palette; a 24/32-bit file's biClrUsed is junk here.
+  if (!nativePalette && bpp <= 8 && colorsUsed > 0) {
     nativePalette = true;
     for (uint32_t i = 0; i < colorsUsed; i++) {
       const uint8_t lum = paletteLum[i];

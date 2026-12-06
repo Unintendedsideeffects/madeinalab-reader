@@ -5940,7 +5940,10 @@ function retryAllFailedUploads() {
     setTimeout(() => {
       const input = document.getElementById('renameNewName');
       input.focus();
-      input.select();
+      // Select the base name only, so typing keeps the extension.
+      const dot = name.lastIndexOf('.');
+      if (dot > 0) input.setSelectionRange(0, dot);
+      else input.select();
     }, 50);
   }
 
