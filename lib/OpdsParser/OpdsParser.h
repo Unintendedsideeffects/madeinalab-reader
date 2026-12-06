@@ -63,6 +63,7 @@ class OpdsParser final : public Print {
 
   bool error() const;
   bool truncated() const { return feedTruncated; }
+  bool hasFeedRoot() const { return feedRoot; }
 
   operator bool() { return !error(); }
 
@@ -126,5 +127,7 @@ class OpdsParser final : public Print {
   size_t bytesFed = 0;
 
   bool errorOccured = false;
+  bool rootSeen = false;
+  bool feedRoot = false;
   bool feedTruncated = false;
 };

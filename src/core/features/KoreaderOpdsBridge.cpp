@@ -8,12 +8,16 @@
 
 namespace core {
 
-std::string applyOpdsServerToKoreaderSync(const OpdsServer& server) {
-  const std::string origin = UrlUtils::extractHost(server.url);
-  if (origin.empty()) {
-    return "";
+std::string applyOpdsServerToKoreaderSync(const OpdsServer& server, const std::string& explicitSyncUrl) {
+  std::string syncUrl = explicitSyncUrl;
+  if (syncUrl.empty()) {
+    const std::string origin = UrlUtils::extractHost(server.url);
+    if (origin.empty()) return "";
+    syncUrl = origin + "/api/koreader";
+  } else {
+    while (!syncUrl.empty() && syncUrl.back() == '/') syncUrl.pop_back();
+    if (UrlUtils::extractHost(syncUrl).empty()) return "";
   }
-  const std::string syncUrl = origin + "/api/koreader";
 
   // BINARY == 1 (DocumentMatchMethod in lib/KOReaderSync/KOReaderCredentialStore.h).
   constexpr uint8_t kMatchMethodBinary = 1;

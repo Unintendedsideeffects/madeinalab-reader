@@ -155,6 +155,7 @@ g++ -std=c++20 -O0 -g -Wno-narrowing \
   "$ROOT_DIR/src/core/features/FeatureCatalog.cpp" \
   "$ROOT_DIR/src/components/themes/ThemeIcons.cpp" \
   "$ROOT_DIR/src/core/features/KoreaderOpdsBridge.cpp" \
+  "$ROOT_DIR/src/core/features/StackProvisioning.cpp" \
   "$ROOT_DIR/src/network/server/ReadingDataApi.cpp" \
   "$ROOT_DIR/src/network/server/RemoteControlApi.cpp" \
   "$ROOT_DIR/src/network/server/SleepCoverApi.cpp" \

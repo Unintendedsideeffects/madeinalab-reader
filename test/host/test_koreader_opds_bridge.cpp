@@ -100,9 +100,16 @@ TEST_CASE("applyOpdsServerToKoreaderSync copies custom headers") {
   server.customHeaders[1] = {"CF-Access-Client-Secret", "secret-token"};
 
   const std::string syncUrl = core::applyOpdsServerToKoreaderSync(server);
-  CHECK(syncUrl.find("/api/koreader") != std::string::npos);
+  CHECK(syncUrl == "http://myopdsserver.com/api/koreader");
   CHECK(mockHeaders[0].name == "CF-Access-Client-Id");
   CHECK(mockHeaders[0].value == "id-token");
   CHECK(mockHeaders[1].name == "CF-Access-Client-Secret");
   CHECK(mockHeaders[1].value == "secret-token");
+}
+
+TEST_CASE("applyOpdsServerToKoreaderSync uses an explicit path and trims trailing slashes") {
+  resetMocks();
+  const OpdsServer server{"Catalog", "https://catalog.example/feed", "fixture-user", "fixture-password"};
+  CHECK(core::applyOpdsServerToKoreaderSync(server, "https://sync.example/reader///") == "https://sync.example/reader");
+  CHECK(core::applyOpdsServerToKoreaderSync(server) == "https://catalog.example/api/koreader");
 }

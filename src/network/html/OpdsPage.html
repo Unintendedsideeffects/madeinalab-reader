@@ -276,6 +276,30 @@
 
   <div id="message" class="message"></div>
 
+  <section class="card">
+    <h2>Quick Connect (Setup Code)</h2>
+    <form id="quick-connect">
+      <label class="setting-row"><span class="setting-name">Claim URL</span>
+        <span class="setting-control"><input name="claimUrl" type="text" inputmode="url" maxlength="255" required></span>
+      </label>
+      <label class="setting-row"><span class="setting-name">Setup Code</span>
+        <span class="setting-control"><input name="code" type="password" maxlength="256" autocomplete="off" required></span>
+      </label>
+      <div class="opds-actions">
+        <button class="btn btn-primary" type="submit">Connect</button>
+        <button class="btn" id="test-sync" type="button">Test Saved KOReader Sync</button>
+      </div>
+    </form>
+    <p id="quick-results" role="status" style="white-space:pre-line"></p>
+    <form id="portal-url">
+      <label class="setting-row"><span class="setting-name">Portal URL for on-device pairing</span>
+        <span class="setting-control"><input name="url" type="text" inputmode="url" maxlength="223" required></span>
+      </label>
+      <div class="opds-actions"><button class="btn" type="submit">Save Portal URL</button></div>
+    </form>
+    <p id="portal-result" role="status"></p>
+  </section>
+
   <div id="opds-container">
     <div class="loader-container">
       <span class="loader"></span>
@@ -303,6 +327,86 @@
     msg.style.display = 'block';
     setTimeout(function() { msg.style.display = 'none'; }, 4000);
   }
+
+  async function setupRequest(path, fields) {
+    const response = await fetch(path, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(fields)
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Setup request failed');
+    return data;
+  }
+
+  const quickForm = document.getElementById('quick-connect');
+  quickForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const button = quickForm.querySelector('button');
+    const result = document.getElementById('quick-results');
+    const code = quickForm.elements.code;
+    button.disabled = true;
+    syncButton.disabled = true;
+    result.textContent = 'Connecting…';
+    try {
+      const data = await setupRequest('/api/setup/claim', {
+        claimUrl: quickForm.elements.claimUrl.value.trim(),
+        code: code.value.trim()
+      });
+      const opds = data.opds.ok ? 'Connected (' + data.opds.entries + ' entries)' : data.opds.error;
+      const sync = data.kosync.ok ? 'Connected' : data.kosync.error;
+      result.textContent = data.name + '\nOPDS: ' + opds + '\nKOReader Sync: ' + sync;
+      await loadOpdsServers();
+    } catch (error) {
+      result.textContent = error.message || 'Could not connect';
+    } finally {
+      code.value = '';
+      button.disabled = false;
+      syncButton.disabled = false;
+    }
+  });
+
+  const syncButton = document.getElementById('test-sync');
+  syncButton.addEventListener('click', async () => {
+    const result = document.getElementById('quick-results');
+    const claimButton = quickForm.querySelector('button');
+    syncButton.disabled = true;
+    claimButton.disabled = true;
+    result.textContent = 'Testing KOReader Sync…';
+    try {
+      const data = await setupRequest('/api/koreader/test', {});
+      result.textContent = 'KOReader Sync: ' + (data.ok ? 'Connected' : (data.error || 'Failed'));
+    } catch (error) {
+      result.textContent = 'KOReader Sync: ' + (error.message || 'Failed');
+    } finally {
+      syncButton.disabled = false;
+      claimButton.disabled = false;
+    }
+  });
+
+  const portalForm = document.getElementById('portal-url');
+  fetch('/api/setup/portal-url', {cache: 'no-store'})
+    .then((response) => response.ok ? response.json() : null)
+    .then((data) => {
+      if (data && !portalForm.elements.url.value) portalForm.elements.url.value = data.url;
+    })
+    .catch(() => {});
+  portalForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const button = portalForm.querySelector('button');
+    const result = document.getElementById('portal-result');
+    button.disabled = true;
+    result.textContent = '';
+    try {
+      const data = await setupRequest('/api/setup/portal-url', {url: portalForm.elements.url.value.trim()});
+      portalForm.elements.url.value = data.url;
+      result.textContent = 'Portal URL saved';
+    } catch (error) {
+      result.textContent = error.message || 'Could not save portal URL';
+    } finally {
+      button.disabled = false;
+    }
+  });
 
   let opdsServers = [];
 

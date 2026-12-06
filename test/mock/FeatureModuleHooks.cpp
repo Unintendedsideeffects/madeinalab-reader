@@ -1,5 +1,8 @@
 #include "core/features/FeatureModules.h"
 #include "include/FeatureFlags.h"
+#include "test/mock/KoreaderSettingsMock.h"
+
+KoreaderSettingsMock koreaderSettingsMock;
 
 namespace core {
 
@@ -130,13 +133,13 @@ std::string FeatureModules::getKoreaderServerUrl() { return ""; }
 
 uint8_t FeatureModules::getKoreaderMatchMethod() { return 0; }
 
-void FeatureModules::setKoreaderUsername(const std::string&, bool) {}
+void FeatureModules::setKoreaderUsername(const std::string& value, bool) { koreaderSettingsMock.username = value; }
 
-void FeatureModules::setKoreaderPassword(const std::string&, bool) {}
+void FeatureModules::setKoreaderPassword(const std::string& value, bool) { koreaderSettingsMock.password = value; }
 
-void FeatureModules::setKoreaderServerUrl(const std::string&, bool) {}
+void FeatureModules::setKoreaderServerUrl(const std::string& value, bool) { koreaderSettingsMock.url = value; }
 
-void FeatureModules::setKoreaderMatchMethod(uint8_t, bool) {}
+void FeatureModules::setKoreaderMatchMethod(uint8_t value, bool) { koreaderSettingsMock.matchMethod = value; }
 
 std::string FeatureModules::getKoreaderCustomHeaderLine(size_t) { return ""; }
 
@@ -154,7 +157,7 @@ void FeatureModules::setKoreaderProfileName(const std::string&, bool) {}
 
 std::vector<std::string> FeatureModules::getKoreaderProfileLabels() { return {"1", "2", "3", "4"}; }
 
-void FeatureModules::saveKoreaderSettings() {}
+void FeatureModules::saveKoreaderSettings() { ++koreaderSettingsMock.saves; }
 
 std::vector<std::string> FeatureModules::getUserFontFamilies() { return {}; }
 
