@@ -78,11 +78,11 @@ function initHero({ store, gridEl, tableBodyEl, onJumpCustomize }) {
     primaryRow.append(dlLink, selectBtn);
 
     const links = el("div", "loadout-links");
-    const flashLink = el("a", null, "Flash in browser ↗");
+    const flashLink = el("a", null, "Flash in browser →");
     flashLink.href = XTEINK_FLASHER_URL;
     flashLink.target = "_blank";
     flashLink.rel = "noopener noreferrer";
-    const relLink = el("a", null, "All releases ↗");
+    const relLink = el("a", null, "All releases →");
     relLink.href = downloads.releasesUrl;
     relLink.target = "_blank";
     relLink.rel = "noopener noreferrer";

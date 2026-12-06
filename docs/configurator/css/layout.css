@@ -678,9 +678,22 @@
   .header-inner {
     padding: 0 var(--space-3);
     gap: var(--space-2);
+    flex-wrap: nowrap;
+  }
+  .brand {
+    gap: var(--space-2);
+  }
+  .brand-wordmark {
+    font-size: 13px;
+    letter-spacing: 0.08em;
   }
   .top-nav {
-    gap: var(--space-3);
+    gap: 10px;
+    flex-wrap: nowrap;
+  }
+  .top-nav a {
+    font-size: 12px;
+    white-space: nowrap;
   }
   .page-shell {
     padding: var(--space-5) var(--space-3) 140px;
