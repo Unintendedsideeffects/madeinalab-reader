@@ -18,6 +18,7 @@ class KOReaderAuthActivity final : public Activity {
 
   void onEnter() override;
   void onExit() override;
+  bool blocksBackgroundServer() override { return true; }
   void loop() override;
   void render(RenderLock&&) override;
   bool preventAutoSleep() override { return state == CONNECTING || state == AUTHENTICATING; }
