@@ -542,7 +542,7 @@ bypass.
 ## 2026-08-12T00:00Z — /releases/latest 404s: every published release is a prerelease
 - **Found by**: claude — pre-flight for the OTA digest work (`d731c8fd5`), querying the live GitHub API
 - **Where**: `src/network/ota/OtaUpdater.cpp:24` `stableReleaseUrl` →
-  `https://api.github.com/repos/Unintendedsideeffects/ForkDrift-crosspointReader/releases/latest`
+  `https://api.github.com/repos/Unintendedsideeffects/madeinalab-reader/releases/latest`
 - **What**: that endpoint returns `{"message":"Not Found","status":"404"}`. GitHub's `/releases/latest`
   excludes prereleases and drafts, and both published releases (`nightly`, `latest`) have
   `prerelease=true`. So the stable channel's first candidate URL always fails; it only works at all
@@ -1648,7 +1648,7 @@ simply the first place it appears at 24px next to legible neighbours (Text24, Im
   surfaced it. The fix is a simplified 24px calendar glyph (fewer, thicker grid rows).
 - **Related, already known**: each theme has its own size-keyed icon table covering a
   different subset, and an unmapped `UIIcon` renders as a silent blank rather than falling
-  back. `ForkDriftTheme` maps only Folder/Settings/Transfer/Calendar at 32px and Text at
+  back. `Made in a LabTheme` maps only Folder/Settings/Transfer/Calendar at 32px and Text at
   24px. Choosing a `UIIcon` without checking the target theme's table at the size in use
   produces an invisible gap; verify with a frame dump.
 - **Status**: open (cosmetic).
@@ -2241,7 +2241,7 @@ max single-fragment word length (unchanged: 200 bytes, both before and after).
 - **KOSync push**: closing a book after the position moved this visit (any save after the first rendered page) queues `{document hash, xpath, percentage}` in `/.crosspoint/kosync_pending.json` (one per book, cap 8). The next session pushes it before the server starts: synchronously on bgwifi, on a 4 KB task with server start deferred ≤15 s on the USB server. 4xx drops the record, 5xx keeps it for the next session, auth/network/heap stop the run and keep everything. An open-and-close without reading never pushes, so it cannot overwrite progress from another device. **Not device-verified**: needs KOSync credentials on the bench X4; host tests cover the queue rules.
 - **Rig lesson**: over USB/IP, `esptool --after hard_reset` (and opening the serial port in the boot window) can leave the C3 in ROM download mode — looks like "frozen on Home". `--after watchdog_reset` boots reliably (HTTP up in ~21 s after a flash).
 - **Idle exit** (follow-up): nobody is at the device to press Exit after a remote switch, and File Transfer blocks auto-sleep, so a File Transfer opened by `/api/transfer-mode` leaves on its own after the session linger (2 min, no request/WS upload; same counter as the bgwifi linger). Walk: switch → 300 KB `/upload` 200 → 200+ s silent → `fileTransfer:false`, uptime 239 s (no reboot), screenshot shows Home. A File Transfer opened by hand is unchanged.
-- **App** (ForkDriftApp): uploads ≥ 256 KiB call `/api/transfer-mode` first and poll `fileTransfer` (≤15 s; 404 on older firmware → upload directly); "no readers"/reconnect-failed copy now tells the user how to bring the reader online (close a book, plug in, File Transfer).
+- **App** (madeinalab-app): uploads ≥ 256 KiB call `/api/transfer-mode` first and poll `fileTransfer` (≤15 s; 404 on older firmware → upload directly); "no readers"/reconnect-failed copy now tells the user how to bring the reader online (close a book, plug in, File Transfer).
 
 ## 2026-10-27T00:40Z — First real KOSync push (Grimmory): three bugs found on device
 - **Found by**: claude, testing the Phase 2 push against the user's Grimmory (Booklore) server

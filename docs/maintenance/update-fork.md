@@ -2,7 +2,7 @@
 
 Moved from `.skills/update-repo/SKILL.md` (a path no agent auto-loads). Use it for repository maintenance on `crosspoint-reader`, especially when:
 
-- syncing `fork-drift` with `upstream/master`
+- syncing `main-lab` with `upstream/master`
 - updating the `open-x4-sdk` submodule
 - repairing CI after submodule drift
 - preparing a clean "update fork from upstream" change
@@ -10,7 +10,7 @@ Moved from `.skills/update-repo/SKILL.md` (a path no agent auto-loads). Use it f
 ## Required repo assumptions
 
 - Parent repo remotes:
-  - `origin` = `git@github.com:Unintendedsideeffects/ForkDrift-crosspointReader.git`
+  - `origin` = `git@github.com:Unintendedsideeffects/madeinalab-reader.git`
   - `upstream` = `https://github.com/crosspoint-reader/crosspoint-reader.git`
 - Submodule `open-x4-sdk` remotes:
   - `origin` = `https://github.com/Unintendedsideeffects/community-sdk.git`
@@ -32,7 +32,7 @@ git submodule status
 
 ```bash
 git fetch upstream
-git checkout fork-drift
+git checkout main-lab
 git merge upstream/master
 ```
 
@@ -63,7 +63,7 @@ The parent repo must never reference a submodule SHA that is missing from the fo
 ```bash
 git add open-x4-sdk .gitmodules
 git status --short
-git commit -m "chore: update fork-drift and open-x4-sdk"
+git commit -m "chore: update main-lab and open-x4-sdk"
 ```
 
 ## CI-sensitive verification
@@ -106,7 +106,7 @@ Fix:
 
 ### Old nightly or scheduled build fails on missing files
 
-Check the failing run's `headSha` first. If it is older than current `fork-drift`, do not assume the current tree is broken.
+Check the failing run's `headSha` first. If it is older than current `main-lab`, do not assume the current tree is broken.
 
 ## Guardrails
 

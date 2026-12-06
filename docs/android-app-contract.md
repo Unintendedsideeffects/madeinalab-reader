@@ -1,7 +1,7 @@
 # Consumer Transport Contract
 
-This file defines the stable transport contract that `crosspoint-reader/fork-drift`
-publishes to external consumers. ForkDriftApp is the reference client today, but
+This file defines the stable transport contract that `madeinalab-reader/main-lab`
+publishes to external consumers. madeinalab-app is the reference client today, but
 the same transport rules are intended for any consumer integrating with the
 firmware.
 
@@ -721,7 +721,7 @@ The Android app now supports a global remote keyboard handoff for any on-device 
 
 No known backend gaps remain for the Android HTTP contract documented here.
 
-Items resolved on the firmware side (fork-drift):
+Items resolved on the firmware side (main-lab):
 - mDNS hostname — **implemented**; hostname is `crosspoint-{name}` or `crosspoint-{last4mac}`
 - HTTP `handleOpenBook` and `handleRemoteButton` now gate on `remote_open_book` / `remote_page_turn` feature flags — **fixed in `src/network/CrossPointWebServer.cpp`**
 

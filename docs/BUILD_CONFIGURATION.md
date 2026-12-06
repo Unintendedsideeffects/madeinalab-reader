@@ -14,9 +14,9 @@ CrossPoint Reader supports customizable firmware builds, allowing you to include
 
 ## Quick Start
 
-### Using the ForkDrift Configurator (Easiest)
+### Using the MADEINALAB Configurator (Easiest)
 
-1. Visit the [ForkDrift Configurator](https://unintendedsideeffects.github.io/ForkDrift-crosspointReader/configurator/)
+1. Visit the [MADEINALAB Configurator](https://unintendedsideeffects.github.io/madeinalab-reader/configurator/)
 2. Select your desired features or choose a profile
 3. Click "Build on GitHub Actions"
 4. Wait ~5-10 minutes for the build to complete
@@ -24,7 +24,7 @@ CrossPoint Reader supports customizable firmware builds, allowing you to include
 
 ### Using Command Line (Local Builds)
 
-Run from `crosspoint-reader/` (or use `./build-firmware.sh <profile>` from the ForkDrift monorepo root):
+Run from `crosspoint-reader/` (or use `./build-firmware.sh <profile>` from the Made in a Lab monorepo root):
 
 ```bash
 # Generate configuration for standard profile
@@ -493,7 +493,7 @@ Pokemon companion layer:
 - Adds per-book `pokemon.json` sidecars in the existing book cache
 - Exposes `GET`/`PUT`/`DELETE /api/book-pokemon`
 - Extends `/api/recent` with saved Pokemon metadata plus real cached progress
-- Turns recent books into a six-slot party surface in the Fork Drift home flow
+- Turns recent books into a six-slot party surface in the Made in a Lab home flow
 - Bakes per-book cover+sprite visuals into `/sleep/pokedex/party` for both the recent-party slots and the sleep screen when a Pokemon is assigned from the web UI
 
 **When disabled:**
@@ -1033,7 +1033,7 @@ uv run python scripts/generate_build_config.py --profile full
 
 ## Local Build Instructions
 
-From the ForkDrift monorepo root you can build predefined profiles without changing directory:
+From the Made in a Lab monorepo root you can build predefined profiles without changing directory:
 
 ```bash
 ./build-firmware.sh standard
@@ -1117,9 +1117,9 @@ uv run pio run -e custom -t size
 
 GitHub Actions provides cloud-based builds without requiring local build tools.
 
-### Using the ForkDrift Configurator
+### Using the MADEINALAB Configurator
 
-1. Go to the [ForkDrift Configurator](https://unintendedsideeffects.github.io/ForkDrift-crosspointReader/configurator/)
+1. Go to the [MADEINALAB Configurator](https://unintendedsideeffects.github.io/madeinalab-reader/configurator/)
 2. Configure your features
 3. Click "Build on GitHub Actions"
 4. Sign in to GitHub if prompted
@@ -1127,7 +1127,7 @@ GitHub Actions provides cloud-based builds without requiring local build tools.
 6. Wait for the build (typically 5-10 minutes)
 7. Download the artifact from the Actions page
 
-> **Note on the Fork:** The web configurator and automated builds are primarily supported on the `fork-drift` branch of this fork. For more details on our branch management and relationship with upstream, see [fork-strategy.md](fork-strategy.md).
+> **Note on the Fork:** The web configurator and automated builds are primarily supported on the `main-lab` branch of this fork. For more details on our branch management and relationship with upstream, see [fork-strategy.md](fork-strategy.md).
 
 ### Manual Workflow Trigger
 
@@ -1330,7 +1330,7 @@ To add a new optional feature:
 - [BUILD.md](../../BUILD.md) - Monorepo build wrapper and PlatformIO commands
 - [configurator/README.md](configurator/README.md) - Local configurator dev, schema, and screen previews
 - [USER_GUIDE.md](../USER_GUIDE.md) - User guide for operating CrossPoint
-- [ForkDrift Configurator](https://unintendedsideeffects.github.io/ForkDrift-crosspointReader/configurator/) - Web-based configuration tool
+- [MADEINALAB Configurator](https://unintendedsideeffects.github.io/madeinalab-reader/configurator/) - Web-based configuration tool
 
 ---
 

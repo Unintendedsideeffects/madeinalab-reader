@@ -1,8 +1,8 @@
 # Contributing to CrossPoint Reader
 
-Welcome! This guide helps you get started with contributing to CrossPoint Reader / ForkDrift firmware. Whether you are fixing a bug, adding a new feature, or improving documentation, we appreciate your help.
+Welcome! This guide helps you get started with contributing to CrossPoint Reader / Made in a Lab firmware. Whether you are fixing a bug, adding a new feature, or improving documentation, we appreciate your help.
 
-In the ForkDrift workspace, firmware lives in `crosspoint-reader/` next to `ForkDriftApp/` and `xteink-flasher/`. Run the commands in the linked guides from that directory. From the monorepo root you can also build with `./build-firmware.sh` — see [BUILD.md](../../../BUILD.md).
+In the Made in a Lab workspace, firmware lives in `crosspoint-reader/` next to `madeinalab-app/` and `xteink-flasher/`. Run the commands in the linked guides from that directory. From the monorepo root you can also build with `./build-firmware.sh` — see [BUILD.md](../../../BUILD.md).
 
 ## Onboarding Guide
 
@@ -15,7 +15,7 @@ If you are new to the project, we recommend following this reading order to buil
 
 ## Important Note on Branches
 
-All Pull Requests should be targeted at the **`fork-drift`** branch. This is our active development branch where new features and fixes are integrated before being merged into `master`.
+All Pull Requests should be targeted at the **`main-lab`** branch. This is our active development branch where new features and fixes are integrated before being merged into `master`.
 
 ## Local Git hooks
 
@@ -25,7 +25,7 @@ To use the repository-managed hooks, point Git at `scripts/hooks` (from `crosspo
 git config core.hooksPath scripts/hooks
 ```
 
-From the ForkDrift monorepo root, use `crosspoint-reader/scripts/hooks` instead.
+From the Made in a Lab monorepo root, use `crosspoint-reader/scripts/hooks` instead.
 
 The current hooks do the following:
 

@@ -6,7 +6,7 @@ This page defines the expected local workflow before opening a pull request.
 
 - Fork the repository to your own GitHub account
 - Clone your fork locally and add the upstream repository if needed
-- Enable repo hooks once per clone from `crosspoint-reader/`: `git config core.hooksPath scripts/hooks` (from the ForkDrift monorepo root, use `crosspoint-reader/scripts/hooks`)
+- Enable repo hooks once per clone from `crosspoint-reader/`: `git config core.hooksPath scripts/hooks` (from the Made in a Lab monorepo root, use `crosspoint-reader/scripts/hooks`)
 
 Example: `git checkout -b feature/anki-sync-integration`
 
@@ -97,7 +97,7 @@ uv run pio run -e custom
 
 ## 6) Open the PR
 
-- Target the **`fork-drift`** branch.
+- Target the **`main-lab`** branch.
 - Use a semantic title matching your commit format (e.g., `fix: avoid crash on malformed epub`).
 - Fill out the PR template completely.
 - Include reproduction and verification steps for bug fixes.

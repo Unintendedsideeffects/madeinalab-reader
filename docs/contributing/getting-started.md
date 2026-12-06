@@ -2,9 +2,9 @@
 
 This guide helps you build and run CrossPoint locally.
 
-## ForkDrift monorepo workspace
+## Made in a Lab monorepo workspace
 
-If you work in the full ForkDrift workspace (firmware plus companion tools):
+If you work in the full Made in a Lab workspace (firmware plus companion tools):
 
 - Firmware source: `crosspoint-reader/`
 - Build from repo root: `./build-firmware.sh` (see [BUILD.md](../../../BUILD.md))
@@ -40,21 +40,21 @@ Verify version: `clang-format-21 --version`. The reported major version must be 
 
 ### Firmware repository only
 
-Clone the repository and its **submodules** (important!) using the **`fork-drift`** branch:
+Clone the repository and its **submodules** (important!) using the **`main-lab`** branch:
 
 ```sh
-git clone --recursive https://github.com/Unintendedsideeffects/ForkDrift-crosspointReader --branch fork-drift
-cd ForkDrift-crosspointReader
+git clone --recursive https://github.com/Unintendedsideeffects/madeinalab-reader --branch main-lab
+cd madeinalab-reader
 ```
 
 If you already cloned without submodules or are on a different branch:
 
 ```sh
-git checkout fork-drift
+git checkout main-lab
 git submodule update --init --recursive
 ```
 
-### Full ForkDrift workspace
+### Full Made in a Lab workspace
 
 If you already have the monorepo with `crosspoint-reader/` as a subdirectory, `cd crosspoint-reader` and use the steps below from there. Initialize submodules inside `crosspoint-reader/` if needed:
 

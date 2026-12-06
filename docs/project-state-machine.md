@@ -8,7 +8,7 @@ tags:
 status: active
 aliases:
   - CrossPoint State Machine
-  - ForkDrift Project Flow
+  - Made in a Lab Project Flow
 ---
 
 # Project State Machine
