@@ -1,0 +1,154 @@
+/* ForkDrift Configurator — E-ink design tokens & base reset
+   Paper white, ink black, one warm gray, hard 1-2px rules.
+   No shadows, no gradients, no external fonts. */
+
+:root {
+  --paper: #f7f4ed;
+  --surface: #ffffff;
+  --tint: #eae6dc;
+  --ink: #111111;
+  --ink-muted: #4b4740;
+  --rule: #111111;
+  --rule-soft: #b8b2a6;
+
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+
+  --text-xs: 0.8125rem;  /* 13px */
+  --text-sm: 0.9375rem;  /* 15px */
+  --text-md: 1.125rem;   /* 18px */
+  --text-lg: 1.5rem;     /* 24px */
+  --text-xl: 2.25rem;    /* 36px */
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  --radius: 0px;
+  --max-width: 1360px;
+  --header-h: 60px;
+  --focus-ring: 2px solid var(--ink);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #121210;
+    --surface: #191916;
+    --tint: #252420;
+    --ink: #f5f2eb;
+    --ink-muted: #c2bdb2;
+    --rule: #f5f2eb;
+    --rule-soft: #5c584f;
+  }
+}
+
+:root[data-theme="dark"] {
+  --paper: #121210;
+  --surface: #191916;
+  --tint: #252420;
+  --ink: #f5f2eb;
+  --ink-muted: #c2bdb2;
+  --rule: #f5f2eb;
+  --rule-soft: #5c584f;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    transition-duration: 0.001ms !important;
+    animation-duration: 0.001ms !important;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  overflow-x: clip;
+}
+
+a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-thickness: 1px;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+button, input, select, textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled, input:disabled, select:disabled {
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+code, pre, .mono {
+  font-family: var(--font-mono);
+}
+
+code {
+  font-size: 0.875em;
+  background: var(--tint);
+  padding: 1px 5px;
+  border: 1px solid var(--rule-soft);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  background: var(--ink);
+  color: var(--paper);
+  padding: 10px 16px;
+  z-index: 200;
+  font-weight: 600;
+}
+
+.skip-link:focus {
+  left: 8px;
+  top: 8px;
+}
