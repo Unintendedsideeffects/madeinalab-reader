@@ -29,6 +29,7 @@
 #include "core/registries/ReaderRegistry.h"
 #include "core/registries/SettingsActionRegistry.h"
 #include "core/registries/SyncServiceRegistry.h"
+#include "network/http/PortalProvisioning.h"
 #include "util/CoverArrivalQueue.h"
 #include "util/StringUtils.h"
 #if ENABLE_XTC_SUPPORT
@@ -37,7 +38,10 @@
 
 #if ENABLE_INTEGRATIONS && ENABLE_KOREADER_SYNC
 #include "KOReaderCredentialStore.h"
+#include "KOReaderSyncClient.h"
 #include "activities/settings/KOReaderSettingsActivity.h"
+#include "network/http/HttpDownloader.h"
+#include "util/TimeSync.h"
 #endif
 
 #if ENABLE_TODO_PLANNER
@@ -547,3 +551,16 @@ bool FeatureModules::tryGetDocumentCoverPath(const String& documentPath, std::st
 }
 
 }  // namespace core
+
+portal::Check portal::testSync() {
+#if ENABLE_INTEGRATIONS && ENABLE_KOREADER_SYNC
+  if (core::FeatureModules::hasCapability(core::Capability::KoreaderSync)) {
+    if (ESP.getFreeHeap() < HttpDownloader::MIN_HEAP_FOR_HTTPS) return {false, 0, "Low memory"};
+    TimeSync::ensureTrustedClock();
+    const auto error = KOReaderSyncClient::authenticate();
+    const bool ok = error == KOReaderSyncClient::OK;
+    return {ok, KOReaderSyncClient::lastHttpCode, ok ? nullptr : KOReaderSyncClient::errorString(error)};
+  }
+#endif
+  return {false, 0, "KOReader sync unavailable"};
+}

@@ -212,6 +212,10 @@ class CrossPointWebServer {
   void handleDeleteOpdsServer();
   void handleTestOpdsServer();
   void handleKoreaderUseOpds();
+  void handleTestKoreaderSync();
+  void handleSetupClaim();
+  void handleGetPortalUrl() const;
+  void handleSavePortalUrl();
 
   // Wi-Fi credential handlers
   void handleGetWifiNetworks() const;

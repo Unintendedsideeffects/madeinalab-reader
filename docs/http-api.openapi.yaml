@@ -2144,18 +2144,165 @@ paths:
                 index:
                   type: integer
                   minimum: 0
+                serverUrl:
+                  type: string
+                  format: uri
+                  description: Optional HTTP or HTTPS sync base URL. Defaults to the OPDS origin plus /api/koreader.
       responses:
         '200':
           description: KOReader sync configured
           content:
-            text/plain:
+            application/json:
               schema:
-                type: string
-                enum: [OK]
+                type: object
+                required: [ok, serverUrl, username]
+                properties:
+                  ok:
+                    type: boolean
+                    enum: [true]
+                  serverUrl:
+                    type: string
+                  username:
+                    type: string
         '400':
           $ref: '#/components/responses/BadRequestText'
+        '404':
+          $ref: '#/components/responses/NotFoundText'
+        '503':
+          $ref: '#/components/responses/ProvisioningError'
+  /api/koreader/test:
+    post:
+      tags: [opds]
+      operationId: testKoreaderSync
+      summary: Authenticate with the saved KOReader sync server
+      x-crosspoint-feature-gates: [koreader_sync]
+      responses:
+        '200':
+          $ref: '#/components/responses/ProvisioningCheck'
+        '404':
+          $ref: '#/components/responses/ProvisioningCheck'
+        '503':
+          $ref: '#/components/responses/ProvisioningCheck'
+  /api/setup/claim:
+    post:
+      tags: [opds]
+      operationId: claimPortalSetup
+      summary: Redeem a one-time setup code and verify the resulting configuration
+      description: Requires an HTTPS claim endpoint. The portal response is applied before the independent checks.
+      x-crosspoint-feature-gates: [calibre_sync]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [claimUrl, code]
+              properties:
+                claimUrl:
+                  type: string
+                  format: uri
+                  pattern: '^https://'
+                  maxLength: 255
+                code:
+                  type: string
+                  minLength: 1
+                  maxLength: 256
+      responses:
+        '200':
+          description: Setup and verification results. No credentials are returned.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, name, opds, kosync]
+                properties:
+                  ok:
+                    type: boolean
+                  name:
+                    type: string
+                  opds:
+                    allOf:
+                      - $ref: '#/components/schemas/ProvisioningCheck'
+                      - type: object
+                        required: [entries]
+                        properties:
+                          entries:
+                            type: integer
+                            minimum: 0
+                  kosync:
+                    $ref: '#/components/schemas/ProvisioningCheck'
+        '400':
+          $ref: '#/components/responses/ProvisioningError'
+        '404':
+          $ref: '#/components/responses/ProvisioningError'
+        '410':
+          $ref: '#/components/responses/ProvisioningError'
+        '502':
+          $ref: '#/components/responses/ProvisioningError'
+        '503':
+          $ref: '#/components/responses/ProvisioningError'
+  /api/setup/portal-url:
+    get:
+      tags: [opds]
+      operationId: getPortalUrl
+      summary: Get the on-device pairing portal URL (empty if unset)
+      responses:
+        '200':
+          $ref: '#/components/responses/PortalUrl'
+    post:
+      tags: [opds]
+      operationId: savePortalUrl
+      summary: Save the HTTPS portal base URL for on-device pairing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url:
+                  type: string
+                  format: uri
+                  pattern: '^https://'
+                  maxLength: 223
+      responses:
+        '200':
+          $ref: '#/components/responses/PortalUrl'
+        '400':
+          $ref: '#/components/responses/ProvisioningError'
+        '500':
+          $ref: '#/components/responses/ProvisioningError'
 components:
   responses:
+    PortalUrl:
+      description: On-device pairing portal URL
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [url]
+            properties:
+              url:
+                type: string
+    ProvisioningCheck:
+      description: Verification result. Status is the upstream HTTP status, or zero when no HTTP response was received.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ProvisioningCheck'
+    ProvisioningError:
+      description: Setup request failed
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              ok:
+                type: boolean
+              error:
+                type: string
     BadRequestText:
       description: Request validation failed
       content:
@@ -2199,6 +2346,17 @@ components:
           schema:
             type: string
   schemas:
+    ProvisioningCheck:
+      type: object
+      required: [ok, status, error]
+      properties:
+        ok:
+          type: boolean
+        status:
+          type: integer
+        error:
+          type: string
+          nullable: true
     DevicePath:
       type: string
       pattern: ^/

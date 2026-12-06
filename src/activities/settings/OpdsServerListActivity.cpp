@@ -6,6 +6,7 @@
 #include "MappedInputManager.h"
 #include "OpdsServerStore.h"
 #include "OpdsSettingsActivity.h"
+#include "PortalPairingActivity.h"
 #include "activities/ActivityManager.h"
 #include "activities/browser/OpdsBookBrowserActivity.h"
 #include "components/UITheme.h"
@@ -13,9 +14,9 @@
 
 int OpdsServerListActivity::getItemCount() const {
   int count = static_cast<int>(OPDS_STORE.getCount());
-  // In settings mode, append a virtual "Add Server" item; in picker mode, only show real servers
+  // Pairing and manual setup are available from the settings list only.
   if (!pickerMode) {
-    count++;
+    count += 2;
   }
   return count;
 }
@@ -85,8 +86,10 @@ void OpdsServerListActivity::handleSelection() {
 
   if (selectedIndex < serverCount) {
     startActivityForResult(std::make_unique<OpdsSettingsActivity>(renderer, mappedInput, selectedIndex), resultHandler);
-  } else {
+  } else if (selectedIndex == serverCount) {
     startActivityForResult(std::make_unique<OpdsSettingsActivity>(renderer, mappedInput, -1), resultHandler);
+  } else {
+    startActivityForResult(std::make_unique<PortalPairingActivity>(renderer, mappedInput), resultHandler);
   }
 }
 
@@ -124,7 +127,7 @@ void OpdsServerListActivity::render(RenderLock&&) {
             const auto& server = servers[index];
             return server.name.empty() ? server.url : server.name;
           }
-          return std::string(I18n::getInstance().get(StrId::STR_ADD_SERVER));
+          return std::string(index == serverCount ? tr(STR_ADD_SERVER) : tr(STR_PAIR_WITH_PORTAL));
         },
         [&servers, serverCount](int index) {
           if (index < serverCount && !servers[index].name.empty()) {

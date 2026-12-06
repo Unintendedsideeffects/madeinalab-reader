@@ -116,6 +116,7 @@ void OpdsParser::clear() {
   entriesSeen = 0;
   bytesFed = 0;
   feedTruncated = false;
+  rootSeen = feedRoot = false;
 }
 
 const char* OpdsParser::findAttribute(const XML_Char** atts, const char* name) {
@@ -160,6 +161,10 @@ void OpdsParser::assignBoundedOrReject(std::string& target, const char* value, c
 
 void XMLCALL OpdsParser::startElement(void* userData, const XML_Char* name, const XML_Char** atts) {
   auto* self = static_cast<OpdsParser*>(userData);
+  if (!self->rootSeen) {
+    self->rootSeen = true;
+    self->feedRoot = xmlNameMatches(name, "feed");
+  }
 
   if (xmlNameMatches(name, "entry")) {
     self->inEntry = true;

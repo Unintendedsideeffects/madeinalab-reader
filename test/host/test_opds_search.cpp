@@ -412,3 +412,19 @@ TEST_CASE("OpdsParser - Feed body exceeding total size cap aborts parsing") {
   CHECK(parser.truncated());
   CHECK(parser.getEntries().empty());
 }
+
+TEST_CASE("OPDS verification distinguishes an empty feed from unrelated XML") {
+  for (const auto* xml : {"<feed/>", "<atom:feed xmlns:atom=\"http://www.w3.org/2005/Atom\"/>"}) {
+    OpdsParser parser;
+    parser.write(reinterpret_cast<const uint8_t*>(xml), std::char_traits<char>::length(xml));
+    parser.flush();
+    CHECK_FALSE(parser.error());
+    CHECK(parser.hasFeedRoot());
+  }
+  constexpr char xml[] = "<error><feed/></error>";
+  OpdsParser parser;
+  parser.write(reinterpret_cast<const uint8_t*>(xml), sizeof(xml) - 1);
+  parser.flush();
+  CHECK_FALSE(parser.error());
+  CHECK_FALSE(parser.hasFeedRoot());
+}

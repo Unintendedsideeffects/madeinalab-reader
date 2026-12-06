@@ -46,6 +46,7 @@
 #include "network/html/js/jszip_minJs.generated.h"
 #include "network/http/BufferedHttpUpload.h"
 #include "network/http/HttpDownloader.h"
+#include "network/http/PortalProvisioning.h"
 #include "network/server/FontListJsonWriter.h"
 #include "network/server/NotesApi.h"
 #include "network/server/RecentBookJson.h"
@@ -1178,7 +1179,18 @@ void CrossPointWebServer::handleKoreaderUseOpds() {
     server->send(404, "text/plain", "OPDS server not found");
     return;
   }
-  const std::string syncUrl = core::applyOpdsServerToKoreaderSync(*srv);
+  std::string explicitSyncUrl;
+  if (!doc["serverUrl"].isUnbound()) {
+    const auto value = doc["serverUrl"].as<JsonString>();
+    if (!value.isNull()) explicitSyncUrl.assign(value.c_str(), value.size());
+    const std::string checkedUrl =
+        explicitSyncUrl.compare(0, 7, "http://") == 0 ? "https://" + explicitSyncUrl.substr(7) : explicitSyncUrl;
+    if (!portal::isBaseUrl(checkedUrl)) {
+      server->send(400, "text/plain", "Invalid sync server URL");
+      return;
+    }
+  }
+  const std::string syncUrl = core::applyOpdsServerToKoreaderSync(*srv, explicitSyncUrl);
   if (syncUrl.empty()) {
     server->send(400, "text/plain", "Server URL has no usable host");
     return;
@@ -1191,6 +1203,120 @@ void CrossPointWebServer::handleKoreaderUseOpds() {
   serializeJson(resp, json);
   server->send(200, "application/json", json);
   LOG_DBG("WEB", "KOReader sync configured from OPDS server %d", index);
+}
+
+namespace {
+
+void writeProvisioningCheck(JsonObject json, const portal::Check& result) {
+  json["ok"] = result.ok;
+  json["status"] = result.status;
+  json["error"] = result.error;
+}
+
+void sendProvisioningJson(WebServer& server, const JsonDocument& doc, int status = 200) {
+  String json;
+  serializeJson(doc, json);
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(status, "application/json", json);
+}
+
+bool readProvisioningJson(WebServer& server, JsonDocument& doc) {
+  if (!server.hasArg("plain")) return false;
+  const auto body = server.arg("plain");
+  return body.length() <= core::kProvisioningBodyLimit &&
+         !deserializeJson(doc, body, DeserializationOption::NestingLimit(4)) && doc.is<JsonObject>();
+}
+
+std::string setupField(const JsonDocument& doc, const char* field) {
+  const auto value = doc[field].as<JsonString>();
+  return value.isNull() ? std::string{} : std::string(value.c_str(), value.size());
+}
+
+}  // namespace
+
+void CrossPointWebServer::handleTestKoreaderSync() {
+  const bool enabled = core::FeatureModules::hasCapability(core::Capability::KoreaderSync);
+  const bool lowHeap = ESP.getFreeHeap() < HttpDownloader::MIN_HEAP_FOR_HTTPS;
+  const auto check = portal::testSync();
+  JsonDocument doc;
+  writeProvisioningCheck(doc.to<JsonObject>(), check);
+  sendProvisioningJson(*server, doc, !enabled ? 404 : (lowHeap && !check.ok ? 503 : 200));
+}
+
+void CrossPointWebServer::handleSetupClaim() {
+  const auto fail = [&](int status, const char* error) {
+    JsonDocument doc;
+    doc["ok"] = false;
+    doc["error"] = error;
+    sendProvisioningJson(*server, doc, status);
+  };
+  if (!core::FeatureModules::hasCapability(core::Capability::CalibreSync)) {
+    fail(404, "OPDS unavailable");
+    return;
+  }
+  std::optional<core::StackProvisioning> config;
+  {
+    JsonDocument request;
+    if (!readProvisioningJson(*server, request)) {
+      fail(400, "Invalid JSON");
+      return;
+    }
+    const auto url = setupField(request, "claimUrl");
+    const auto code = setupField(request, "code");
+    if (!core::isProvisioningHttpsUrl(url) || code.empty() || code.size() > 256 ||
+        std::any_of(code.begin(), code.end(), [](unsigned char ch) { return ch <= 32 || ch == 127; })) {
+      fail(400, "An HTTPS claim URL and setup code are required");
+      return;
+    }
+    if (ESP.getFreeHeap() < kMinHeapForOpdsTest) {
+      fail(503, "Low memory");
+      return;
+    }
+    const auto reply = portal::post(url, "code", code);
+    if (reply.error || reply.status != 200) {
+      const bool expired = reply.status == 404 || reply.status == 410;
+      fail(expired ? 410 : 502, expired ? "Setup code expired or invalid" : "Could not redeem setup code");
+      return;
+    }
+    config = core::parseStackProvisioning(reply.body);
+    if (!config) {
+      fail(502, "Invalid provisioning response");
+      return;
+    }
+  }
+
+  const auto result = portal::applyAndVerify(*config);
+  JsonDocument doc;
+  doc["ok"] = result.opds.ok && (!config->kosync || result.kosync.ok);
+  doc["name"] = config->opds.name;
+  auto opds = doc["opds"].to<JsonObject>();
+  writeProvisioningCheck(opds, result.opds);
+  opds["entries"] = result.entries;
+  writeProvisioningCheck(doc["kosync"].to<JsonObject>(), result.kosync);
+  sendProvisioningJson(*server, doc);
+}
+
+void CrossPointWebServer::handleGetPortalUrl() const {
+  JsonDocument doc;
+  doc["url"] = portal::loadBaseUrl();
+  sendProvisioningJson(*server, doc);
+}
+
+void CrossPointWebServer::handleSavePortalUrl() {
+  JsonDocument request;
+  JsonDocument response;
+  if (!readProvisioningJson(*server, request) || !portal::isBaseUrl(setupField(request, "url"))) {
+    response["error"] = "An HTTPS portal URL is required";
+    sendProvisioningJson(*server, response, 400);
+    return;
+  }
+  if (!portal::saveBaseUrl(setupField(request, "url"))) {
+    response["error"] = "Could not save portal URL";
+    sendProvisioningJson(*server, response, 500);
+    return;
+  }
+  response["url"] = portal::loadBaseUrl();
+  sendProvisioningJson(*server, response);
 }
 
 // ---- Wi-Fi Credentials API ----
