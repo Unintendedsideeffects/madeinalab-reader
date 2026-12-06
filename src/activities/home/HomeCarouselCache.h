@@ -1,5 +1,7 @@
 #pragma once
 
+#include <HeapGuard.h>
+
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -50,7 +52,11 @@ using ProgressReporter = void (*)(void* context, int percent);
 class HomeCarouselCache {
  public:
   static constexpr int kFrameCount = 1;
-  static constexpr size_t kHeadroom = 4096;
+  // Match HomeCoverCachePolicy: a 48 KB redraw cache is an optional luxury
+  // that may only be kept while free heap stays above kLowFloorBytes (60 KB)
+  // afterwards. When WiFi + HTTP are resident (~50 KB), carousel falls back
+  // to reading pre-rendered frames directly from SD (0 bytes RAM).
+  static constexpr size_t kHeadroom = heapguard::kLowFloorBytes;
   static constexpr uint32_t kMagic = 0x43434152;  // "CCAR"
   static constexpr uint16_t kVersion = 3;         // bumped: header gained appFingerprint
   static constexpr const char* kCachePath = "/.crosspoint/home_carousel_cache.bin";
@@ -66,7 +72,7 @@ class HomeCarouselCache {
   ~HomeCarouselCache();
 
   static HomeCarouselCache& shared();
-  static bool canAllocateFrameBuffer(size_t bufferSize, size_t freeHeap);
+  static bool canAllocateFrameBuffer(size_t bufferSize, size_t freeHeap, size_t largestBlock = SIZE_MAX);
   // menuSignature encodes the current home menu layout. Carousel frames bake in
   // the menu icon row, so a menu change (e.g. feature flags, library unification)
   // must invalidate otherwise-identical (same books) cached frames.
@@ -77,8 +83,9 @@ class HomeCarouselCache {
   void invalidate();
   void releaseSlot(int slotIdx);
   void demoteToDiskOnly();
-  bool allocateFrameSlots(int targetFrameCount, size_t bufferSize, size_t freeHeap);
-  bool storeFrame(int slotIdx, int bookIdx, const uint8_t* source, size_t bufferSize, size_t freeHeap);
+  bool allocateFrameSlots(int targetFrameCount, size_t bufferSize, size_t freeHeap, size_t largestBlock = SIZE_MAX);
+  bool storeFrame(int slotIdx, int bookIdx, const uint8_t* source, size_t bufferSize, size_t freeHeap,
+                  size_t largestBlock = SIZE_MAX);
 
   bool hasValidDiskCache(uint64_t cacheKeyHash, int bookCount, const CacheGeometry& geometry) const;
   bool buildCacheFile(uint64_t cacheKeyHash, int bookCount, const CacheGeometry& geometry, uint8_t* frameBuffer,
@@ -88,7 +95,7 @@ class HomeCarouselCache {
   bool readFrameFromDisk(uint64_t cacheKeyHash, int bookCount, int bookIdx, const CacheGeometry& geometry,
                          uint8_t* dest) const;
   bool loadFrameFromDisk(uint64_t cacheKeyHash, int bookCount, int bookIdx, int slotIdx, const CacheGeometry& geometry,
-                         size_t freeHeap);
+                         size_t freeHeap, size_t largestBlock = SIZE_MAX);
   int chooseEvictionSlot(int centerIdx, int bookCount, std::optional<int> protectedBookIdx = std::nullopt) const;
 
   static bool readFrameBytes(HalFile& file, int bookIdx, size_t bufferSize, uint8_t* dest);

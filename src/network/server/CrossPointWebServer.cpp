@@ -39,6 +39,7 @@
 #include "core/features/FeatureCatalog.h"
 #include "core/features/FeatureModules.h"
 #include "core/features/KoreaderOpdsBridge.h"
+#include "core/registries/HeapReclaimRegistry.h"
 #include "network/html/FilesPageHtml.generated.h"
 #include "network/html/FontsPageHtml.generated.h"
 #include "network/html/HomePageHtml.generated.h"
@@ -1051,7 +1052,12 @@ void CrossPointWebServer::handleDeleteOpdsServer() {
 }
 
 void CrossPointWebServer::handleTestOpdsServer() {
-  const uint32_t freeHeap = ESP.getFreeHeap();
+  uint32_t freeHeap = ESP.getFreeHeap();
+  // cppcheck-suppress knownConditionTrueFalse
+  if (freeHeap < kMinHeapForOpdsTest && !core::HeapReclaimRegistry::empty()) {
+    core::HeapReclaimRegistry::releaseAll();
+    freeHeap = ESP.getFreeHeap();
+  }
   if (freeHeap < kMinHeapForOpdsTest) {
     LOG_WRN("WEB", "OPDS test rejected: %u bytes free < %u required (%u short)", freeHeap, kMinHeapForOpdsTest,
             kMinHeapForOpdsTest - freeHeap);
@@ -1236,6 +1242,10 @@ std::string setupField(const JsonDocument& doc, const char* field) {
 
 void CrossPointWebServer::handleTestKoreaderSync() {
   const bool enabled = core::FeatureModules::hasCapability(core::Capability::KoreaderSync);
+  // cppcheck-suppress knownConditionTrueFalse
+  if (ESP.getFreeHeap() < HttpDownloader::MIN_HEAP_FOR_HTTPS && !core::HeapReclaimRegistry::empty()) {
+    core::HeapReclaimRegistry::releaseAll();
+  }
   const bool lowHeap = ESP.getFreeHeap() < HttpDownloader::MIN_HEAP_FOR_HTTPS;
   const auto check = portal::testSync();
   JsonDocument doc;
@@ -1267,6 +1277,10 @@ void CrossPointWebServer::handleSetupClaim() {
         std::any_of(code.begin(), code.end(), [](unsigned char ch) { return ch <= 32 || ch == 127; })) {
       fail(400, "An HTTPS claim URL and setup code are required");
       return;
+    }
+    // cppcheck-suppress knownConditionTrueFalse
+    if (ESP.getFreeHeap() < kMinHeapForOpdsTest && !core::HeapReclaimRegistry::empty()) {
+      core::HeapReclaimRegistry::releaseAll();
     }
     if (ESP.getFreeHeap() < kMinHeapForOpdsTest) {
       fail(503, "Low memory");

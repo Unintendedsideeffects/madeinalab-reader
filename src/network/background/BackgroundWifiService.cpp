@@ -100,10 +100,10 @@ bool BackgroundWifiService::canStartNow() {
   // Suppressed: cppcheck can't see HeapReclaimRegistry::add() callers (they are
   // in HomeActivity's TU), so it believes the registry is always empty here.
   // cppcheck-suppress knownConditionTrueFalse
-  if (verdict != background_server::StartResourceVerdict::Ok && !core::HeapReclaimRegistry::empty()) {
-    LOG_DBG("BGWIFI", "bg server start blocked (%u free, largest %u); reclaiming caches",
-            static_cast<unsigned int>(resources.freeBytes),
-            static_cast<unsigned int>(resources.largestContiguousBytes));
+  // Always drop optional Home redraw caches before starting the ~50 KB WiFi+HTTP
+  // stack so a 48 KB carousel/cover buffer allocated at boot (before WiFi) does not
+  // stay pinned alongside the server and starve HTTPS/Quick Connect handlers.
+  if (!core::HeapReclaimRegistry::empty()) {
     core::HeapReclaimRegistry::releaseAll();
     resources = measure();
     verdict = background_server::evaluateStartResources(resources);

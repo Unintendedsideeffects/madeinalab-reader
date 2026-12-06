@@ -13,6 +13,7 @@
 #include "Logging.h"
 #include "core/features/FeatureLifecycle.h"
 #include "core/features/FeatureModules.h"
+#include "core/registries/HeapReclaimRegistry.h"
 #include "network/background/BackgroundServerPolicy.h"
 #include "network/server/CrossPointWebServer.h"
 #include "util/WifiScanPolicy.h"
@@ -88,6 +89,12 @@ void BackgroundWebServer::startScan() {
   targetPassword.clear();
   scanFailureBurst = 0;
 
+  // Release optional Home redraw caches (48 KB cover/carousel buffers) before
+  // bringing up WiFi/HTTP so they do not stay pinned alongside the network stack.
+  // cppcheck-suppress knownConditionTrueFalse
+  if (!core::HeapReclaimRegistry::empty()) {
+    core::HeapReclaimRegistry::releaseAll();
+  }
   WiFi.mode(WIFI_STA);
   WiFi.disconnect();
   delay(100);
@@ -103,6 +110,12 @@ void BackgroundWebServer::startConnect(const std::string& ssid, const std::strin
   targetPassword = password;
   wifiOwned = true;
 
+  // Release optional Home redraw caches (48 KB cover/carousel buffers) before
+  // bringing up WiFi/HTTP so they do not stay pinned alongside the network stack.
+  // cppcheck-suppress knownConditionTrueFalse
+  if (!core::HeapReclaimRegistry::empty()) {
+    core::HeapReclaimRegistry::releaseAll();
+  }
   WiFi.mode(WIFI_STA);
   WiFi.disconnect();
   delay(100);
@@ -132,6 +145,12 @@ void BackgroundWebServer::startServer() {
   // The number this replaced was 76000, against a measured startup cost of 16,336 bytes: a
   // gate demanding 4.6x what it spends, and above the device's observed steady-state free
   // heap (43-55 KB at Home). On charge, the server frequently could not start at all.
+  // Release optional Home redraw caches (48 KB cover/carousel buffers) before
+  // bringing up WiFi/HTTP so they do not stay pinned alongside the network stack.
+  // cppcheck-suppress knownConditionTrueFalse
+  if (!core::HeapReclaimRegistry::empty()) {
+    core::HeapReclaimRegistry::releaseAll();
+  }
   const background_server::StartResourceVerdict verdict = background_server::evaluateStartResources(
       {.freeBytes = ESP.getFreeHeap(), .largestContiguousBytes = ESP.getMaxAllocHeap(), .taskStackBytes = 0});
   if (verdict != background_server::StartResourceVerdict::Ok) {

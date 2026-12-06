@@ -86,3 +86,47 @@ TEST_CASE("HomeCarouselCache allocation policy keeps the exact headroom boundary
       frameSize, frameSize + homecarousel::HomeCarouselCache::kHeadroom - 1));
   CHECK(homecarousel::HomeCarouselCache::canAllocateFrameBuffer(0, homecarousel::HomeCarouselCache::kHeadroom));
 }
+
+TEST_CASE("HomeCarouselCache aligns with kLowFloorBytes and checks contiguous block") {
+  constexpr size_t x4FrameBytes = 48000;
+  CHECK(homecarousel::HomeCarouselCache::kHeadroom == heapguard::kLowFloorBytes);
+
+  // With WiFi+HTTP resident (~88 KB free), taking a 48 KB carousel frame would
+  // drop idle heap to ~40 KB and block HTTPS/Quick Connect. Must be refused.
+  CHECK_FALSE(homecarousel::HomeCarouselCache::canAllocateFrameBuffer(x4FrameBytes, 88020, 65524));
+  CHECK_FALSE(homecarousel::HomeCarouselCache::canAllocateFrameBuffer(x4FrameBytes, 47444, 32756));
+
+  // Offline (WiFi down, ~142 KB free / 118 KB contiguous): admitted.
+  CHECK(homecarousel::HomeCarouselCache::canAllocateFrameBuffer(x4FrameBytes, 142012, 118772));
+
+  // Fragmented heap: ample total free, largest contiguous run too small -> refused.
+  CHECK_FALSE(homecarousel::HomeCarouselCache::canAllocateFrameBuffer(x4FrameBytes, 142012, x4FrameBytes - 1));
+
+  // Overflow guard: freeHeap < bufferSize must never underflow into a pass.
+  CHECK_FALSE(homecarousel::HomeCarouselCache::canAllocateFrameBuffer(x4FrameBytes, 1024, x4FrameBytes));
+}
+
+TEST_CASE("HomeCarouselCache demoteToDiskOnly releases RAM slot while keeping SD reads working") {
+  Storage.reset();
+  constexpr size_t frameSize = 16;
+  const auto geometry = testGeometry(frameSize);
+  std::vector<uint8_t> frameBuffer(frameSize);
+  RenderContext renderContext{&frameBuffer};
+  homecarousel::HomeCarouselCache cache;
+
+  REQUIRE(cache.allocateFrameSlots(1, frameSize, frameSize + homecarousel::HomeCarouselCache::kHeadroom, frameSize));
+  REQUIRE(cache.buildCacheFile(0x5678, 2, geometry, frameBuffer.data(), &renderFrame, &renderContext, &releaseBuffer,
+                               nullptr, false, nullptr, nullptr));
+  REQUIRE(cache.loadFrameFromDisk(0x5678, 2, 1, 0, geometry, frameSize + homecarousel::HomeCarouselCache::kHeadroom,
+                                  frameSize));
+  REQUIRE(cache.frames[0] != nullptr);
+
+  cache.demoteToDiskOnly();
+  CHECK(cache.frames[0] == nullptr);
+  CHECK(cache.frameCount == 0);
+  CHECK(cache.findFrameSlot(1) == -1);
+
+  std::vector<uint8_t> direct(frameSize, 0);
+  REQUIRE(cache.readFrameFromDisk(0x5678, 2, 1, geometry, direct.data()));
+  CHECK(direct == std::vector<uint8_t>(frameSize, 0x11));
+}
