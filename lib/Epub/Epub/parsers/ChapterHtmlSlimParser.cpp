@@ -1033,9 +1033,6 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
                 int displayWidth = 0;
                 int displayHeight = 0;
                 const float emSize = static_cast<float>(self->renderer.getFontAscenderSize(self->fontId));
-                const CssStyle& imgStyle = cssStyle;
-                const bool hasCssHeight = imgStyle.hasImageHeight();
-                const bool hasCssWidth = imgStyle.hasImageWidth();
 
                 // Compute effective container width for percentage-based image sizes.
                 // If the image is inside a block with horizontal margins/padding (e.g.
@@ -1049,67 +1046,14 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
                   }
                 }
 
-                if (hasCssHeight && hasCssWidth && dims.width > 0 && dims.height > 0) {
-                  // Both CSS height and width set: resolve both, then clamp to viewport preserving requested ratio
-                  displayHeight = static_cast<int>(
-                      lround(imgStyle.imageHeight.toPixels(emSize, static_cast<float>(self->viewportHeight))));
-                  displayWidth = static_cast<int>(
-                      lround(imgStyle.imageWidth.toPixels(emSize, static_cast<float>(containerWidth))));
-                  if (displayHeight < 1) displayHeight = 1;
-                  if (displayWidth < 1) displayWidth = 1;
-                  if (displayWidth > containerWidth || displayHeight > self->viewportHeight) {
-                    float scaleX =
-                        (displayWidth > containerWidth) ? static_cast<float>(containerWidth) / displayWidth : 1.0f;
-                    float scaleY = (displayHeight > self->viewportHeight)
-                                       ? static_cast<float>(self->viewportHeight) / displayHeight
-                                       : 1.0f;
-                    float scale = (scaleX < scaleY) ? scaleX : scaleY;
-                    displayWidth = static_cast<int>(lround(displayWidth * scale));
-                    displayHeight = static_cast<int>(lround(displayHeight * scale));
-                    if (displayWidth < 1) displayWidth = 1;
-                    if (displayHeight < 1) displayHeight = 1;
-                  }
-                  LOG_DBG("EHP", "Display size from CSS height+width: %dx%d", displayWidth, displayHeight);
-                } else if (hasCssHeight && !hasCssWidth && dims.width > 0 && dims.height > 0) {
-                  // Use CSS height (resolve % against viewport height) and derive width from aspect ratio
-                  displayHeight = static_cast<int>(
-                      lround(imgStyle.imageHeight.toPixels(emSize, static_cast<float>(self->viewportHeight))));
-                  if (displayHeight < 1) displayHeight = 1;
-                  displayWidth =
-                      static_cast<int>(lround(displayHeight * (static_cast<float>(dims.width) / dims.height)));
-                  if (displayHeight > self->viewportHeight) {
-                    displayHeight = self->viewportHeight;
-                    // Rescale width to preserve aspect ratio when height is clamped
-                    displayWidth =
-                        static_cast<int>(lround(displayHeight * (static_cast<float>(dims.width) / dims.height)));
-                    if (displayWidth < 1) displayWidth = 1;
-                  }
-                  if (displayWidth > containerWidth) {
-                    displayWidth = containerWidth;
-                    // Rescale height to preserve aspect ratio when width is clamped
-                    displayHeight =
-                        static_cast<int>(lround(displayWidth * (static_cast<float>(dims.height) / dims.width)));
-                    if (displayHeight < 1) displayHeight = 1;
-                  }
-                  if (displayWidth < 1) displayWidth = 1;
-                  LOG_DBG("EHP", "Display size from CSS height: %dx%d", displayWidth, displayHeight);
-                } else if (hasCssWidth && !hasCssHeight && dims.width > 0 && dims.height > 0) {
-                  // Use CSS width (resolve % against container width) and derive height from aspect ratio
-                  displayWidth = static_cast<int>(
-                      lround(imgStyle.imageWidth.toPixels(emSize, static_cast<float>(containerWidth))));
-                  if (displayWidth > containerWidth) displayWidth = containerWidth;
-                  if (displayWidth < 1) displayWidth = 1;
-                  displayHeight =
-                      static_cast<int>(lround(displayWidth * (static_cast<float>(dims.height) / dims.width)));
-                  if (displayHeight > self->viewportHeight) {
-                    displayHeight = self->viewportHeight;
-                    // Rescale width to preserve aspect ratio when height is clamped
-                    displayWidth =
-                        static_cast<int>(lround(displayHeight * (static_cast<float>(dims.width) / dims.height)));
-                    if (displayWidth < 1) displayWidth = 1;
-                  }
-                  if (displayHeight < 1) displayHeight = 1;
-                  LOG_DBG("EHP", "Display size from CSS width: %dx%d", displayWidth, displayHeight);
+                // CSS width/height (auto, %, vh/vw) fit the image inside the resolved box, keeping
+                // its intrinsic aspect ratio.
+                CssImageBox cssBox;
+                if (resolveCssImageBox(cssStyle, dims.width, dims.height, emSize, containerWidth, self->viewportWidth,
+                                       self->viewportHeight, cssBox)) {
+                  displayWidth = cssBox.width;
+                  displayHeight = cssBox.height;
+                  LOG_DBG("EHP", "Display size from CSS: %dx%d", displayWidth, displayHeight);
                 } else {
                   // Scale to fit container while maintaining aspect ratio
                   int maxWidth = containerWidth;
@@ -1401,7 +1345,9 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
     userAlignmentBlockStyle.alignment = requestedAlign == CssTextAlign::None ? CssTextAlign::Justify : requestedAlign;
   }
 
-  if (self->embeddedStyle && strcmp(name, "figure") == 0 && cssStyle.hasTextAlign()) {
+  // Figures, quotations and preformatted text keep the publisher's text-align over the prose preference.
+  if (self->embeddedStyle && cssStyle.hasTextAlign() &&
+      (strcmp(name, "figure") == 0 || strcmp(name, "blockquote") == 0 || strcmp(name, "pre") == 0)) {
     userAlignmentBlockStyle.alignment = cssStyle.textAlign;
   }
 
@@ -1416,6 +1362,20 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
     userAlignmentBlockStyle.paddingBottom = 0;
     userAlignmentBlockStyle.textIndentDefined = false;
     userAlignmentBlockStyle.textIndent = 0;
+  }
+
+  if (strcmp(name, "blockquote") == 0) {
+    // Give unstyled quotes a visible inset, without letting nested defaults eat the text column.
+    const int existingInset =
+        self->blockStyleStack.back().totalHorizontalInset() + userAlignmentBlockStyle.totalHorizontalInset();
+    const auto quoteMargin = static_cast<int16_t>(
+        std::clamp((static_cast<int>(self->viewportWidth) / 2 - existingInset) / 2, 0, static_cast<int>(emSize)));
+    if (!self->embeddedStyle || !cssStyle.hasMarginLeft()) {
+      userAlignmentBlockStyle.marginLeft = quoteMargin;
+    }
+    if (!self->embeddedStyle || !cssStyle.hasMarginRight()) {
+      userAlignmentBlockStyle.marginRight = quoteMargin;
+    }
   }
 
   // Force paragraph indent to prevent unreadable walls of text.

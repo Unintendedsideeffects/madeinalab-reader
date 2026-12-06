@@ -60,7 +60,8 @@ class CssParser {
   // Refusing the bad write only protects new caches, and on the cached-metadata path
   // the empty cache is never re-examined. Bumping the version invalidates all of them
   // exactly once, which is what the mismatch path at CssParser.cpp:895 is for.
-  static constexpr uint8_t CSS_CACHE_VERSION = 12;  // v12: font-size + page-break-before/after
+  // v13: selector keys stored lowercased (mixed-case classes now match); image width/height accept auto/vh/vw.
+  static constexpr uint8_t CSS_CACHE_VERSION = 13;
 
   static constexpr size_t MAX_DESCENDANT_RULES = 100;
 
@@ -172,7 +173,8 @@ class CssParser {
   static CssFontWeight interpretFontWeight(std::string_view val);
   static CssTextDecoration interpretDecoration(const std::string& val);
   static CssLength interpretLength(std::string_view val);
-  static bool tryInterpretLength(std::string_view val, CssLength& out);
+  // imageDimension: also accept viewport units and an explicit auto (for width/height).
+  static bool tryInterpretLength(std::string_view val, CssLength& out, bool imageDimension = false);
 
   // String utilities
   static std::string normalized(std::string_view s);

@@ -1,10 +1,23 @@
 #pragma once
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
+#include <limits>
 
 // Matches order of PARAGRAPH_ALIGNMENT in CrossPointSettings
 enum class CssTextAlign : uint8_t { Justify = 0, Left = 1, Center = 2, Right = 3, None = 4 };
-enum class CssUnit : uint8_t { Pixels = 0, Em = 1, Rem = 2, Points = 3, Percent = 4 };
+// ViewportHeight/ViewportWidth/Auto are only produced for image width/height.
+enum class CssUnit : uint8_t {
+  Pixels = 0,
+  Em = 1,
+  Rem = 2,
+  Points = 3,
+  Percent = 4,
+  ViewportHeight = 5,
+  ViewportWidth = 6,
+  Auto = 7
+};
 enum class CssTextDirection : uint8_t { Ltr = 0, Rtl = 1 };
 
 // Represents a CSS length value with its unit, allowing deferred resolution to pixels
@@ -38,6 +51,14 @@ struct CssLength {
       default:
         return value;
     }
+  }
+
+  // Image dimensions can use either viewport axis independently of the percentage base.
+  [[nodiscard]] float toImagePixels(const float emSize, const float percentBase, const float viewportWidth,
+                                    const float viewportHeight) const {
+    if (unit == CssUnit::ViewportHeight) return value * (viewportHeight / 100.0f);
+    if (unit == CssUnit::ViewportWidth) return value * (viewportWidth / 100.0f);
+    return toPixels(emSize, percentBase);
   }
 
   // Resolve to int16_t pixels (for BlockStyle fields)
@@ -224,11 +245,12 @@ struct CssStyle {
       paddingRight = base.paddingRight;
       defined.paddingRight = 1;
     }
-    if (base.hasImageHeight()) {
+    // An explicit auto must still override an earlier length, so test the defined bit.
+    if (base.defined.imageHeight) {
       imageHeight = base.imageHeight;
       defined.imageHeight = 1;
     }
-    if (base.hasImageWidth()) {
+    if (base.defined.imageWidth) {
       imageWidth = base.imageWidth;
       defined.imageWidth = 1;
     }
@@ -271,8 +293,8 @@ struct CssStyle {
   [[nodiscard]] bool hasPaddingBottom() const { return defined.paddingBottom; }
   [[nodiscard]] bool hasPaddingLeft() const { return defined.paddingLeft; }
   [[nodiscard]] bool hasPaddingRight() const { return defined.paddingRight; }
-  [[nodiscard]] bool hasImageHeight() const { return defined.imageHeight; }
-  [[nodiscard]] bool hasImageWidth() const { return defined.imageWidth; }
+  [[nodiscard]] bool hasImageHeight() const { return defined.imageHeight && imageHeight.unit != CssUnit::Auto; }
+  [[nodiscard]] bool hasImageWidth() const { return defined.imageWidth && imageWidth.unit != CssUnit::Auto; }
   [[nodiscard]] bool hasDisplay() const { return defined.display; }
   [[nodiscard]] bool hasDirection() const { return defined.direction; }
   [[nodiscard]] bool hasVerticalAlign() const { return defined.verticalAlign; }
@@ -297,3 +319,59 @@ struct CssStyle {
     defined.clearAll();
   }
 };
+
+// Display box for an image with intrinsic size srcWidth x srcHeight.
+struct CssImageBox {
+  int width = 0;
+  int height = 0;
+};
+
+// Sizes an image from its CSS width/height. Returns false when neither applies (unset, auto, or
+// unknown intrinsic size) so the caller can fit the intrinsic size instead. A single dimension
+// derives the other from the intrinsic aspect ratio; both together form a bounding box the image
+// is fit inside (contain), never stretched. Widths resolve % against containerWidth, heights
+// against viewportHeight, and the result never exceeds containerWidth x viewportHeight.
+inline bool resolveCssImageBox(const CssStyle& style, const int srcWidth, const int srcHeight, const float emSize,
+                               const int containerWidth, const int viewportWidth, const int viewportHeight,
+                               CssImageBox& out) {
+  const bool hasWidth = style.hasImageWidth();
+  const bool hasHeight = style.hasImageHeight();
+  if ((!hasWidth && !hasHeight) || srcWidth <= 0 || srcHeight <= 0 || containerWidth <= 0 || viewportHeight <= 0) {
+    return false;
+  }
+
+  const auto resolve = [&](const CssLength& length, const int percentBase) {
+    const float pixels = length.toImagePixels(emSize, static_cast<float>(percentBase),
+                                              static_cast<float>(viewportWidth), static_cast<float>(viewportHeight));
+    // Huge publisher lengths are clamped before the int conversion; the viewport clamp follows.
+    constexpr float maxDimension = static_cast<float>(std::numeric_limits<int>::max() / 2);
+    return static_cast<int>(std::lround(std::clamp(pixels, 1.0f, maxDimension)));
+  };
+  const auto scaled = [](const int value, const int numerator, const int denominator) {
+    return std::max(1, static_cast<int>((static_cast<int64_t>(value) * numerator + denominator / 2) / denominator));
+  };
+
+  int width = hasWidth ? std::min(resolve(style.imageWidth, containerWidth), containerWidth) : 0;
+  int height = hasHeight ? std::min(resolve(style.imageHeight, viewportHeight), viewportHeight) : 0;
+  if (hasWidth && hasHeight) {
+    if (static_cast<int64_t>(width) * srcHeight <= static_cast<int64_t>(height) * srcWidth) {
+      height = scaled(width, srcHeight, srcWidth);
+    } else {
+      width = scaled(height, srcWidth, srcHeight);
+    }
+  } else if (hasHeight) {
+    width = scaled(height, srcWidth, srcHeight);
+    if (width > containerWidth) {
+      width = containerWidth;
+      height = scaled(width, srcHeight, srcWidth);
+    }
+  } else {
+    height = scaled(width, srcHeight, srcWidth);
+    if (height > viewportHeight) {
+      height = viewportHeight;
+      width = scaled(height, srcWidth, srcHeight);
+    }
+  }
+  out = CssImageBox{width, height};
+  return true;
+}

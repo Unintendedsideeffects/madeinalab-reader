@@ -223,8 +223,12 @@ CssLength CssParser::interpretLength(std::string_view val) {
   return result;
 }
 
-bool CssParser::tryInterpretLength(std::string_view val, CssLength& out) {
+bool CssParser::tryInterpretLength(std::string_view val, CssLength& out, const bool imageDimension) {
   val = trimCssWhitespace(val);
+  if (imageDimension && iequalsAscii(val, "auto")) {
+    out = CssLength{0, CssUnit::Auto};
+    return true;
+  }
   if (val.empty()) {
     out = CssLength{};
     return false;
@@ -255,6 +259,10 @@ bool CssParser::tryInterpretLength(std::string_view val, CssLength& out) {
     unit = CssUnit::Points;
   } else if (unitPart == "%") {
     unit = CssUnit::Percent;
+  } else if (imageDimension && iequalsAscii(unitPart, "vh")) {
+    unit = CssUnit::ViewportHeight;
+  } else if (imageDimension && iequalsAscii(unitPart, "vw")) {
+    unit = CssUnit::ViewportWidth;
   }
 
   out = CssLength{numericValue, unit};
@@ -392,13 +400,13 @@ void CssParser::parseDeclarationIntoStyle(std::string_view decl, CssStyle& style
     }
   } else if (iequalsAscii(name, "height")) {
     CssLength len;
-    if (tryInterpretLength(value, len)) {
+    if (tryInterpretLength(value, len, /*imageDimension=*/true)) {
       style.imageHeight = len;
       style.defined.imageHeight = 1;
     }
   } else if (iequalsAscii(name, "width")) {
     CssLength len;
-    if (tryInterpretLength(value, len)) {
+    if (tryInterpretLength(value, len, /*imageDimension=*/true)) {
       style.imageWidth = len;
       style.defined.imageWidth = 1;
     }
@@ -589,8 +597,9 @@ void CssParser::processRuleBlockWithStyle(std::string_view selectorGroup, const 
           if (!isSimpleSelector(parts[0]) || !isSimpleSelector(parts[1])) return;
 
           DescendantRule rule;
-          rule.ancestorSelector = parts[0];
-          rule.subjectSelector = parts[1];
+          // Keys are lowercased so book class names match case-insensitively at lookup.
+          rule.ancestorSelector = normalized(parts[0]);
+          rule.subjectSelector = normalized(parts[1]);
           rule.style = style;
 
           // Merge with existing rule for same selector pair, or append
@@ -606,7 +615,7 @@ void CssParser::processRuleBlockWithStyle(std::string_view selectorGroup, const 
         }
 
         // Store or merge with existing
-        const std::string key(sel);
+        const std::string key = normalized(sel);
         auto it = rulesBySelector_.find(key);
         if (it != rulesBySelector_.end()) {
           it->second.applyOver(style);
@@ -781,9 +790,11 @@ CssStyle CssParser::resolveStyle(const std::string& tagName, const std::string& 
   // all. Downstream layout does allocate, and is separately guarded where it does.
   CssStyle result;
 
-  // 1. Apply element-level style (lowest priority). The map's hash/equal are
-  // case-insensitive, so the raw tagName view can be used as the lookup key.
-  if (auto it = rulesBySelector_.find(tagName); it != rulesBySelector_.end()) {
+  // Rule keys are stored lowercased (processRuleBlockWithStyle); match with the lowercased tag.
+  const std::string tag = normalized(tagName);
+
+  // 1. Apply element-level style (lowest priority).
+  if (auto it = rulesBySelector_.find(tag); it != rulesBySelector_.end()) {
     result.applyOver(it->second);
   }
 
@@ -791,7 +802,7 @@ CssStyle CssParser::resolveStyle(const std::string& tagName, const std::string& 
   // e.g. "div p { text-indent: 1em }" fires when any ancestor matches "div"
   if (!ancestors.empty() && !descendantRules_.empty()) {
     for (const auto& rule : descendantRules_) {
-      if (!selectorMatchesElement(rule.subjectSelector, tagName, classAttr)) continue;
+      if (!selectorMatchesElement(rule.subjectSelector, tag, classAttr)) continue;
       for (const auto& anc : ancestors) {
         if (selectorMatchesElement(rule.ancestorSelector, normalized(anc.tag), anc.classAttr)) {
           result.applyOver(rule.style);
@@ -817,7 +828,7 @@ CssStyle CssParser::resolveStyle(const std::string& tagName, const std::string& 
 
     // 5. Apply element.class styles (highest priority)
     for (const auto& cls : classes) {
-      std::string combinedKey = tagName + "." + normalized(cls);
+      std::string combinedKey = tag + "." + normalized(cls);
 
       auto combinedIt = rulesBySelector_.find(combinedKey);
       if (combinedIt != rulesBySelector_.end()) {

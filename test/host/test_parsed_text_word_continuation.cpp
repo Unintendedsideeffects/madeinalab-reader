@@ -305,7 +305,7 @@ TEST_CASE("ParsedText: focus split puts the suffix at the bold-prefix codepoint 
   text.addWord("hello", EpdFontFamily::REGULAR, false, false, 20);
   REQUIRE(text.size() == 2);
   CHECK(text.visibleOffsetAt(0) == 20);
-  CHECK(text.visibleOffsetAt(1) == 22);
+  CHECK(text.visibleOffsetAt(1) == 23);  // 5 codepoints -> 3-codepoint bold prefix
 }
 
 TEST_CASE("ParsedText: an explicit hyphen split preserves source offsets") {

@@ -2,6 +2,7 @@
 
 #include <EpdFontFamily.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -12,6 +13,15 @@
 #include "blocks/TextBlock.h"
 
 class GfxRenderer;
+
+namespace FocusReading {
+// Codepoints to bold at the start of a word: 1 for words of up to 3, else half rounded up, at most 9.
+constexpr size_t boldPrefixLength(const size_t wordLength) {
+  if (wordLength <= 3) return wordLength < 1 ? wordLength : 1;
+  const size_t half = wordLength / 2 + wordLength % 2;
+  return half < 9 ? half : 9;
+}
+}  // namespace FocusReading
 
 class ParsedText {
   // addWord's OOM guard sizes its heap check from wordgrowth:: (see
