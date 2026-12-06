@@ -140,6 +140,8 @@ firmware_version="$(sed -n '/^\[crosspoint\]/,/^\[/s/^version[[:space:]]*=[[:spa
   lib/Logging/Logging.cpp \
   -o "$VERIFY_BIN"
 
+uv run python tools/screen-harness/prepare_cover_fixtures.py "$BUILD_DIR/cover-fixtures"
+
 if [[ -n "$SETTINGS_JSON" ]]; then
   "$BIN_PATH" "$OUT_DIR" "$SETTINGS_JSON"
 else

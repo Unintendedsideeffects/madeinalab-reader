@@ -200,9 +200,9 @@ void drawBoot(GfxRenderer& renderer, MappedInputManager& mappedInput) {
   boot.onEnter();
 }
 
-std::vector<RecentBook> sampleBooks(int count) {
+std::vector<RecentBook> sampleBooks(int count, bool useSizedCovers = false) {
   static constexpr const char* kTitles[] = {
-      "Left Hand of Darkness", "Dune", "Foundation", "Neuromancer", "Name of the Wind", "Ancillary Justice",
+      "The Left Hand of Darkness", "Dune", "Foundation", "Neuromancer", "Name of the Wind", "Ancillary Justice",
   };
   static constexpr const char* kAuthors[] = {
       "Le Guin", "Frank Herbert", "Isaac Asimov", "W. Gibson", "Rothfuss", "Ann Leckie",
@@ -215,20 +215,8 @@ std::vector<RecentBook> sampleBooks(int count) {
         std::string("/books/mock-") + std::to_string(i) + ".epub",
         kTitles[i % static_cast<int>(std::size(kTitles))],
         kAuthors[i % static_cast<int>(std::size(kAuthors))],
-        "",
+        "/cover-" + std::to_string(i) + (useSizedCovers ? "-[HEIGHT].bmp" : ".bmp"),
     });
-  }
-  return books;
-}
-
-std::vector<RecentBook> samplePartyBooks() {
-  static constexpr const char* kTitles[] = {
-      "Frankenstein", "Thinking, Fast and Slow", "Journey to the Center...", "To Kill a Mockingbird",
-      "Moby Dick",    "The Secret Garden"};
-  std::vector<RecentBook> books;
-  books.reserve(6);
-  for (int i = 0; i < 6; ++i) {
-    books.push_back({std::string("/books/mock-") + std::to_string(i) + ".txt", kTitles[i], "Demo", ""});
   }
   return books;
 }
@@ -638,6 +626,8 @@ int main(int argc, char* argv[]) {
   const bool usingDeviceFilesystem = mountDeviceFilesystem(deviceFsRoot);
   if (usingDeviceFilesystem) {
     applySettingsFromDevice();
+  } else {
+    Storage.setRoot("build/screen-harness/cover-fixtures");
   }
   applySettingsJson(settingsJsonPath);
 
@@ -664,7 +654,7 @@ int main(int argc, char* argv[]) {
   if (usingDeviceFilesystem) {
     RECENT_BOOKS.loadFromFile();
   }
-  const std::vector<RecentBook>& partyBooks = deviceRecentBooks.empty() ? samplePartyBooks() : deviceRecentBooks;
+  const std::vector<RecentBook>& partyBooks = deviceRecentBooks.empty() ? sampleBooks(6, true) : deviceRecentBooks;
 
   const std::vector<HomePreviewScenario> homeScenarios = {
       {"02_home_classic",
@@ -735,7 +725,7 @@ int main(int argc, char* argv[]) {
        "Next"},
       {"08_home_lyra_carousel",
        CrossPointSettings::LYRA_CAROUSEL,
-       sampleBooks(6),
+       sampleBooks(6, true),
        {"Open Book", "My Library", "File Transfer", "Settings"},
        {UIIcon::Book, UIIcon::Folder, UIIcon::Transfer, UIIcon::Settings},
        2,
