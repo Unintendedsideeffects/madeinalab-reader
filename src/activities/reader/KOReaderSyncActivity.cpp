@@ -22,6 +22,8 @@
 #include "components/UITheme.h"
 #include "features/status_overlay/Layout.h"
 #include "fontIds.h"
+#include "network/background/BackgroundWebServer.h"
+#include "network/background/BackgroundWifiService.h"
 #include "util/TimeSync.h"
 
 namespace {
@@ -245,6 +247,10 @@ void KOReaderSyncActivity::onEnter() {
     requestUpdate();
     return;
   }
+
+  // Release both background listeners on the activity thread before starting TLS.
+  if (BG_WIFI.isPendingOrRunning()) BG_WIFI.stop(/*keepWifi=*/true);
+  BackgroundWebServer::getInstance().stop(/*keepWifi=*/true);
 
   // Turn on WiFi
   LOG_DBG("KOSync", "Turning on WiFi...");

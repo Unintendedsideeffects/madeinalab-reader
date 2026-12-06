@@ -8,11 +8,22 @@
 #include <esp_crt_bundle.h>
 #include <esp_http_client.h>
 
+#ifndef SIMULATOR
+#include <esp_tls.h>
+#include <mbedtls/ssl.h>
+#include <mbedtls/x509.h>
+#endif
+
 #include <ctime>
 
 #include "KOReaderCredentialStore.h"
 #include "KOReaderProgressPolicy.h"
 #include "KOReaderResponsePolicy.h"
+
+#ifndef SIMULATOR
+static_assert(koSyncTlsAllocationFailed(MBEDTLS_ERR_SSL_ALLOC_FAILED));
+static_assert(koSyncTlsAllocationFailed(MBEDTLS_ERR_X509_ALLOC_FAILED));
+#endif
 
 int KOReaderSyncClient::lastHttpCode = 0;
 
@@ -44,6 +55,7 @@ struct ResponseBuffer {
   int len = 0;
   int capacity = 0;
   bool overflowed = false;
+  bool allocationFailed = false;
 
   ~ResponseBuffer() { free(data); }
 
@@ -54,17 +66,38 @@ struct ResponseBuffer {
       return false;
     }
     char* newData = (char*)realloc(data, size);
-    if (!newData) return false;
+    if (!newData) {
+      allocationFailed = true;
+      return false;
+    }
     data = newData;
     capacity = size;
     return true;
   }
 };
 
+KoSyncTransport classifyTransport(esp_err_t error, const ResponseBuffer& response) {
+  if (response.allocationFailed) return KoSyncTransport::AllocationFailed;
+#ifndef SIMULATOR
+  if (error == ESP_ERR_NO_MEM) return KoSyncTransport::AllocationFailed;
+#endif
+  return error == ESP_OK ? KoSyncTransport::Completed : KoSyncTransport::Failed;
+}
+
 // HTTP event handler to collect response body
 esp_err_t httpEventHandler(esp_http_client_event_t* evt) {
   auto* buf = static_cast<ResponseBuffer*>(evt->user_data);
-  if (evt->event_id == HTTP_EVENT_ON_DATA && buf) {
+  if (!buf) return ESP_OK;
+#ifndef SIMULATOR
+  // IDF 4.4 passes the transport's TLS error handle in these events.
+  if ((evt->event_id == HTTP_EVENT_ERROR || evt->event_id == HTTP_EVENT_DISCONNECTED) && evt->data) {
+    int tlsError = 0;
+    const auto error =
+        esp_tls_get_and_clear_last_error(static_cast<esp_tls_error_handle_t>(evt->data), &tlsError, nullptr);
+    buf->allocationFailed |= error == ESP_ERR_NO_MEM || koSyncTlsAllocationFailed(tlsError);
+  }
+#endif
+  if (evt->event_id == HTTP_EVENT_ON_DATA) {
     // Redirects are followed by performKoSyncWithRedirects(), so intermediate 3xx
     // bodies arrive here too. Only 2xx bodies are ever parsed; collecting the rest
     // would prepend redirect HTML to the JSON, and a large error page could trip
@@ -232,7 +265,7 @@ KOReaderSyncClient::Error KOReaderSyncClient::authenticate() {
 
   LOG_DBG("KOSync", "Auth response: %d (err: %d)", httpCode, err);
 
-  return koSyncResponseError(httpCode, err == ESP_OK, buf.overflowed);
+  return koSyncResponseError(httpCode, classifyTransport(err, buf), buf.overflowed);
 }
 
 KOReaderSyncClient::Error KOReaderSyncClient::getProgress(const std::string& documentHash,
@@ -264,7 +297,8 @@ KOReaderSyncClient::Error KOReaderSyncClient::getProgress(const std::string& doc
 
   LOG_DBG("KOSync", "Get progress response: %d (err: %d)", httpCode, err);
 
-  const auto response = koSyncResponseError(httpCode, err == ESP_OK, buf.overflowed, KoSyncRequest::GetProgress);
+  const auto response =
+      koSyncResponseError(httpCode, classifyTransport(err, buf), buf.overflowed, KoSyncRequest::GetProgress);
   if (response != OK) return response;
 
   if (buf.data) {
@@ -359,7 +393,7 @@ KOReaderSyncClient::Error KOReaderSyncClient::updateProgress(const KOReaderProgr
 
   LOG_DBG("KOSync", "Update progress response: %d (err: %d)", httpCode, err);
 
-  return koSyncResponseError(httpCode, err == ESP_OK, buf.overflowed);
+  return koSyncResponseError(httpCode, classifyTransport(err, buf), buf.overflowed);
 }
 
 const char* KOReaderSyncClient::errorString(Error error) {
