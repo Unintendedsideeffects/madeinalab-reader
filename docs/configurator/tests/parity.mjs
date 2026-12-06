@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Byte-for-byte output parity and runtime health test:
- * Compares OLD (git show fork-drift:docs/configurator/index.html) vs NEW (working tree)
+ * Compares OLD (git show c70671c41:docs/configurator/index.html) vs NEW (working tree)
  * across Lean, Standard, Full, and 2 custom configurations for:
  *   build flags, platformio-custom.ini, build.sh, settings.json, wifi.json, opds.json, koreader.json
  * Plus checks zero console errors, zero 404s, zero horizontal overflow at 1440px & 390px,
@@ -21,7 +21,7 @@ const docsRoot = path.join(repoRoot, "docs");
 
 const oldIndexHtml = execFileSync(
   "git",
-  ["show", "fork-drift:docs/configurator/index.html"],
+  ["show", "c70671c41:docs/configurator/index.html"],
   { cwd: repoRoot, encoding: "utf-8", maxBuffer: 10 * 1024 * 1024 },
 );
 
