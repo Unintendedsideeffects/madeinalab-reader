@@ -16,6 +16,19 @@ constexpr char bookBinFile[] = "/book.bin";
 constexpr char tmpSpineBinFile[] = "/spine.bin.tmp";
 constexpr char tmpTocBinFile[] = "/toc.bin.tmp";
 constexpr size_t BUILD_IO_BUFFER_SIZE = 4096;
+
+// A book.bin metadata field is length-prefixed and must end before metadataEnd.
+// Check the length against that bound before resizing, not after a short read.
+bool readMetadataField(HalFile& file, std::string& value, const size_t metadataEnd) {
+  const size_t start = file.position();
+  uint32_t length = 0;
+  if (start > metadataEnd || metadataEnd - start < sizeof(length) || !serialization::readPod(file, length) ||
+      length > metadataEnd - start - sizeof(length) || length > 65536) {
+    return false;
+  }
+  value.resize(length);
+  return length == 0 || file.read(value.data(), length) == static_cast<int>(length);
+}
 }  // namespace
 
 /* ============= WRITING / BUILDING FUNCTIONS ================ */
@@ -50,6 +63,7 @@ bool BookMetadataCache::endContentOpfPass() {
 }
 
 bool BookMetadataCache::beginTocPass() {
+  tocSpineMemo.clear();
   LOG_DBG("BMC", "Beginning toc pass");
 
   passOut.reset();
@@ -92,6 +106,7 @@ bool BookMetadataCache::beginTocPass() {
 }
 
 bool BookMetadataCache::endTocPass() {
+  tocSpineMemo.clear();
   const bool flushed = !passOut || passOut->flush();
   passOut.reset();
   if (!flushed) {
@@ -411,14 +426,13 @@ void BookMetadataCache::createTocEntry(const std::string& title, const std::stri
       LOG_DBG("BMC", "createTocEntry: Could not find spine item for TOC href %s", href.c_str());
     }
   } else {
-    spineFile.seek(0);
-    for (int i = 0; i < spineCount; i++) {
-      auto spineEntry = readSpineEntry(spineFile);
-      if (spineEntry.href == href) {
-        spineIndex = static_cast<int16_t>(i);
-        break;
+    spineIndex = tocSpineMemo.lookup(href, [&]() -> int16_t {
+      spineFile.seek(0);
+      for (int i = 0; i < spineCount; i++) {
+        if (readSpineEntry(spineFile).href == href) return static_cast<int16_t>(i);
       }
-    }
+      return -1;
+    });
     if (spineIndex == -1) {
       LOG_DBG("BMC", "createTocEntry: Could not find spine item for TOC href %s", href.c_str());
     }
@@ -461,15 +475,34 @@ bool BookMetadataCache::load() {
   // readPod/readString return false on a short read; bail rather than accept
   // partial/garbage offsets behind loaded=true.
   if (!serialization::readPod(bookFile, lutOffset) || !serialization::readPod(bookFile, spineCount) ||
-      !serialization::readPod(bookFile, tocCount) || !serialization::readString(bookFile, coreMetadata.title) ||
-      !serialization::readString(bookFile, coreMetadata.author) ||
-      !serialization::readString(bookFile, coreMetadata.language) ||
-      !serialization::readString(bookFile, coreMetadata.coverItemHref) ||
-      !serialization::readString(bookFile, coreMetadata.textReferenceHref)) {
+      !serialization::readPod(bookFile, tocCount)) {
     LOG_ERR("BMC", "Truncated or corrupt book.bin; rejecting cache");
     // Explicit close() required: member variable persists beyond function scope
     bookFile.close();
     return false;
+  }
+
+  // Corrupt offsets/lengths must not reach loaded=true: the LUT has to fit in the file, and the five
+  // metadata strings plus the hasDeflatedEntries byte have to fit between the header and the LUT.
+  const auto rejectCache = [&]() {
+    LOG_ERR("BMC", "Invalid book.bin bounds; rejecting cache");
+    bookFile.close();
+    Storage.remove((cachePath + bookBinFile).c_str());
+    return false;
+  };
+  const uint64_t fileSize = bookFile.fileSize64();
+  const uint64_t lutSize = (static_cast<uint64_t>(spineCount) + tocCount) * sizeof(uint32_t);
+  if (lutOffset > fileSize || lutSize > fileSize - lutOffset) return rejectCache();
+
+  std::string* const fields[] = {&coreMetadata.title, &coreMetadata.author, &coreMetadata.language,
+                                 &coreMetadata.coverItemHref, &coreMetadata.textReferenceHref};
+  constexpr size_t kFieldCount = sizeof(fields) / sizeof(fields[0]);
+  constexpr size_t kFlagSize = sizeof(uint8_t);
+  if (lutOffset < bookFile.position() + kFieldCount * sizeof(uint32_t) + kFlagSize) return rejectCache();
+  for (size_t i = 0; i < kFieldCount; ++i) {
+    // A field may not consume the length prefixes of later fields or the flag byte.
+    const size_t fieldEnd = lutOffset - kFlagSize - (kFieldCount - i - 1) * sizeof(uint32_t);
+    if (!readMetadataField(bookFile, *fields[i], fieldEnd)) return rejectCache();
   }
 
   {

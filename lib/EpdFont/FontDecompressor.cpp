@@ -470,23 +470,30 @@ int FontDecompressor::prewarmCache(const EpdFontData* fontData, const char* utf8
   // Step 4: For each unique group, decompress to temp buffer and extract needed glyphs
   uint32_t writeOffset = 0;
   int missed = 0;
+  // One scratch buffer for every group, grown only when a larger group needs it. The old buffer is
+  // freed before the larger one is allocated so two group buffers are never live together.
+  uint8_t* tempBuf = nullptr;
+  uint32_t tempCap = 0;
 
   for (uint8_t g = 0; g < groupCount; g++) {
     uint16_t groupIdx = neededGroups[g];
     const EpdFontGroup& group = fontData->groups[groupIdx];
 
-    auto* tempBuf = static_cast<uint8_t*>(malloc(group.uncompressedSize));
-    if (!tempBuf) {
-      LOG_ERR("FDC", "Failed to allocate temp buffer (%u bytes) for group %u", group.uncompressedSize, groupIdx);
-      missed++;
-      continue;
+    if (group.uncompressedSize > tempCap) {
+      free(tempBuf);
+      tempBuf = static_cast<uint8_t*>(malloc(group.uncompressedSize));
+      tempCap = tempBuf ? group.uncompressedSize : 0;
+      if (!tempBuf) {
+        LOG_ERR("FDC", "Failed to allocate temp buffer (%u bytes) for group %u", group.uncompressedSize, groupIdx);
+        missed++;
+        continue;
+      }
     }
     if (group.uncompressedSize > stats.peakTempBytes) {
       stats.peakTempBytes = group.uncompressedSize;
     }
 
     if (!decompressGroup(fontData, groupIdx, tempBuf, group.uncompressedSize)) {
-      free(tempBuf);
       missed++;
       continue;
     }
@@ -502,9 +509,8 @@ int FontDecompressor::prewarmCache(const EpdFontData* fontData, const char* utf8
       slot.glyphs[i].bufferOffset = writeOffset;
       writeOffset += glyph.dataLength;
     }
-
-    free(tempBuf);
   }
+  free(tempBuf);
 
   LOG_DBG("FDC", "Prewarm: %u glyphs in %u bytes from %u groups (%d missed)", glyphCount, writeOffset, groupCount,
           missed);

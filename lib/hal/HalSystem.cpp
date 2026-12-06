@@ -9,6 +9,7 @@
 #include "esp_debug_helpers.h"
 #include "esp_system.h"
 #include "riscv/rvruntime-frames.h"
+#include "soc/soc_memory_types.h"  // esp_ptr_in_dram (IDF 4.4; esp_memory_utils.h is IDF 5)
 
 #define MAX_PANIC_STACK_DEPTH 32
 
@@ -46,25 +47,23 @@ void IRAM_ATTR __wrap_panic_print_backtrace(const void* frame, int core) {
     panicStack[i].sp = 0;
   }
 
-  // Copied from components/esp_system/port/arch/riscv/panic_arch.c
-  uint32_t sp = (uint32_t)((RvExcFrame*)frame)->sp;
-  const int per_line = 8;
-  int depth = 0;
-  for (int x = 0; x < 1024; x += per_line * sizeof(uint32_t)) {
-    uint32_t* spp = (uint32_t*)(sp + x);
-    // panic_print_hex(sp + x);
-    // panic_print_str(": ");
-    panicStack[depth].sp = sp + x;
-    for (int y = 0; y < per_line; y++) {
-      // panic_print_str("0x");
-      // panic_print_hex(spp[y]);
-      // panic_print_str(y == per_line - 1 ? "\r\n" : " ");
-      panicStack[depth].spp[y] = spp[y];
-    }
-
-    depth++;
-    if (depth >= MAX_PANIC_STACK_DEPTH) {
-      break;
+  // The faulting stack pointer is untrusted: skip an unaligned one and stop at the first
+  // row that is not entirely inside DRAM, so the dump cannot fault inside the panic handler.
+  const uint32_t sp = (uint32_t)((RvExcFrame*)frame)->sp;
+  constexpr uint32_t kRowWords = 8;
+  constexpr uint32_t kRowBytes = kRowWords * sizeof(uint32_t);
+  if (sp % sizeof(uint32_t) == 0) {
+    for (int depth = 0; depth < MAX_PANIC_STACK_DEPTH; depth++) {
+      const uint32_t address = sp + depth * kRowBytes;
+      if (address < sp || !esp_ptr_in_dram((const void*)address) ||
+          !esp_ptr_in_dram((const void*)(address + kRowBytes - 1))) {
+        break;
+      }
+      const volatile uint32_t* words = (const volatile uint32_t*)address;
+      panicStack[depth].sp = address;
+      for (uint32_t y = 0; y < kRowWords; y++) {
+        panicStack[depth].spp[y] = words[y];
+      }
     }
   }
 

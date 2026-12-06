@@ -8,6 +8,8 @@
 #include <memory>
 #include <string>
 
+#include "TocSpineMemo.h"
+
 class BookMetadataCache {
  public:
   // book.bin format version. Bump when the binary layout or the stored string
@@ -105,6 +107,7 @@ class BookMetadataCache {
   };
   // Only allocated for the duration of the TOC pass on large spines.
   std::unique_ptr<std::deque<SpineHrefIndexEntry>> spineHrefIndex;
+  TocSpineMemo tocSpineMemo;
 
   static constexpr uint16_t LARGE_SPINE_THRESHOLD = 400;
 

@@ -23,11 +23,12 @@ void writeMinimalBookBin(const std::string& path, bool hasDeflated, int spineCou
   // Header sizes: version(1) + lutOffset(4) + spineCount(2) + tocCount(2) = 9
   // Metadata: 5 strings × (4 + content) + hasDeflatedEntries(1)
   const uint32_t headerSize = 9;
-  const uint32_t metadataSize = sizeof(uint32_t) + 5 +  // title: "t" (4 len + 1 byte)
-                                sizeof(uint32_t) + 1 +  // author: "" (4 len + 0 bytes)
+  // (load() rejects a lutOffset past the metadata or the file, so these must be exact.)
+  const uint32_t metadataSize = sizeof(uint32_t) + 1 +  // title: "t" (4 len + 1 byte)
+                                sizeof(uint32_t) + 0 +  // author: "" (4 len + 0 bytes)
                                 sizeof(uint32_t) + 2 +  // language: "en" (4 len + 2 bytes)
-                                sizeof(uint32_t) + 1 +  // coverItemHref: "" (4 len + 0 bytes)
-                                sizeof(uint32_t) + 1 +  // textReferenceHref: "" (4 len + 0 bytes)
+                                sizeof(uint32_t) + 0 +  // coverItemHref: "" (4 len + 0 bytes)
+                                sizeof(uint32_t) + 0 +  // textReferenceHref: "" (4 len + 0 bytes)
                                 sizeof(uint8_t);        // hasDeflatedEntries
   const uint32_t lutOffset = headerSize + metadataSize;
 
