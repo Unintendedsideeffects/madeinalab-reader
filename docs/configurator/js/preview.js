@@ -244,16 +244,19 @@ export function initPreview({ root }) {
           };
           renderImage(map[featureId]);
         }
-      } else if (featureId === "minimal_theme" || featureId === "lyra_theme" || featureId === "pokemon_party" || featureId === "visual_cover_picker") {
+      } else if (featureId === "minimal_theme" || featureId === "lyra_theme" || featureId === "pokemon_party" || featureId === "visual_cover_picker" || featureId === "madeinalab_theme") {
         if (mode === "home") {
           const map = {
             minimal_theme: { src: "./screen-previews/07_home_minimal.png", label: "Home — Minimal" },
             lyra_theme: { src: "./screen-previews/03_home_lyra.png", label: "Home — Lyra" },
             pokemon_party: { src: "./screen-previews/06_home_pokemon_party.png", label: "Home — Pokemon Party" },
             visual_cover_picker: { src: "./screen-previews/04_home_visual_covers.png", label: "Home — Visual Covers" },
+            madeinalab_theme: { src: "./screen-previews/05_home_forkdrift.png", label: "Home — Made in a Lab" },
           };
           renderImage(map[featureId]);
         }
+      } else if (featureId === "dark_mode" && mode === "sleep") {
+        renderImage({ src: "./screen-previews/13_sleep_dark.png", label: "Sleep — Dark" });
       }
     },
   };

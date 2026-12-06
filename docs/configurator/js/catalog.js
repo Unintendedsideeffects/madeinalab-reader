@@ -1,20 +1,15 @@
 /* MADEINALAB Configurator — Authoritative UI catalog metadata.
-   Feature keys, flags, dependencies, profiles, and sizes come from features.generated.js. */
+   Feature keys, flags, dependencies, origins, profiles, and sizes come from features.generated.js. */
 
-export const CROSSINK_FEATURES = new Set([
-  "lexenddeca_fonts",
-  "bitter_fonts",
-  "chareink_fonts",
-  "reading_stats",
-  "minimal_theme",
-  "focus_reading",
-  "guide_dots",
-]);
+export const ORIGIN_ORDER = ["all", "crosspoint", "crossink", "cpr-vortex", "madeinalab"];
 
-export const CPR_VORTEX_FEATURES = new Set([
-  "calibre_sync",
-  "anki_support",
-]);
+export const ORIGIN_META = {
+  all: { id: "all", label: "All origins" },
+  crosspoint: { id: "crosspoint", label: "CrossPoint" },
+  crossink: { id: "crossink", label: "CrossInk" },
+  "cpr-vortex": { id: "cpr-vortex", label: "cpr-vortex" },
+  madeinalab: { id: "madeinalab", label: "Made in a Lab" },
+};
 
 export const FONT_FEATURES = [
   "bookerly_fonts",
@@ -29,7 +24,7 @@ export const LOADOUTS = [
   {
     id: "lean",
     name: "Lean",
-    tagline: "Fast core reader with maximum flash headroom.",
+    tagline: "Core reader with maximum flash headroom.",
     recommended: false,
     filename: "crosspoint-lean.bin",
     highlights: [
@@ -45,20 +40,20 @@ export const LOADOUTS = [
     recommended: true,
     filename: "crosspoint-standard.bin",
     highlights: [
-      "EPUB, Hyphenation, Book Images, XTC, Dark Mode & Reading Stats",
+      "EPUB, Hyphenation, Book Images, GIFs, XTC, Dark Mode & Reading Stats",
       "Noto Serif & Noto Sans fonts, Lyra & Minimal themes, Custom Fonts",
-      "Background Server, Smart Network, Web WiFi, OTA & Sleep Clocks",
+      "Background Server, Smart Network, Web Wi-Fi, OTA & Sleep Clocks",
     ],
   },
   {
     id: "full",
     name: "Full",
-    tagline: "Everything compiled in: OPDS, KOReader Sync, Markdown, Notes & Tools.",
+    tagline: "All standard features plus OPDS, KOReader Sync, Markdown, Notes & Tools.",
     recommended: false,
     filename: "crosspoint-full.bin",
     highlights: [
       "All Standard features plus Markdown, Notes, Todo Planner & Anki",
-      "Integrations Base with OPDS catalog browsing & KOReader Sync",
+      "Integrations Base with OPDS catalog browsing, Portal Pairing & KOReader Sync",
       "Lexend Deca & Chare Ink fonts, SD Web Plugins & Pokemon themes",
     ],
   },
@@ -74,8 +69,8 @@ export const COMPARISON_ROWS = [
 ];
 
 /* Category definitions and feature rows.
-   Children are nested right under their parent so the UI renders hairline connectors
-   and disables them with "Needs <parent>" when the parent is off. */
+   Every feature in config/features.yaml (54 keys) appears here so the inventory
+   and feature counts match 1:1 with features.generated.js. */
 export const CATEGORIES = [
   {
     id: "reader",
@@ -84,7 +79,7 @@ export const CATEGORIES = [
       {
         id: "epub_support",
         name: "EPUB Support",
-        desc: "EPUB e-book reader with CSS and chapter navigation",
+        desc: "EPUB e-book reader with CSS styling and chapter navigation",
         children: [
           {
             id: "hyphenation",
@@ -97,11 +92,23 @@ export const CATEGORIES = [
         id: "book_images",
         name: "Book Images",
         desc: "Inline image rendering in EPUB and Markdown readers",
+        children: [
+          {
+            id: "epub_gif",
+            name: "EPUB GIF Images",
+            desc: "Static first-frame GIF rendering in EPUB and Markdown (no animation)",
+          },
+        ],
       },
       {
         id: "markdown",
         name: "Markdown",
         desc: "Markdown and Obsidian vault reading support",
+      },
+      {
+        id: "xtc_support",
+        name: "XTC Images",
+        desc: "XTC format reader with chapter navigation and image support",
       },
       {
         id: "todo_planner",
@@ -111,37 +118,34 @@ export const CATEGORIES = [
       {
         id: "notes",
         name: "Notes",
-        desc: "Line-based notes API, optional home app, and notes sleep screen",
-      },
-      {
-        id: "xtc_support",
-        name: "XTC Images",
-        desc: "XTC format reader with chapter navigation and image support",
-      },
-      {
-        id: "anki_support",
-        name: "Anki Support",
-        desc: "Select a word or phrase while reading; browse, edit, and export flashcards from the web UI",
-      },
-      {
-        id: "dictionary_lookup",
-        name: "Dictionary Lookup",
-        desc: "In-reader SD dictionary lookup",
+        desc: "Line-based /notes.txt store, API, optional home app, and notes sleep screen",
       },
       {
         id: "text_selection",
         name: "Text Selection",
         desc: "In-reader highlight cursor: select words or spans for dictionary, Anki, or notes",
+        children: [
+          {
+            id: "anki_support",
+            name: "Anki Support",
+            desc: "Create flashcards from selected reader text; browse, edit, and export from the web UI",
+          },
+          {
+            id: "annotations",
+            name: "Annotations",
+            desc: "Persistent per-book highlights that re-anchor after font or margin changes (inspired by Inx)",
+          },
+        ],
       },
       {
-        id: "annotations",
-        name: "Annotations",
-        desc: "Persistent per-book highlights (inspired by Inx)",
+        id: "dictionary_lookup",
+        name: "Dictionary Lookup",
+        desc: "In-reader dictionary lookup over an SD card dictionary",
       },
       {
         id: "per_book_settings",
         name: "Per-Book Settings",
-        desc: "Per-book reader setting overrides (inspired by Inx)",
+        desc: "Override font, size, spacing, margins, and alignment per book without changing globals (inspired by Inx)",
       },
       {
         id: "reading_stats",
@@ -151,12 +155,12 @@ export const CATEGORIES = [
       {
         id: "focus_reading",
         name: "Focus Reading",
-        desc: "Bolds the first ~45% of each word to anchor the eye while reading",
+        desc: "Bolds word beginnings (bionic reading) to anchor the eye while reading",
       },
       {
         id: "guide_dots",
         name: "Guide Dots",
-        desc: "Inserts a middle dot between words to make word boundaries clear",
+        desc: "Inserts an interpunct between words to make word boundaries explicit",
       },
     ],
   },
@@ -167,7 +171,7 @@ export const CATEGORIES = [
       {
         id: "bookerly_fonts",
         name: "Noto Serif",
-        desc: "Noto Serif 12–18pt, 4 styles (lean build default)",
+        desc: "Noto Serif 12–18pt, 4 styles (built-in serif reading family)",
       },
       {
         id: "notosans_fonts",
@@ -193,7 +197,7 @@ export const CATEGORIES = [
       {
         id: "chareink_fonts",
         name: "Chare Ink",
-        desc: "Monospaced reading font tuned for e-ink panels, 12–18pt",
+        desc: "Monospaced reading font tuned for e-ink displays, 12–18pt",
       },
       {
         id: "user_fonts",
@@ -203,7 +207,12 @@ export const CATEGORIES = [
       {
         id: "dark_mode",
         name: "Dark Mode",
-        desc: "System-wide inverted color scheme for reading in the dark",
+        desc: "System-wide inverted color scheme with scheduled dark mode support",
+      },
+      {
+        id: "global_landscape",
+        name: "Global Landscape",
+        desc: "Rotate the entire UI (menus, settings, library) to landscape, not just the reader",
       },
       {
         id: "home_media_picker",
@@ -212,13 +221,13 @@ export const CATEGORIES = [
         children: [
           {
             id: "lyra_theme",
-            name: "Lyra (Default)",
+            name: "Lyra Theme",
             desc: "Alternative UI theme with refined spacing and layout",
           },
           {
             id: "minimal_theme",
             name: "Minimal Theme",
-            desc: "Stripped-down skin with tighter spacing and no decorative borders (requires Lyra)",
+            desc: "Minimal UI theme with tighter spacing and no decorative borders (requires Lyra)",
           },
           {
             id: "visual_cover_picker",
@@ -227,56 +236,65 @@ export const CATEGORIES = [
             desc: "Grid-based book explorer with cached cover art thumbnails",
           },
           {
-            staticId: "fork_drift_theme",
+            id: "flow_theme",
+            name: "Flow Theme",
+            wip: true,
+            disabled: true,
+            reason: "Non-functional — disabled pending rework",
+            desc: "Flow UI theme (currently disabled in firmware builds pending rework)",
+          },
+          {
+            staticId: "madeinalab_theme",
             alwaysOn: true,
-            name: "Fork Drift Theme",
-            reason: "Always included in fork-drift",
-            desc: "Theme branch isolating upstream drift and ForkDrift additions",
+            origin: "madeinalab",
+            name: "Made in a Lab Theme",
+            reason: "Always included in main-lab",
+            desc: "Default 6-book grid home layout for Made in a Lab builds",
           },
         ],
       },
       {
         id: "image_sleep",
-        name: "Sleep Customization",
-        desc: "PNG and JPEG sleep screen support (BMP always included)",
+        name: "Sleep Images",
+        desc: "PNG and JPEG sleep screen decoders (BMP sleep screens are always included)",
         children: [
           {
             id: "web_wallpaper_plugin",
-            name: "Wallpaper Converter",
-            desc: "Browser-side image converter at /plugins/wallpaper — dithers any photo to 1-bit BMP",
+            name: "Web Wallpaper",
+            desc: "Browser-side converter at /plugins/wallpaper to resize, dither, and upload 1-bit BMP sleep screens",
           },
           {
             id: "pokemon_wallpaper_plugin",
-            name: "Pokédex Wallpaper",
-            desc: "Browser-side Pokémon wallpaper generator at /plugins/pokemon-wallpaper",
-          },
-          {
-            id: "pokemon_party",
-            name: "Pokémon Party",
-            desc: "Enables the Pokémon Party UI theme and per-book party metadata API",
+            name: "Pokemon Wallpaper",
+            desc: "Browser-side Pokemon sleep wallpaper generator at /plugins/pokemon-wallpaper",
           },
         ],
+      },
+      {
+        id: "pokemon_party",
+        name: "Pokemon Party",
+        desc: "Per-book Pokemon metadata and REST API for recent-book party home layouts",
       },
     ],
   },
   {
-    id: "network",
-    title: "Network",
+    id: "connectivity",
+    title: "Connectivity",
     items: [
       {
         id: "background_server",
         name: "Background Server",
-        desc: "Background web server for file management and remote access",
+        desc: "Web server for file management, Quick Connect pairing, and on-device settings",
         children: [
           {
             id: "smart_network",
             name: "Smart Network Sessions",
-            desc: "Wi-Fi comes up when a book closes or USB is plugged in, syncs and serves files, then sleeps",
+            desc: "Bring Wi-Fi up for short sessions when a book closes or USB is plugged in, then turn the radio off",
           },
           {
             id: "web_wifi_setup",
             name: "Web Wi-Fi",
-            desc: "Manage Wi-Fi networks directly from the device web interface",
+            desc: "Manage saved Wi-Fi networks directly from the device web interface",
           },
           {
             id: "ble_wifi_provisioning",
@@ -288,24 +306,24 @@ export const CATEGORIES = [
       {
         id: "integrations",
         name: "Integrations Base",
-        desc: "Shared runtime hooks for remote sync and catalog capabilities",
+        desc: "Shared runtime hooks for OPDS, KOSync, and Portal Pairing (QR code, one-time claim, Quick Connect)",
         children: [
           {
             id: "koreader_sync",
             name: "KOReader Sync",
-            desc: "Sync reading progress with any KOSync-compatible server (configured via Pair with Portal, WebUI, or koreader.json)",
+            desc: "Sync reading progress with KOSync servers (configured via Pair with Portal, Quick Connect, or koreader.json)",
           },
           {
             id: "calibre_sync",
             name: "OPDS Support",
-            desc: "Browse and download OPDS catalogs with configurable Author/Title filename order",
+            desc: "Browse and download OPDS catalogs, Calibre libraries, and self-hosted portals with Pair with Portal",
           },
           {
-            staticId: "booklore_support",
+            id: "opds",
             coupledTo: "calibre_sync",
             name: "BookLore / OPDS Bridge",
             reason: "Included automatically with OPDS Support",
-            desc: "OPDS-to-KOSync bridge and BookLore compatibility enabled alongside OPDS Support",
+            desc: "OPDS-to-KOSync bridge and BookLore catalog support enabled alongside OPDS Support",
           },
           {
             id: "books_tab_ui",
@@ -322,6 +340,7 @@ export const CATEGORIES = [
           {
             staticId: "open_book_remote",
             coupledTo: "remote_control",
+            origin: "madeinalab",
             name: "Open Book",
             reason: "Included with Remote Control",
             desc: "Companion apps can open books on the device remotely",
@@ -329,6 +348,7 @@ export const CATEGORIES = [
           {
             staticId: "page_turn_remote",
             coupledTo: "remote_control",
+            origin: "madeinalab",
             name: "Page Turn",
             reason: "Included with Remote Control",
             desc: "Companion apps can turn pages on the device remotely",
@@ -341,20 +361,24 @@ export const CATEGORIES = [
         ],
       },
       {
+        id: "ble_page_turner",
+        name: "BLE Page Turner",
+        desc: "BLE HID keyboard mode to remotely turn pages on iOS or Android devices",
+      },
+      {
+        id: "claude_bridge",
+        name: "Claude Code Questions",
+        desc: "Answer Claude Code multiple-choice questions from the device",
+      },
+      {
         id: "ota_updates",
         name: "OTA Updates",
         desc: "Over-the-air firmware updates over Wi-Fi",
       },
       {
-        id: "sd_web_plugins",
-        name: "SD Web Plugins",
-        wip: true,
-        desc: "Browser-side plugins loaded from /.crosspoint/webplugins on the SD card",
-      },
-      {
         id: "wifi_clock",
         name: "Wi-Fi Clock",
-        desc: "24-hour Roman numeral clock label that refreshes every 15 minutes on Wi-Fi",
+        desc: "NTP-backed 24-hour Roman numeral clock label that refreshes every 15 minutes on Wi-Fi",
         children: [
           {
             id: "roman_clock_sleep",
@@ -371,16 +395,28 @@ export const CATEGORIES = [
       {
         id: "terminus_sleep",
         name: "Terminus Sleep Screen",
-        desc: "Fetch TRMNL/Terminus dashboards on a timer and show them while the device sleeps",
+        desc: "Fetch TRMNL/Terminus dashboard images on a timer and show them while sleeping",
       },
     ],
   },
   {
     id: "storage",
-    title: "Storage",
+    title: "Storage & Plugins",
     items: [
       {
-        id: "ble_beacon",
+        id: "sd_web_plugins",
+        name: "SD Web Plugins",
+        wip: true,
+        desc: "Browser-side plugins loaded from /.crosspoint/webplugins on the SD card at /plugins/sd",
+      },
+      {
+        id: "lua_plugins",
+        name: "Lua Plugins",
+        desc: "Dynamic Lua 5.4 scripting VM and plugin system loaded from the SD card",
+      },
+      {
+        staticId: "ble_beacon",
+        origin: "madeinalab",
         name: "BLE Beacon",
         wip: true,
         disabled: true,
@@ -389,6 +425,7 @@ export const CATEGORIES = [
       },
       {
         staticId: "usb_serial_maintenance",
+        origin: "crosspoint",
         alwaysOn: true,
         name: "USB Serial Maintenance",
         reason: "Always available",

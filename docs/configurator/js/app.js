@@ -306,6 +306,7 @@ function boot() {
     store,
     navRoot: document.querySelector("#cat-nav"),
     groupsRoot: document.querySelector("#feature-groups"),
+    originFilterRoot: document.querySelector("#origin-filter-bar"),
     searchInput: document.querySelector("#feature-search"),
     searchClear: document.querySelector("#feature-search-clear"),
     searchStatus: document.querySelector("#feature-search-status"),

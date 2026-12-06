@@ -11,7 +11,7 @@
 .header-inner {
   max-width: var(--max-width);
   margin: 0 auto;
-  padding: 0 var(--space-5);
+  padding: 10px var(--space-5);
   min-height: var(--header-h);
   display: flex;
   align-items: center;
@@ -676,16 +676,25 @@
 
 @media (max-width: 600px) {
   .header-inner {
-    padding: 0 var(--space-3);
-    gap: var(--space-2);
+    padding: 6px var(--space-3);
+    gap: 8px;
     flex-wrap: nowrap;
+    min-height: 52px;
   }
   .brand {
-    gap: var(--space-2);
+    gap: 6px;
+  }
+  .brand-mark {
+    width: 22px;
+    height: 22px;
+  }
+  .brand-mark svg {
+    width: 13px;
+    height: 13px;
   }
   .brand-wordmark {
-    font-size: 13px;
-    letter-spacing: 0.08em;
+    font-size: 12px;
+    letter-spacing: 0.05em;
   }
   .top-nav {
     gap: 10px;
@@ -694,6 +703,7 @@
   .top-nav a {
     font-size: 12px;
     white-space: nowrap;
+    min-height: 36px;
   }
   .page-shell {
     padding: var(--space-5) var(--space-3) 140px;

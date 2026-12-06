@@ -44,6 +44,14 @@ export function formatFeatureSize(sizeKb) {
   return `~${sizeKb} KB`;
 }
 
+export function formatRowSize(sizeKb, { alwaysOn = false, coupled = false, unavailable = false } = {}) {
+  if (alwaysOn) return "Always on";
+  if (coupled) return "Included";
+  if (unavailable) return "—";
+  if (!sizeKb) return "~0 KB";
+  return formatFeatureSize(sizeKb);
+}
+
 export function formatFlashTotal(sizeMb) {
   return `${sizeMb.toFixed(2)} MB`;
 }

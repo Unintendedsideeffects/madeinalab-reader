@@ -880,3 +880,79 @@ dialog.export-dialog::backdrop {
     left: 14px;
   }
 }
+
+/* Feature origin filter bar & provenance chips */
+.origin-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.origin-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 4px 10px;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.origin-filter-btn:hover {
+  background: var(--tint);
+}
+
+.origin-filter-btn.is-active {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.origin-filter-count {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.chip-origin {
+  text-transform: none;
+  letter-spacing: 0.01em;
+  font-size: 11px;
+}
+
+.chip-origin-crosspoint {
+  border-color: var(--rule-soft);
+  background: var(--surface);
+  color: var(--ink-muted);
+}
+
+.chip-origin-crossink {
+  border-color: var(--rule);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.chip-origin-cpr-vortex {
+  border-style: dashed;
+  border-color: var(--rule);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.chip-origin-madeinalab {
+  border-color: var(--rule);
+  background: var(--tint);
+  color: var(--ink);
+}
+
+.feature-row.is-context-parent {
+  opacity: 0.72;
+}
+
+.feature-size {
+  min-width: 68px;
+  text-align: right;
+}
