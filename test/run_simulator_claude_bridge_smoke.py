@@ -113,16 +113,16 @@ def run(args: argparse.Namespace) -> int:
         env.update(
             {
                 "CROSSPOINT_SIM_SD": str(fs_root),
-                "FORKDRIFT_SIMULATOR_SMOKE_TEST": "1",
-                "FORKDRIFT_SIMULATOR_SMOKE_CLAUDE_BRIDGE": "1",
-                "FORKDRIFT_SIMULATOR_CLAUDE_PORT": str(port),
+                "MADEINALAB_SIMULATOR_SMOKE_TEST": "1",
+                "MADEINALAB_SIMULATOR_SMOKE_CLAUDE_BRIDGE": "1",
+                "MADEINALAB_SIMULATOR_CLAUDE_PORT": str(port),
                 "SDL_VIDEODRIVER": "dummy",
             }
         )
         if args.frames:
             frames = Path(args.frames).resolve()
             frames.mkdir(parents=True, exist_ok=True)
-            env["FORKDRIFT_SIMULATOR_SMOKE_FRAMES"] = str(frames)
+            env["MADEINALAB_SIMULATOR_SMOKE_FRAMES"] = str(frames)
 
         process = subprocess.Popen(
             [str(program)],

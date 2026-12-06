@@ -33,11 +33,11 @@ for a in "$@"; do
   esac
 done
 [ ${#CHANNELS[@]} -eq 0 ] && CHANNELS=("latest")
-REPO="Unintendedsideeffects/ForkDrift-crosspointReader"
+REPO="Unintendedsideeffects/madeinalab-reader"
 
 cd "$(dirname "$0")/.."
 BUILD_DIR="${HOME}/.cache/crosspoint-pio-build"
-STAGE="/tmp/forkdrift-release-stage"   # fixed dir so --publish-only can reuse it
+STAGE="/tmp/madeinalab-release-stage"   # fixed dir so --publish-only can reuse it
 mkdir -p "$STAGE/channel"
 
 die() { echo "error: $*" >&2; exit 1; }
@@ -87,6 +87,7 @@ fi
 assemble_channel() {  # $1 = channel
   rm -f "$STAGE/channel"/*
   cp "$STAGE/standard.bin"   "$STAGE/channel/$STD_NAME"
+  cp "$STAGE/standard.bin"   "$STAGE/channel/madeinalab.bin"
   cp "$STAGE/standard.bin"   "$STAGE/channel/crosspoint-standard.bin"
   cp "$STAGE/partitions.bin" "$STAGE/channel/crosspoint-partitions.bin"
   cp "$STAGE/lean.bin"       "$STAGE/channel/crosspoint-lean.bin"

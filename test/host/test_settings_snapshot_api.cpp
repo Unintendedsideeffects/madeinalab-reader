@@ -26,7 +26,7 @@ TEST_CASE("settings snapshot api serializes selected fields") {
 
   s.sleepScreen = CrossPointSettings::CUSTOM;
   s.sleepScreenSource = CrossPointSettings::SLEEP_SOURCE_ALL;
-  s.uiTheme = CrossPointSettings::FORK_DRIFT;
+  s.uiTheme = CrossPointSettings::MADEINALAB;
   s.timeZoneOffset = 23;
   std::strncpy(s.sleepPinnedPath, "/sleep/pinned.bmp", sizeof(s.sleepPinnedPath) - 1);
   s.sleepPinnedPath[sizeof(s.sleepPinnedPath) - 1] = '\0';
@@ -53,7 +53,7 @@ TEST_CASE("settings snapshot api serializes selected fields") {
   CHECK(!deserializeJson(doc, json.c_str()));
   CHECK((doc["sleepScreen"] | -1) == static_cast<int>(CrossPointSettings::CUSTOM));
   CHECK((doc["sleepScreenSource"] | -1) == static_cast<int>(CrossPointSettings::SLEEP_SOURCE_ALL));
-  CHECK((doc["uiTheme"] | -1) == static_cast<int>(CrossPointSettings::FORK_DRIFT));
+  CHECK((doc["uiTheme"] | -1) == static_cast<int>(CrossPointSettings::MADEINALAB));
   CHECK(doc["timeZoneOffset"] == 23);
   CHECK(std::string(doc["sleepPinnedPath"] | "") == "/sleep/pinned.bmp");
   CHECK(std::string(doc["selectedOtaBundle"] | "") == "bundle-123");

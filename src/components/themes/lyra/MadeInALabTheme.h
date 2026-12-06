@@ -4,7 +4,7 @@
 
 class GfxRenderer;
 
-namespace ForkDriftMetrics {
+namespace MadeInALabMetrics {
 constexpr ThemeMetrics values = {.batteryWidth = 16,
                                  .batteryHeight = 12,
                                  .topPadding = 5,
@@ -57,7 +57,7 @@ constexpr ThemeMetrics values = {.batteryWidth = 16,
                                  .keyboardKeyCornerRadius = 6};
 }
 
-class ForkDriftTheme : public LyraTheme {
+class MadeInALabTheme : public LyraTheme {
  public:
   void drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std::vector<RecentBook>& recentBooks,
                            const int selectorIndex, bool& coverRendered, bool& coverBufferStored, bool& bufferRestored,

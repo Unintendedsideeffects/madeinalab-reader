@@ -2,7 +2,7 @@ name: CI (build)
 
 on:
   push:
-    branches: [fork-drift, "release/**"]
+    branches: [main-lab, "release/**"]
   pull_request:
 
 permissions:
@@ -211,14 +211,14 @@ jobs:
 
       - name: Run simulator smoke test (basic)
         env:
-          FORKDRIFT_SIMULATOR_SMOKE_FRAMES: /tmp/frames
+          MADEINALAB_SIMULATOR_SMOKE_FRAMES: /tmp/frames
         run: |
           mkdir -p /tmp/frames
           python3 scripts/run_simulator_smoke_test.py --page-turns 3 --timeout 300
 
       - name: Run simulator smoke test (with book)
         env:
-          FORKDRIFT_SIMULATOR_SMOKE_FRAMES: /tmp/frames
+          MADEINALAB_SIMULATOR_SMOKE_FRAMES: /tmp/frames
         run: |
           mkdir -p /tmp/simfs/books
           cp test/epubs/test_supsub.epub /tmp/simfs/books/
@@ -226,7 +226,7 @@ jobs:
 
       - name: Run simulator smoke test (percent jump)
         env:
-          FORKDRIFT_SIMULATOR_SMOKE_FRAMES: /tmp/frames
+          MADEINALAB_SIMULATOR_SMOKE_FRAMES: /tmp/frames
         run: |
           mkdir -p /tmp/frames
           python3 scripts/run_simulator_smoke_test.py --percent-jump --page-turns 0 --fs-root /tmp/simfs --book /books/test_supsub.epub --no-build --timeout 300
@@ -511,7 +511,7 @@ jobs:
     needs: [changes, test-status]
     if: >-
       github.event_name == 'push'
-      && github.ref == 'refs/heads/fork-drift'
+      && github.ref == 'refs/heads/main-lab'
       && needs.changes.outputs.delivery == 'true'
     uses: ./.github/workflows/build.yml
     with:

@@ -20,10 +20,10 @@ run_case() {
   local mode="$1"
   local extension="$2"
   local log_file="$FIXTURE_ROOT/$mode-$extension.log"
-  local -a env_args=(FORKDRIFT_SIMULATOR_READER_OPEN_ONLY=1)
+  local -a env_args=(MADEINALAB_SIMULATOR_READER_OPEN_ONLY=1)
   local expected_marker="SMOKE_READER_OPENED"
   if [[ "$mode" == "fragmented" ]]; then
-    env_args+=(SIM_HEAP_LARGEST=1 FORKDRIFT_SIMULATOR_EXPECT_READER_LOAD_FAILURE=1)
+    env_args+=(SIM_HEAP_LARGEST=1 MADEINALAB_SIMULATOR_EXPECT_READER_LOAD_FAILURE=1)
     expected_marker="SMOKE_READER_LOAD_FAILED_RECOVERABLY"
   fi
 
@@ -48,7 +48,7 @@ run_markdown_rejection() {
   local fixture="$1"
   local largest="$2"
   local log_file="$FIXTURE_ROOT/markdown-$fixture.log"
-  if ! env FORKDRIFT_SIMULATOR_READER_OPEN_ONLY=1 FORKDRIFT_SIMULATOR_EXPECT_READER_LOAD_FAILURE=1 \
+  if ! env MADEINALAB_SIMULATOR_READER_OPEN_ONLY=1 MADEINALAB_SIMULATOR_EXPECT_READER_LOAD_FAILURE=1 \
     SIM_HEAP_LARGEST="$largest" uv run python scripts/run_simulator_smoke_test.py --no-build --page-turns 0 \
     --fs-root "$FIXTURE_ROOT" --book "/books/$fixture" >"$log_file" 2>&1; then
     cat "$log_file" >&2

@@ -73,7 +73,7 @@ pushd "$ROOT_DIR" >/dev/null
   src/components/themes/terminal/TerminalTheme.cpp \
   src/components/themes/lyra/LyraTheme.cpp \
   src/components/themes/lyra/Lyra3CoversTheme.cpp \
-  src/components/themes/lyra/ForkDriftTheme.cpp \
+  src/components/themes/lyra/MadeInALabTheme.cpp \
   src/components/themes/pokemon/PokemonPartyTheme.cpp \
   src/components/themes/lyra/LyraCarouselTheme.cpp \
   src/activities/Activity.cpp \

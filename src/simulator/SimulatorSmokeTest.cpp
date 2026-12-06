@@ -23,6 +23,7 @@
 #include "activities/Activity.h"
 #include "activities/ActivityManager.h"
 #include "activities/settings/SettingsActivity.h"
+#include "simulator/SimulatorEnv.h"
 #if ENABLE_TERMINUS_SLEEP
 #include "activities/settings/TerminusSettingsActivity.h"
 #include "util/TerminusCredentialStore.h"
@@ -80,7 +81,7 @@ class SimulatorSmokeTest {
 
   // Runs from the main loop's safe-mode branch (which returns before tick()).
   // Reaching Safe Mode is the pass condition only when we asked for it via
-  // FORKDRIFT_SIMULATOR_SD_FAIL; any other route into Safe Mode is a failure.
+  // MADEINALAB_SIMULATOR_SD_FAIL; any other route into Safe Mode is a failure.
   void safeModeTick() {
     if (!enabled()) return;
     if (sdFailRequested()) {
@@ -91,9 +92,7 @@ class SimulatorSmokeTest {
     fail("Entered Safe Mode unexpectedly during smoke test");
   }
 
-  static bool dualSideConfirmRequested() {
-    return std::getenv("FORKDRIFT_SIMULATOR_SMOKE_DUAL_SIDE_CONFIRM") != nullptr;
-  }
+  static bool dualSideConfirmRequested() { return simulatorEnv::get("SIMULATOR_SMOKE_DUAL_SIDE_CONFIRM") != nullptr; }
 
  private:
   enum class ScriptActionType : uint8_t {
@@ -131,55 +130,51 @@ class SimulatorSmokeTest {
   unsigned long claudeDeadline = 0;
   unsigned long claudeDeliverySettleDeadline = 0;
 
-  static bool enabled() { return std::getenv("FORKDRIFT_SIMULATOR_SMOKE_TEST") != nullptr; }
+  static bool enabled() { return simulatorEnv::get("SIMULATOR_SMOKE_TEST") != nullptr; }
 
-  static bool recoveryRequested() { return std::getenv("FORKDRIFT_SIMULATOR_RECOVERY") != nullptr; }
+  static bool recoveryRequested() { return simulatorEnv::get("SIMULATOR_RECOVERY") != nullptr; }
 
-  static bool settingsLoopRequested() { return std::getenv("FORKDRIFT_SIMULATOR_SETTINGS_LOOP") != nullptr; }
+  static bool settingsLoopRequested() { return simulatorEnv::get("SIMULATOR_SETTINGS_LOOP") != nullptr; }
 
-  static bool terminusSetupRequested() { return std::getenv("FORKDRIFT_SIMULATOR_TERMINUS_SETUP") != nullptr; }
+  static bool terminusSetupRequested() { return simulatorEnv::get("SIMULATOR_TERMINUS_SETUP") != nullptr; }
 
-  static bool homeSelectRequested() { return std::getenv("FORKDRIFT_SIMULATOR_HOME_SELECT") != nullptr; }
+  static bool homeSelectRequested() { return simulatorEnv::get("SIMULATOR_HOME_SELECT") != nullptr; }
 
-  static bool sdFailRequested() { return std::getenv("FORKDRIFT_SIMULATOR_SD_FAIL") != nullptr; }
+  static bool sdFailRequested() { return simulatorEnv::get("SIMULATOR_SD_FAIL") != nullptr; }
 
-  static bool selectionMeasurementRequested() { return std::getenv("FORKDRIFT_SIMULATOR_SMOKE_SELECTION") != nullptr; }
-  static bool selectionColdEntryRequested() {
-    return std::getenv("FORKDRIFT_SIMULATOR_SMOKE_SELECTION_COLD") != nullptr;
-  }
-  static bool darkModeScopeRequested() { return std::getenv("FORKDRIFT_SIMULATOR_SMOKE_DARK_MODE_SCOPE") != nullptr; }
+  static bool selectionMeasurementRequested() { return simulatorEnv::get("SIMULATOR_SMOKE_SELECTION") != nullptr; }
+  static bool selectionColdEntryRequested() { return simulatorEnv::get("SIMULATOR_SMOKE_SELECTION_COLD") != nullptr; }
+  static bool darkModeScopeRequested() { return simulatorEnv::get("SIMULATOR_SMOKE_DARK_MODE_SCOPE") != nullptr; }
 
-  static bool readerOptionsRequested() { return std::getenv("FORKDRIFT_SIMULATOR_SMOKE_READER_OPTIONS") != nullptr; }
-  static bool readerOpenOnlyRequested() { return std::getenv("FORKDRIFT_SIMULATOR_READER_OPEN_ONLY") != nullptr; }
+  static bool readerOptionsRequested() { return simulatorEnv::get("SIMULATOR_SMOKE_READER_OPTIONS") != nullptr; }
+  static bool readerOpenOnlyRequested() { return simulatorEnv::get("SIMULATOR_READER_OPEN_ONLY") != nullptr; }
   static bool readerLoadFailureExpected() {
-    return std::getenv("FORKDRIFT_SIMULATOR_EXPECT_READER_LOAD_FAILURE") != nullptr;
+    return simulatorEnv::get("SIMULATOR_EXPECT_READER_LOAD_FAILURE") != nullptr;
   }
-  static bool controlsOptionsRequested() {
-    return std::getenv("FORKDRIFT_SIMULATOR_SMOKE_CONTROLS_OPTIONS") != nullptr;
-  }
+  static bool controlsOptionsRequested() { return simulatorEnv::get("SIMULATOR_SMOKE_CONTROLS_OPTIONS") != nullptr; }
 
   static bool controlsRecoveryExpected() {
-    return std::getenv("FORKDRIFT_SIMULATOR_SMOKE_CONTROLS_EXPECT_RECOVERY") != nullptr;
+    return simulatorEnv::get("SIMULATOR_SMOKE_CONTROLS_EXPECT_RECOVERY") != nullptr;
   }
-  static bool claudeBridgeRequested() { return std::getenv("FORKDRIFT_SIMULATOR_SMOKE_CLAUDE_BRIDGE") != nullptr; }
+  static bool claudeBridgeRequested() { return simulatorEnv::get("SIMULATOR_SMOKE_CLAUDE_BRIDGE") != nullptr; }
 
   static int claudeBridgePort() {
-    const char* raw = std::getenv("FORKDRIFT_SIMULATOR_CLAUDE_PORT");
+    const char* raw = simulatorEnv::get("SIMULATOR_CLAUDE_PORT");
     return raw == nullptr || raw[0] == '\0' ? 18080 : std::atoi(raw);
   }
-  static bool percentJumpRequested() { return std::getenv("FORKDRIFT_SIMULATOR_SMOKE_PERCENT_JUMP") != nullptr; }
-  static bool chareInkFontRequested() { return std::getenv("FORKDRIFT_SIMULATOR_SMOKE_CHAREINK_FONT") != nullptr; }
+  static bool percentJumpRequested() { return simulatorEnv::get("SIMULATOR_SMOKE_PERCENT_JUMP") != nullptr; }
+  static bool chareInkFontRequested() { return simulatorEnv::get("SIMULATOR_SMOKE_CHAREINK_FONT") != nullptr; }
 
   static int pageTurnCount() {
-    const char* raw = std::getenv("FORKDRIFT_SIMULATOR_SMOKE_PAGE_TURNS");
+    const char* raw = simulatorEnv::get("SIMULATOR_SMOKE_PAGE_TURNS");
     if (raw == nullptr || raw[0] == '\0') return 2;
     return std::max(0, std::atoi(raw));
   }
 
   static void resetSmokeBookState() {
-    if (std::getenv("FORKDRIFT_SIMULATOR_RESET_BOOK_STATE") == nullptr) return;
+    if (simulatorEnv::get("SIMULATOR_RESET_BOOK_STATE") == nullptr) return;
 
-    const char* bookPath = std::getenv("FORKDRIFT_SIMULATOR_SMOKE_BOOK");
+    const char* bookPath = simulatorEnv::get("SIMULATOR_SMOKE_BOOK");
     if (bookPath == nullptr || bookPath[0] == '\0') return;
 
     std::string cachePath;
@@ -202,7 +197,7 @@ class SimulatorSmokeTest {
   }
 
   static void applyRequestedTheme() {
-    const char* raw = std::getenv("FORKDRIFT_SIMULATOR_SMOKE_THEME");
+    const char* raw = simulatorEnv::get("SIMULATOR_SMOKE_THEME");
     if (raw == nullptr || raw[0] == '\0') return;
     const int theme = std::atoi(raw);
     constexpr int kThemeCount = static_cast<int>(CrossPointSettings::TERMINAL) + 1;
@@ -232,11 +227,11 @@ class SimulatorSmokeTest {
     dumpFrameIfRequested(name);
   }
 
-  // When FORKDRIFT_SIMULATOR_SMOKE_FRAMES names a directory, save every settled
+  // When MADEINALAB_SIMULATOR_SMOKE_FRAMES names a directory, save every settled
   // frame there as a portrait P4 PBM (same rotation/polarity as the SDK's
   // saveFrameBufferAsPBM) so a headless run can be inspected visually.
   static void dumpFrameIfRequested(const char* label) {
-    const char* dir = std::getenv("FORKDRIFT_SIMULATOR_SMOKE_FRAMES");
+    const char* dir = simulatorEnv::get("SIMULATOR_SMOKE_FRAMES");
     if (dir == nullptr || dir[0] == '\0') return;
     const uint8_t* buffer = renderer.getFrameBuffer();
     if (buffer == nullptr) return;
@@ -302,7 +297,7 @@ class SimulatorSmokeTest {
 
     switch (step) {
       case SmokeStep::Start:
-        LOG_INF("SMOKE", "Starting ForkDrift simulator smoke test");
+        LOG_INF("SMOKE", "Starting Made in a Lab simulator smoke test");
         applyRequestedTheme();
         resetSmokeBookState();
         if (claudeBridgeRequested()) {
@@ -433,9 +428,9 @@ class SimulatorSmokeTest {
       }
 
       case SmokeStep::Sleep: {
-        const char* bookPath = std::getenv("FORKDRIFT_SIMULATOR_SMOKE_BOOK");
+        const char* bookPath = simulatorEnv::get("SIMULATOR_SMOKE_BOOK");
         if (bookPath == nullptr || bookPath[0] == '\0') {
-          LOG_INF("SMOKE", "Skipping Reader step; FORKDRIFT_SIMULATOR_SMOKE_BOOK is not set");
+          LOG_INF("SMOKE", "Skipping Reader step; MADEINALAB_SIMULATOR_SMOKE_BOOK is not set");
           step = SmokeStep::Done;
           break;
         }
@@ -692,7 +687,7 @@ class SimulatorSmokeTest {
       LOG_INF("SMOKE", "Running dual-side confirm script with %d page turn(s)", turns);
       return;
 #else
-      fail("FORKDRIFT_SIMULATOR_SMOKE_DUAL_SIDE_CONFIRM requested but ENABLE_TEXT_SELECTION is off");
+      fail("MADEINALAB_SIMULATOR_SMOKE_DUAL_SIDE_CONFIRM requested but ENABLE_TEXT_SELECTION is off");
 #endif
     }
     if (darkModeScopeRequested()) {
@@ -700,7 +695,7 @@ class SimulatorSmokeTest {
       SETTINGS.syncDarkModeLegacyField();
       activityManager.applyEffectiveDarkMode();
       inputScript.push_back(render("Home reader-only dark mode baseline", 4));
-      const char* bookPath = std::getenv("FORKDRIFT_SIMULATOR_SMOKE_BOOK");
+      const char* bookPath = simulatorEnv::get("SIMULATOR_SMOKE_BOOK");
       if (bookPath != nullptr && bookPath[0] != '\0') {
         addTap(MappedInputManager::Button::Confirm);
         inputScript.push_back(render("Reader menu dark mode scope", 4));
@@ -731,12 +726,12 @@ class SimulatorSmokeTest {
       LOG_INF("SMOKE", "Running reader selection cold-entry script with %d page turn(s)", turns);
       return;
 #else
-      fail("FORKDRIFT_SIMULATOR_SMOKE_SELECTION_COLD requested but ENABLE_TEXT_SELECTION is off");
+      fail("MADEINALAB_SIMULATOR_SMOKE_SELECTION_COLD requested but ENABLE_TEXT_SELECTION is off");
 #endif
     }
     if (selectionMeasurementRequested()) {
 #if ENABLE_TEXT_SELECTION
-      // Selection-mode scripted leg (plan 028): set FORKDRIFT_SIMULATOR_SMOKE_SELECTION=1 to drive selection-cursor
+      // Selection-mode scripted leg (plan 028): set MADEINALAB_SIMULATOR_SMOKE_SELECTION=1 to drive selection-cursor
       // repaints for perf measurement.
       addTap(MappedInputManager::Button::Confirm);
       inputScript.push_back(render("Reader menu for selection perf", 4));
@@ -755,11 +750,11 @@ class SimulatorSmokeTest {
       LOG_INF("SMOKE", "Running reader selection measurement script with %d page turn(s)", turns);
       return;
 #else
-      fail("FORKDRIFT_SIMULATOR_SMOKE_SELECTION requested but ENABLE_TEXT_SELECTION is off");
+      fail("MADEINALAB_SIMULATOR_SMOKE_SELECTION requested but ENABLE_TEXT_SELECTION is off");
 #endif
     }
     if (readerOptionsRequested()) {
-      // Reader-options live-preview stress leg: set FORKDRIFT_SIMULATOR_SMOKE_READER_OPTIONS=1 (heap-abort regression
+      // Reader-options live-preview stress leg: set MADEINALAB_SIMULATOR_SMOKE_READER_OPTIONS=1 (heap-abort regression
       // check).
       addTap(MappedInputManager::Button::Confirm);
       inputScript.push_back(render("Reader menu for options stress", 4));
@@ -958,7 +953,7 @@ class SimulatorSmokeTest {
   }
 
   // Drives the Home menu to exercise the selection navigation + activation path
-  // for whatever theme is active. All three nav modes (Lyra carousel, ForkDrift
+  // for whatever theme is active. All three nav modes (Lyra carousel, Made in a Lab
   // grid, classic list) now index the single HomeActivity::menuModel, so the
   // same Down/Right/Up/Confirm sequence is safe and meaningful for each: it
   // moves into the menu, cycles past the end to wrap, and finally activates an
@@ -1071,7 +1066,7 @@ class SimulatorSmokeTest {
   }
 
   // Drives the recovery menu (RecoveryMenuActivity) that main.cpp forced as the
-  // root via FORKDRIFT_SIMULATOR_RECOVERY. Exercises the menu render, selection
+  // root via MADEINALAB_SIMULATOR_RECOVERY. Exercises the menu render, selection
   // navigation, and one sub-activity round-trip (Clear Cache → cancel) without
   // touching the destructive items: it never confirms Factory Reset or Restart,
   // and never presses Back at the menu root (which would reboot the simulator).
@@ -1237,9 +1232,9 @@ class SimulatorSmokeTest {
         break;
       }
       case ScriptActionType::CheckAnnotationsPersisted: {
-        const char* bookPath = std::getenv("FORKDRIFT_SIMULATOR_SMOKE_BOOK");
+        const char* bookPath = simulatorEnv::get("SIMULATOR_SMOKE_BOOK");
         if (bookPath == nullptr || bookPath[0] == '\0') {
-          fail("Cannot verify annotations without FORKDRIFT_SIMULATOR_SMOKE_BOOK");
+          fail("Cannot verify annotations without MADEINALAB_SIMULATOR_SMOKE_BOOK");
         }
 
         std::string cachePath;

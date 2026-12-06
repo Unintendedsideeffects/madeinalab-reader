@@ -55,8 +55,8 @@
 #include "network/background/BackgroundWifiService.h"
 #include "util/BookProgressDataStore.h"
 #include "util/CoverThumbSizes.h"
-#include "util/ForkDriftNavigation.h"
 #include "util/LibraryShelfStore.h"
+#include "util/MadeInALabNavigation.h"
 #include "util/RecentBooksStore.h"
 
 namespace {
@@ -287,7 +287,7 @@ void HomeActivity::populateMenuModel() {
   // feature exposure as the OPDS browser, gated on a server existing.
   [[maybe_unused]] const bool library = opds && !OPDS_STORE.getServers().empty();
 
-  // Grid (ForkDrift / Pokémon party): cover grid handles books; the button row
+  // Grid (Made in a Lab / Pokémon party): cover grid handles books; the button row
   // holds the actions. Composition matches what the grid actually renders.
   if (homeIsGridNav()) {
 #if ENABLE_BOOKS_TAB_UI
@@ -1310,7 +1310,7 @@ void HomeActivity::loop() {
         // previously always activated selectedMenuIndex while Left/Right moved a
         // *separate* cover cursor — so scrubbing the covers and pressing Confirm
         // kept firing menuModel[0] (Continue Reading -> open current book), and
-        // Settings was unreachable. ForkDrift's grid avoided this by toggling focus;
+        // Settings was unreachable. Made in a Lab's grid avoided this by toggling focus;
         // cover-menu now does too. See home_menu_single_model: one model, no
         // per-mode cursor that can drift from what is rendered.
         const bool menuFocused = inButtonGrid || recentBooks.empty();
@@ -1406,8 +1406,8 @@ void HomeActivity::loop() {
       if (menuFocus) {
         if (pokemonPartyHomeMode && navMetrics.homeMenuColumns > 1) {
           const int menuCols = navMetrics.homeMenuColumns;
-          const auto nav = ForkDriftNavigation::navigateMenuGrid(selectedMenuIndex, menuItemCount, menuCols,
-                                                                 leftPressed, rightPressed, upPressed, downPressed);
+          const auto nav = MadeInALabNavigation::navigateMenuGrid(selectedMenuIndex, menuItemCount, menuCols,
+                                                                  leftPressed, rightPressed, upPressed, downPressed);
           if (nav.exitToCoverGrid && bookCount > 0) {
             inButtonGrid = false;
             selectedBookIndex = std::min(std::max(selectedBookIndex, 0), bookCount - 1);
@@ -1432,8 +1432,8 @@ void HomeActivity::loop() {
           }
         }
       } else if (leftPressed || rightPressed || upPressed || downPressed) {
-        const auto nav = ForkDriftNavigation::navigateCoverGrid(selectedBookIndex, bookCount, coverCols, coverRows,
-                                                                leftPressed, rightPressed, upPressed, downPressed);
+        const auto nav = MadeInALabNavigation::navigateCoverGrid(selectedBookIndex, bookCount, coverCols, coverRows,
+                                                                 leftPressed, rightPressed, upPressed, downPressed);
         if (nav.enterButtonGrid) {
           inButtonGrid = true;
           selectedMenuIndex = 0;

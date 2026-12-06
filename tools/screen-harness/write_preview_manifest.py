@@ -13,7 +13,7 @@ PREVIEW_SPECS = [
     {"stem": "02_home_classic", "label": "Home - Classic"},
     {"stem": "03_home_lyra", "label": "Home - Lyra"},
     {"stem": "04_home_visual_covers", "label": "Home - Visual Covers"},
-    {"stem": "05_home_forkdrift", "label": "Home - ForkDrift"},
+    {"stem": "05_home_forkdrift", "label": "Home - Made in a Lab"},
     {"stem": "06_home_pokemon_party", "label": "Home - Pokemon Party"},
     {"stem": "07_home_minimal", "label": "Home - Minimal"},
     {"stem": "08_home_lyra_carousel", "label": "Home - Lyra Carousel"},

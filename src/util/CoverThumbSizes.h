@@ -2,8 +2,8 @@
 
 #include <FeatureFlags.h>
 
-#include "components/themes/lyra/ForkDriftTheme.h"
 #include "components/themes/lyra/LyraCarouselTheme.h"
+#include "components/themes/lyra/MadeInALabTheme.h"
 #if ENABLE_POKEMON_PARTY
 #include "components/themes/pokemon/PokemonPartyTheme.h"
 #endif
@@ -34,7 +34,7 @@ inline int all(Size out[], const int maxOut) {
   }
 
   int count = 0;
-  appendUnique(out, maxOut, count, Size{0, ForkDriftMetrics::values.homeCoverHeight});
+  appendUnique(out, maxOut, count, Size{0, MadeInALabMetrics::values.homeCoverHeight});
   appendUnique(out, maxOut, count, Size{LyraCarouselTheme::kCenterCoverW, LyraCarouselTheme::kCenterCoverH});
   appendUnique(out, maxOut, count, Size{LyraCarouselTheme::kSideCoverW, LyraCarouselTheme::kSideCoverH});
 #if ENABLE_POKEMON_PARTY

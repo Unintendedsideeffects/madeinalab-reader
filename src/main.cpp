@@ -15,6 +15,8 @@
 #include <Logging.h>
 #include <SPI.h>
 #include <WiFi.h>
+
+#include "simulator/SimulatorEnv.h"
 #ifndef SIMULATOR
 #include <esp_ota_ops.h>
 #endif
@@ -651,8 +653,8 @@ void setup() {
 #ifdef SIMULATOR
   // Let the smoke harness exercise the SD-missing Safe Mode path, which is
   // otherwise hardware-only (the simulator's HalStorage::begin() always succeeds).
-  if (std::getenv("FORKDRIFT_SIMULATOR_SD_FAIL") != nullptr) {
-    LOG_WRN("MAIN", "Simulator: forcing SD init failure (FORKDRIFT_SIMULATOR_SD_FAIL)");
+  if (simulatorEnv::get("SIMULATOR_SD_FAIL") != nullptr) {
+    LOG_WRN("MAIN", "Simulator: forcing SD init failure (MADEINALAB_SIMULATOR_SD_FAIL)");
     sdReady = false;
   }
 #endif
@@ -712,9 +714,9 @@ void setup() {
 #ifdef SIMULATOR
   // Let the smoke harness boot straight into the recovery menu without the
   // physical UP+POWER combo (which the simulator cannot inject at boot).
-  if (std::getenv("FORKDRIFT_SIMULATOR_RECOVERY") != nullptr) {
+  if (simulatorEnv::get("SIMULATOR_RECOVERY") != nullptr) {
     recoveryFirmwareMode = true;
-    LOG_INF("MAIN", "Simulator: forcing recovery mode (FORKDRIFT_SIMULATOR_RECOVERY)");
+    LOG_INF("MAIN", "Simulator: forcing recovery mode (MADEINALAB_SIMULATOR_RECOVERY)");
   }
 #endif
   // cppcheck-suppress knownConditionTrueFalse -- always false in simulator-only SIMULATOR path above

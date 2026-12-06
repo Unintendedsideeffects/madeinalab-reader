@@ -20,7 +20,7 @@ run_case() {
   SMOKE_LOGS+=("$log_file")
 
   echo "Testing $name..."
-  if ! env FORKDRIFT_SIMULATOR_SMOKE_SELECTION_COLD=1 "$@" \
+  if ! env MADEINALAB_SIMULATOR_SMOKE_SELECTION_COLD=1 "$@" \
     uv run python scripts/run_simulator_smoke_test.py --no-build >"$log_file" 2>&1; then
     cat "$log_file" >&2
     return 1
@@ -49,6 +49,6 @@ echo "Building simulator..."
 scripts/pio-locked.sh run -e simulator
 
 run_case "healthy retained index" 0
-run_case "forced low-heap fallback" 1 FORKDRIFT_SIMULATOR_SELECTION_INDEX_FALLBACK=1
+run_case "forced low-heap fallback" 1 MADEINALAB_SIMULATOR_SELECTION_INDEX_FALLBACK=1
 
 echo "All selection smoke assertions passed"

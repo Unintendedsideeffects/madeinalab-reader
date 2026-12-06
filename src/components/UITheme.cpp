@@ -9,10 +9,10 @@
 #include "MappedInputManager.h"
 #include "components/themes/BaseTheme.h"
 #include "components/themes/flow/FlowTheme.h"
-#include "components/themes/lyra/ForkDriftTheme.h"
 #include "components/themes/lyra/Lyra3CoversTheme.h"
 #include "components/themes/lyra/LyraCarouselTheme.h"
 #include "components/themes/lyra/LyraTheme.h"
+#include "components/themes/lyra/MadeInALabTheme.h"
 #include "components/themes/minimal/MinimalTheme.h"
 #include "components/themes/pokemon/PokemonPartyTheme.h"
 #include "components/themes/terminal/TerminalTheme.h"
@@ -61,10 +61,10 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
       currentTheme = std::make_unique<Lyra3CoversTheme>();
       currentMetrics = &Lyra3CoversMetrics::values;
       break;
-    case CrossPointSettings::UI_THEME::FORK_DRIFT:
-      LOG_DBG("UI", "Using Fork Drift theme");
-      currentTheme = std::make_unique<ForkDriftTheme>();
-      currentMetrics = &ForkDriftMetrics::values;
+    case CrossPointSettings::UI_THEME::MADEINALAB:
+      LOG_DBG("UI", "Using Made in a Lab theme");
+      currentTheme = std::make_unique<MadeInALabTheme>();
+      currentMetrics = &MadeInALabMetrics::values;
       break;
     case CrossPointSettings::UI_THEME::POKEMON_PARTY:
 #if ENABLE_POKEMON_PARTY
@@ -73,9 +73,9 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
       currentMetrics = &PokemonPartyMetrics::values;
 #else
       // Feature not compiled in: fall back to the grid theme it is based on.
-      LOG_DBG("UI", "Pokemon Party unavailable; using Fork Drift theme");
-      currentTheme = std::make_unique<ForkDriftTheme>();
-      currentMetrics = &ForkDriftMetrics::values;
+      LOG_DBG("UI", "Pokemon Party unavailable; using Made in a Lab theme");
+      currentTheme = std::make_unique<MadeInALabTheme>();
+      currentMetrics = &MadeInALabMetrics::values;
 #endif
       break;
     case CrossPointSettings::UI_THEME::MINIMAL:

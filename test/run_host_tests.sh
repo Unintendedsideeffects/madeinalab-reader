@@ -168,7 +168,7 @@ g++ -std=c++20 -O0 -g -Wno-narrowing \
   "$ROOT_DIR/src/features/remote_keyboard_input/Registration.cpp" \
   "$ROOT_DIR/src/network/server/RemoteKeyboardSession.cpp" \
   "$ROOT_DIR/src/network/server/RecentBookJson.cpp" \
-  "$ROOT_DIR/src/util/ForkDriftNavigation.cpp" \
+  "$ROOT_DIR/src/util/MadeInALabNavigation.cpp" \
   "$ROOT_DIR/src/util/BookProgressDataStore.cpp" \
   "$ROOT_DIR/src/util/InputValidation.cpp" \
   "$ROOT_DIR/src/util/PathUtils.cpp" \

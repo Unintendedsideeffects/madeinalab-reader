@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Launch the ForkDrift simulator over noVNC.
+# Launch the Made in a Lab simulator over noVNC.
 # Access at http://<tailscale-ip>:6081/vnc.html after running this script.
 #
 # Uses display :99, VNC port 5901, websockify port 6081 to avoid colliding
@@ -84,7 +84,7 @@ printf '%s\n' "$XVFB_PID" "$SIM_PID" "$X11VNC_PID" "$WS_PID" > "$PIDFILE"
 TAILSCALE_IP=$(tailscale ip 2>/dev/null | head -1 || echo "<tailscale-ip>")
 echo ""
 echo "================================================"
-echo " ForkDrift simulator running"
+echo " Made in a Lab simulator running"
 echo " Open in browser:"
 echo "   http://${TAILSCALE_IP}:${WS_PORT}/vnc.html"
 echo ""

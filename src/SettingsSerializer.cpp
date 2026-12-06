@@ -243,9 +243,9 @@ bool fromDoc(CrossPointSettings& s, const JsonDocument& doc, bool* needsResave) 
   s.releaseChannel =
       clamp(doc["releaseChannel"] | (uint8_t)S::RELEASE_STABLE, S::RELEASE_CHANNEL_COUNT, S::RELEASE_STABLE);
 #if ENABLE_FLOW_THEME
-  s.uiTheme = clamp(doc["uiTheme"] | (uint8_t)S::FORK_DRIFT, static_cast<uint8_t>(S::FLOW + 1), S::FORK_DRIFT);
+  s.uiTheme = clamp(doc["uiTheme"] | (uint8_t)S::MADEINALAB, static_cast<uint8_t>(S::FLOW + 1), S::MADEINALAB);
 #else
-  s.uiTheme = clamp(doc["uiTheme"] | (uint8_t)S::FORK_DRIFT, static_cast<uint8_t>(S::TERMINAL + 1), S::FORK_DRIFT);
+  s.uiTheme = clamp(doc["uiTheme"] | (uint8_t)S::MADEINALAB, static_cast<uint8_t>(S::TERMINAL + 1), S::MADEINALAB);
 #endif
   s.recentBooksView =
       clamp(doc["recentBooksView"] | (uint8_t)S::RECENT_BOOKS_LIST, S::RECENT_BOOKS_VIEW_COUNT, S::RECENT_BOOKS_LIST);

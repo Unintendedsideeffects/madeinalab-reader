@@ -1,8 +1,8 @@
-#include "util/ForkDriftNavigation.h"
+#include "util/MadeInALabNavigation.h"
 
 #include <algorithm>
 
-namespace ForkDriftNavigation {
+namespace MadeInALabNavigation {
 
 CoverNavResult navigateCoverGrid(int selectedIndex, int bookCount, int cols, int /*rows*/, bool left, bool right,
                                  bool up, bool down) {
@@ -79,4 +79,4 @@ MenuNavResult navigateMenuGrid(int selectedIndex, int itemCount, int cols, bool 
   return MenuNavResult{selectedIndex, false};
 }
 
-}  // namespace ForkDriftNavigation
+}  // namespace MadeInALabNavigation

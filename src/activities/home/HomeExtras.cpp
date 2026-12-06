@@ -69,7 +69,7 @@ UIIcon icon(const HomeMenuId id) {
   switch (id) {
     case HomeMenuId::Extras:
       // Folder despite Books above using it too. Icons resolve per theme AND per
-      // size, and the tables are not the same set: ForkDriftTheme wires only
+      // size, and the tables are not the same set: MadeInALabTheme wires only
       // Folder/Settings/Transfer/Calendar at the 32px main-menu size, so
       // File/Text/Image/Library render as a blank gap on this tile (verified in
       // the simulator). Of what is actually available, Folder is the only one

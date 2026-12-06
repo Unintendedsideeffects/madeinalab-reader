@@ -27,7 +27,7 @@ run_case() {
     env_args+=("SIM_HEAP_LARGEST=$largest_cap")
   fi
   if [[ "$expect_recovery" == "yes" ]]; then
-    env_args+=("FORKDRIFT_SIMULATOR_SMOKE_CONTROLS_EXPECT_RECOVERY=1")
+    env_args+=("MADEINALAB_SIMULATOR_SMOKE_CONTROLS_EXPECT_RECOVERY=1")
   fi
 
   echo "Testing $name (total=$total_budget largest=${largest_cap:-current-free})..."

@@ -82,7 +82,7 @@ def prepare_wrapper_fixture(tmp_path: Path) -> tuple[Path, Path]:
 
     source_script = repo_root / "build-firmware.sh"
     if not source_script.is_file():
-        pytest.skip("wrapper tests require the full ForkDrift workspace (build-firmware.sh is absent)")
+        pytest.skip("wrapper tests require the full Made in a Lab workspace (build-firmware.sh is absent)")
     for script_name in ("build-firmware.sh", "build_firmware.sh"):
         target = fixture_root / script_name
         shutil.copy2(source_script, target)

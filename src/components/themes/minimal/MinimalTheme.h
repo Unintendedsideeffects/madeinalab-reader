@@ -4,9 +4,9 @@
 
 // Minimal theme: a stripped-back, single-cover home screen built on top of
 // LyraTheme. Ported from CrossInk (uxjulia/CrossInk, commit 91f11a03), adapted
-// to ForkDrift's BaseTheme vtable: the upstream isHeader / allowInvertedText /
+// to Made in a Lab's BaseTheme vtable: the upstream isHeader / allowInvertedText /
 // reading-stats-on-cover couplings are deferred to their own port commits, so
-// those overrides match ForkDrift's current signatures exactly.
+// those overrides match Made in a Lab's current signatures exactly.
 namespace MinimalMetrics {
 constexpr ThemeMetrics makeValues() {
   ThemeMetrics v = LyraMetrics::values;

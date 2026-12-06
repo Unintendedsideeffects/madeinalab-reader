@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and run the ForkDrift simulator smoke test.
+"""Build and run the Made in a Lab simulator smoke test.
 
 Usage:
   python scripts/run_simulator_smoke_test.py [--book PATH] [--theme NAME]
@@ -55,6 +55,7 @@ THEMES = {
     "lyra": 1,
     "lyra-extended": 2,
     "lyra_extended": 2,
+    "madeinalab": 3,
     "fork-drift": 3,
     "fork_drift": 3,
     "pokemon-party": 4,
@@ -135,14 +136,14 @@ def resolve_book_in_tree(fs_root: Path, requested: str) -> str | None:
 
 def base_env(args: argparse.Namespace) -> dict[str, str]:
     env = os.environ.copy()
-    env["FORKDRIFT_SIMULATOR_SMOKE_TEST"] = "1"
-    env["FORKDRIFT_SIMULATOR_SMOKE_PAGE_TURNS"] = str(args.page_turns)
+    env["MADEINALAB_SIMULATOR_SMOKE_TEST"] = "1"
+    env["MADEINALAB_SIMULATOR_SMOKE_PAGE_TURNS"] = str(args.page_turns)
     if args.theme:
-        env["FORKDRIFT_SIMULATOR_SMOKE_THEME"] = str(THEMES[args.theme])
+        env["MADEINALAB_SIMULATOR_SMOKE_THEME"] = str(THEMES[args.theme])
     if args.headless:
         env.setdefault("SDL_VIDEODRIVER", "dummy")
     if args.reset_book_state:
-        env["FORKDRIFT_SIMULATOR_RESET_BOOK_STATE"] = "1"
+        env["MADEINALAB_SIMULATOR_RESET_BOOK_STATE"] = "1"
     return env
 
 
@@ -190,15 +191,15 @@ def run_smoke(args: argparse.Namespace) -> int:
     # into the recovery menu; sd-fail forces SD init failure → Safe Mode. Neither
     # opens a book, so the Reader/book steps are skipped.
     if args.recovery:
-        env["FORKDRIFT_SIMULATOR_RECOVERY"] = "1"
+        env["MADEINALAB_SIMULATOR_RECOVERY"] = "1"
     if args.sd_fail:
-        env["FORKDRIFT_SIMULATOR_SD_FAIL"] = "1"
+        env["MADEINALAB_SIMULATOR_SD_FAIL"] = "1"
     if args.percent_jump:
-        env["FORKDRIFT_SIMULATOR_SMOKE_PERCENT_JUMP"] = "1"
+        env["MADEINALAB_SIMULATOR_SMOKE_PERCENT_JUMP"] = "1"
     if args.controls_options:
-        env["FORKDRIFT_SIMULATOR_SMOKE_CONTROLS_OPTIONS"] = "1"
+        env["MADEINALAB_SIMULATOR_SMOKE_CONTROLS_OPTIONS"] = "1"
     if args.terminus_setup:
-        env["FORKDRIFT_SIMULATOR_TERMINUS_SETUP"] = "1"
+        env["MADEINALAB_SIMULATOR_TERMINUS_SETUP"] = "1"
     needs_book = not (args.recovery or args.sd_fail or args.terminus_setup)
 
     # Persistent, caller-supplied file tree: run the simulator against it in place
@@ -215,7 +216,7 @@ def run_smoke(args: argparse.Namespace) -> int:
             if not book_path:
                 print(f"No book to open: pass --book or place a *.epub under {fs_root / 'books'}", file=sys.stderr)
                 return 2
-            env["FORKDRIFT_SIMULATOR_SMOKE_BOOK"] = book_path
+            env["MADEINALAB_SIMULATOR_SMOKE_BOOK"] = book_path
 
         env["CROSSPOINT_SIM_SD"] = str(fs_root)
         print(f"Running simulator smoke test against fs root: {fs_root}", flush=True)
@@ -237,10 +238,10 @@ def run_smoke(args: argparse.Namespace) -> int:
 
     with tempfile.TemporaryDirectory(prefix="forkdrift-sim-smoke-") as temp_dir_name:
         temp_root = Path(temp_dir_name)
-        env["FORKDRIFT_SIMULATOR_SMOKE_BOOK"] = prepare_fs(temp_root, book)
+        env["MADEINALAB_SIMULATOR_SMOKE_BOOK"] = prepare_fs(temp_root, book)
         # The runner owns this throwaway tree, so clearing state is safe and
         # keeps direct-binary and future seeded-temp runs deterministic.
-        env["FORKDRIFT_SIMULATOR_RESET_BOOK_STATE"] = "1"
+        env["MADEINALAB_SIMULATOR_RESET_BOOK_STATE"] = "1"
         print(f"Running simulator smoke test with isolated fs_: {temp_root / 'fs_'}", flush=True)
         return run_program(env, cwd=temp_root, timeout=args.timeout)
 

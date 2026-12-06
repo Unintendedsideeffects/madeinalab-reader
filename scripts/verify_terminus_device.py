@@ -46,7 +46,7 @@ def fetch_display_manifest(status: dict, token: str) -> dict:
             "ID": device_id,
             "Access-Token": token,
             "Device-Model": model,
-            "User-Agent": "ForkDrift-TRMNL-Hardware-Gate/1",
+            "User-Agent": "Made in a Lab-TRMNL-Hardware-Gate/1",
         },
     )
     try:

@@ -1,4 +1,4 @@
-#include "ForkDriftTheme.h"
+#include "MadeInALabTheme.h"
 
 #include <FeatureFlags.h>
 #include <GfxRenderer.h>
@@ -54,19 +54,19 @@ const uint8_t* iconFor(UIIcon icon, const int size) {
 }
 }  // namespace
 
-void ForkDriftTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std::vector<RecentBook>& recentBooks,
+void MadeInALabTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std::vector<RecentBook>& recentBooks,
                                          const int selectorIndex, bool& coverRendered, bool& coverBufferStored,
                                          bool& bufferRestored, const std::function<bool()>& storeCoverBuffer,
                                          float /*progressPercent*/) const {
-  const int pad = ForkDriftMetrics::values.contentSidePadding;
-  const int headerH = ForkDriftMetrics::values.homeTopPadding;
+  const int pad = MadeInALabMetrics::values.contentSidePadding;
+  const int headerH = MadeInALabMetrics::values.homeTopPadding;
   const int tileWidth = (rect.width - 2 * pad) / gridCols;
   const int bookCount = static_cast<int>(recentBooks.size());
   const int usedRows = bookCount > gridCols ? gridRows : 1;
   const int maxCells = gridCols * usedRows;
   const int coverAreaH = rect.height - headerH;
   const int tileHeight = coverAreaH / usedRows;
-  const int coverHeight = ForkDriftMetrics::values.homeCoverHeight;
+  const int coverHeight = MadeInALabMetrics::values.homeCoverHeight;
   const bool hasBooks = !recentBooks.empty();
 
   if (hasBooks) {
@@ -175,7 +175,7 @@ void ForkDriftTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const
   }
 }
 
-void ForkDriftTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int buttonCount, int selectedIndex,
+void MadeInALabTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int buttonCount, int selectedIndex,
                                     const std::function<std::string(int index)>& buttonLabel,
                                     const std::function<UIIcon(int index)>& rowIcon) const {
   if (buttonCount <= 0) {
@@ -183,7 +183,7 @@ void ForkDriftTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int button
   }
 
   const auto& menuMetrics = UITheme::getInstance().getMetrics();
-  const int pad = ForkDriftMetrics::values.contentSidePadding;
+  const int pad = MadeInALabMetrics::values.contentSidePadding;
   const int tileH = menuMetrics.menuRowHeight;
   constexpr int iconSize = 32;
   constexpr int smallIconSize = 24;

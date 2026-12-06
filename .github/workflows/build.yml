@@ -175,7 +175,7 @@ jobs:
 
   # ── Build (latest channel): gh_latest env, any branch push ─────
   build-latest:
-    if: inputs.publish_latest && github.ref == 'refs/heads/fork-drift'
+    if: inputs.publish_latest && github.ref == 'refs/heads/main-lab'
     runs-on: ubuntu-latest
     env:
       CCACHE_DIR: ~/.ccache
@@ -314,7 +314,7 @@ jobs:
   # ── Publish: update rolling latest channel (5 variants + shared partitions) on any branch push ─
   publish-latest:
     needs: [build, build-latest]
-    if: inputs.publish_latest && github.ref == 'refs/heads/fork-drift'
+    if: inputs.publish_latest && github.ref == 'refs/heads/main-lab'
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -346,6 +346,7 @@ jobs:
           lean_firmware="$(find artifacts/lean -name 'firmware-*.bin' -type f | sort | tail -n1)"
           full_firmware="$(find artifacts/full -name 'firmware-*.bin' -type f | sort | tail -n1)"
           cp "$standard_firmware" "channel/$(basename "$standard_firmware")"
+          cp "$standard_firmware" channel/madeinalab.bin
           cp "$standard_firmware" channel/crosspoint-standard.bin
           cp artifacts/latest-standard/partitions.bin channel/crosspoint-partitions.bin
           cp "$lean_firmware" channel/crosspoint-lean.bin
