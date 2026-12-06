@@ -97,7 +97,11 @@ void IntervalSelectionActivity::render(RenderLock&&) {
 
   renderer.drawCenteredText(SMALL_FONT_ID, barY + 30, I18N.get(stepHintId), true);
 
-  const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_SELECT), "-", "+");
+  char decLabel[12];
+  char incLabel[12];
+  snprintf(decLabel, sizeof(decLabel), "%+d", -smallStep);
+  snprintf(incLabel, sizeof(incLabel), "%+d", smallStep);
+  const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_SELECT), decLabel, incLabel);
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 
   renderer.displayBuffer();

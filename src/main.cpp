@@ -659,7 +659,7 @@ void setup() {
   if (!sdReady) {
     LOG_ERR("MAIN", "SD card initialization failed");
     if (setupDisplayAndFonts()) {
-      enterSafeMode("SD card unavailable");
+      enterSafeMode(tr(STR_SD_START_FAILED));
     }
     return;
   }
@@ -952,8 +952,10 @@ void loop() {
         const uint32_t bufferSize = display.getBufferSize();
         logSerial.printf("SCREENSHOT_START:%d\n", bufferSize);
         uint8_t* buf = display.getFrameBuffer();
-        logSerial.write(buf, bufferSize);
-        logSerial.printf("SCREENSHOT_END\n");
+        // Omit the trailer on a short write so the host rejects the incomplete frame.
+        if (logSerial.write(buf, bufferSize) == bufferSize) {
+          logSerial.printf("SCREENSHOT_END\n");
+        }
       } else if (cmd == "PING") {
         logSerial.printf("PONG\n");
       } else if (cmd == "ACTIVITY") {

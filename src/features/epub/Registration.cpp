@@ -1,5 +1,6 @@
 #include "features/epub/Registration.h"
 
+#include <Arduino.h>
 #include <Epub.h>
 #include <Epub/StoredEpubCache.h>
 #include <FeatureFlags.h>
@@ -13,6 +14,7 @@
 #include <new>
 #include <string>
 
+#include "CrossPointState.h"
 #include "SpiBusMutex.h"
 #include "activities/RenderLock.h"
 #include "activities/reader/EpubReaderActivity.h"
@@ -39,14 +41,31 @@ Activity* createActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
   std::string archivePath;
   {
     RenderLock renderLock;
-    GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
-    renderer.displayBuffer();
+    // epub->load() below rebuilds book.bin when it is missing or from an older format:
+    // that first-open index is the slow part, whatever prepare() costs.
+    const bool needsIndex = [&path] {
+      HalFile bookBin;
+      const std::string bookBinPath = BookCachePath::build("/.crosspoint", "epub_", path) + "/book.bin";
+      if (!Storage.openFileForRead("READER", bookBinPath, bookBin)) return true;
+      uint8_t version = 0;
+      const bool ok = bookBin.read(&version, 1) == 1;
+      bookBin.close();
+      return !ok || version != BookMetadataCache::kFormatVersion;
+    }();
+    const uint32_t startedAt = millis();
     {
       GfxRenderer::FrameBufferLoan loan(renderer);
       archivePath = stored_epub::prepare(path.c_str());
       if (archivePath.empty()) {
         archivePath = path;
       }
+    }
+    // Quick cached opens go straight to the page; a sleep-wake keeps its restored screen.
+    constexpr uint32_t LOADING_DELAY_MS = 300;
+    const bool slowPrepare = static_cast<uint32_t>(millis() - startedAt) >= LOADING_DELAY_MS;
+    if (!APP_STATE.transparentSleepRestoredOnWake && (needsIndex || slowPrepare)) {
+      GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
+      renderer.displayBuffer();
     }
   }
 

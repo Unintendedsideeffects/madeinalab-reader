@@ -89,7 +89,11 @@ void EpubReaderPercentSelectionActivity::render(RenderLock&&) {
   renderer.drawCenteredText(SMALL_FONT_ID, barY + 30, tr(STR_PERCENT_STEP_HINT), true);
 
   // Button hints follow the current front button layout.
-  const auto labels = mappedInput.mapLabels("« Back", "Select", "-", "+");
+  char decLabel[12];
+  char incLabel[12];
+  snprintf(decLabel, sizeof(decLabel), "%+d", -kSmallStep);
+  snprintf(incLabel, sizeof(incLabel), "%+d", kSmallStep);
+  const auto labels = mappedInput.mapLabels("« Back", "Select", decLabel, incLabel);
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4, true);
 
   renderer.displayBuffer();
