@@ -412,8 +412,8 @@ void drawReaderMock(GfxRenderer& renderer) {
   const int lineHeight = renderer.getLineHeight(fontId) + 4;
   int y = 62;
   for (const char* paragraph : {
-           "We walked through the quiet city as the daylight thinned into a pale silver dusk over the harbor.",
-           "No one spoke. The only sound was the wind pressing at the shutters and the pages turning in my hand.",
+           "You want to tell me, and I have no objection to hearing it.",
+           "This was invitation enough.",
        }) {
     for (const auto& line : renderer.wrappedText(fontId, paragraph, textWidth, 8)) {
       renderer.drawText(fontId, textMargin, y, line.c_str(), true);
