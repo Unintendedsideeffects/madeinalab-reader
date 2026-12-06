@@ -55,9 +55,9 @@ const uint8_t* iconFor(UIIcon icon, const int size) {
 }  // namespace
 
 void MadeInALabTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std::vector<RecentBook>& recentBooks,
-                                         const int selectorIndex, bool& coverRendered, bool& coverBufferStored,
-                                         bool& bufferRestored, const std::function<bool()>& storeCoverBuffer,
-                                         float /*progressPercent*/) const {
+                                          const int selectorIndex, bool& coverRendered, bool& coverBufferStored,
+                                          bool& bufferRestored, const std::function<bool()>& storeCoverBuffer,
+                                          float /*progressPercent*/) const {
   const int pad = MadeInALabMetrics::values.contentSidePadding;
   const int headerH = MadeInALabMetrics::values.homeTopPadding;
   const int tileWidth = (rect.width - 2 * pad) / gridCols;
@@ -176,8 +176,8 @@ void MadeInALabTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, cons
 }
 
 void MadeInALabTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int buttonCount, int selectedIndex,
-                                    const std::function<std::string(int index)>& buttonLabel,
-                                    const std::function<UIIcon(int index)>& rowIcon) const {
+                                     const std::function<std::string(int index)>& buttonLabel,
+                                     const std::function<UIIcon(int index)>& rowIcon) const {
   if (buttonCount <= 0) {
     return;
   }
