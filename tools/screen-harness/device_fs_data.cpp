@@ -157,8 +157,7 @@ bool applySettingsFromDevice() {
   readJsonNumber(json, "sideButtonLongPress", SETTINGS.sideButtonLongPress);
   readJsonNumber(json, "shortPwrBtn", SETTINGS.shortPwrBtn);
   readJsonNumber(json, "longPressButtonBehavior", SETTINGS.longPressButtonBehavior);
-  readJsonNumber(json, "backgroundServerOnCharge", SETTINGS.backgroundServerOnCharge);
-  readJsonNumber(json, "wifiAutoConnect", SETTINGS.wifiAutoConnect);
+  readJsonNumber(json, "backgroundServerMode", SETTINGS.backgroundServerMode);
   readJsonString(json, "deviceName", SETTINGS.deviceName, sizeof(SETTINGS.deviceName));
   SETTINGS.validateAndClamp();
   return true;

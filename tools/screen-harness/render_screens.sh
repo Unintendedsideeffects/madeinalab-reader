@@ -26,6 +26,10 @@ fi
 
 pushd "$ROOT_DIR" >/dev/null
 
+firmware_version="$(sed -n '/^\[crosspoint\]/,/^\[/s/^version[[:space:]]*=[[:space:]]*//p' platformio.ini)"
+
+"$CXX_BIN" -x c -O2 -c lib/MiniBidi/minibidi.c -o "$BUILD_DIR/minibidi.o"
+
 "$CXX_BIN" \
   -std=c++20 \
   -O2 \
@@ -35,13 +39,14 @@ pushd "$ROOT_DIR" >/dev/null
   -DEINK_DISPLAY_SINGLE_BUFFER_MODE=1 \
   -DHOST_BUILD=1 \
   -DENABLE_POKEMON_PARTY=1 \
-  '-DCROSSPOINT_VERSION="screen-harness"' \
+  "-DCROSSPOINT_VERSION=\"$firmware_version\"" \
   "${DEVICE_FLAGS[@]}" \
   -Itools/screen-harness \
   -Itools/screen-harness/stubs \
   -Iinclude \
   -Ilib/hal \
   -Ilib/GfxRenderer \
+  -Ilib/MiniBidi \
   -Ilib/EpdFont \
   -Ilib/EpdFont/builtinFonts \
   -Ilib/I18n \
@@ -69,6 +74,7 @@ pushd "$ROOT_DIR" >/dev/null
   tools/screen-harness/stubs/BookMetadataCache.cpp \
   src/components/UITheme.cpp \
   src/components/themes/BaseTheme.cpp \
+  src/components/themes/ThemeIcons.cpp \
   src/components/themes/minimal/MinimalTheme.cpp \
   src/components/themes/terminal/TerminalTheme.cpp \
   src/components/themes/lyra/LyraTheme.cpp \
@@ -81,6 +87,7 @@ pushd "$ROOT_DIR" >/dev/null
   src/activities/boot_sleep/BootActivity.cpp \
   src/activities/settings/FactoryResetActivity.cpp \
   lib/GfxRenderer/GfxRenderer.cpp \
+  lib/MiniBidi/BidiUtils.cpp \
   lib/GfxRenderer/Bitmap.cpp \
   lib/GfxRenderer/BitmapHelpers.cpp \
   lib/GfxRenderer/FontCacheManager.cpp \
@@ -92,6 +99,7 @@ pushd "$ROOT_DIR" >/dev/null
   lib/Logging/Logging.cpp \
   lib/hal/HalDisplay.cpp \
   open-x4-sdk/libs/display/EInkDisplay/src/EInkDisplay.cpp \
+  "$BUILD_DIR/minibidi.o" \
   -x c lib/third_party/uzlib/src/tinflate.c \
   -o "$BIN_PATH"
 
@@ -109,6 +117,7 @@ pushd "$ROOT_DIR" >/dev/null
   -Iinclude \
   -Ilib/hal \
   -Ilib/GfxRenderer \
+  -Ilib/MiniBidi \
   -Ilib/Logging \
   -Ilib/Memory \
   -Ilib/Epub \
@@ -131,13 +140,27 @@ pushd "$ROOT_DIR" >/dev/null
   lib/Logging/Logging.cpp \
   -o "$VERIFY_BIN"
 
+uv run python tools/screen-harness/prepare_cover_fixtures.py "$BUILD_DIR/cover-fixtures"
+
 if [[ -n "$SETTINGS_JSON" ]]; then
   "$BIN_PATH" "$OUT_DIR" "$SETTINGS_JSON"
 else
   "$BIN_PATH" "$OUT_DIR"
 fi
 
-if [[ -d "$ROOT_DIR/../deviceFilesystem/.crosspoint" || -n "${SCREEN_HARNESS_SD_ROOT:-}" ]]; then
+# An explicitly empty override uses the public sample data even beside a device snapshot.
+if [[ -v SCREEN_HARNESS_SD_ROOT ]]; then
+  snapshot_root="$SCREEN_HARNESS_SD_ROOT"
+else
+  snapshot_root=
+  for candidate in ../deviceFilesystem deviceFilesystem ../../deviceFilesystem; do
+    if [[ -d "$candidate/.crosspoint" ]]; then
+      snapshot_root="$candidate"
+      break
+    fi
+  done
+fi
+if [[ -n "$snapshot_root" ]]; then
   echo "Verifying Pokemon sprite loading against device snapshot..."
   "$VERIFY_BIN"
 fi

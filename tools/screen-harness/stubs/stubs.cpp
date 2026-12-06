@@ -1,10 +1,12 @@
 #include <algorithm>
+#include <limits>
 
 #include "ActivityManager.h"
 #include "Arduino.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "HalGPIO.h"
+#include "HeapGuard.h"
 #include "MappedInputManager.h"
 #include "SPI.h"
 #include "SdCardFont.h"
@@ -30,11 +32,15 @@ CrossPointState CrossPointState::instance;
 SdCardFontSystem sdFontSystem;
 BackgroundWifiService BackgroundWifiService::instance;
 
-void BackgroundWifiService::stop(bool) {}
+bool BackgroundWifiService::stop(bool) { return true; }
 bool BackgroundWifiService::startRetryActive() const { return false; }
 
 // The screen harness registers no SD-card fonts, so these SdCardFont paths in
 // GfxRenderer are never exercised. Stub them (SdCardFont.cpp is not linked).
+uint8_t SdCardFont::resolveStyle(uint8_t style) const { return style; }
+
+size_t heapguard::largestBlock() { return std::numeric_limits<size_t>::max(); }
+
 bool SdCardFont::isOverflowGlyph(const EpdGlyph*) const { return false; }
 const uint8_t* SdCardFont::getOverflowBitmap(const EpdGlyph*) const { return nullptr; }
 SdCardFont* SdCardFont::fromMissCtx(void*) { return nullptr; }
