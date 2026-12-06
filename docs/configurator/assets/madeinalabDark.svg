@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 800" width="480" height="800" role="img" aria-label="MADEINALAB — Crosspoint fork (Dark)">
+  <rect width="480" height="800" fill="#111111" />
+  <rect x="24" y="24" width="432" height="752" fill="none" stroke="#f7f4ed" stroke-width="3" />
+  <rect x="34" y="34" width="412" height="732" fill="none" stroke="#f7f4ed" stroke-width="1" />
+
+  <!-- Minimal geometric laboratory flask + e-ink page mark -->
+  <g transform="translate(240, 320)" fill="none" stroke="#f7f4ed" stroke-linecap="square" stroke-linejoin="miter">
+    <line x1="-30" y1="-96" x2="30" y2="-96" stroke-width="6" />
+    <line x1="-18" y1="-96" x2="-18" y2="-38" stroke-width="6" />
+    <line x1="18" y1="-96" x2="18" y2="-38" stroke-width="6" />
+    <path d="M -18 -38 L -84 78 L -84 92 L 84 92 L 84 78 L 18 -38" stroke-width="6" />
+    <path d="M -52 24 L 52 24 L 78 72 L 78 86 L -78 86 L -78 72 Z" fill="#f7f4ed" stroke="none" />
+    <line x1="-12" y1="-64" x2="-2" y2="-64" stroke-width="3" />
+    <line x1="-12" y1="-48" x2="2" y2="-48" stroke-width="3" />
+    <line x1="-42" y1="46" x2="42" y2="46" stroke="#111111" stroke-width="3" />
+    <line x1="-54" y1="62" x2="26" y2="62" stroke="#111111" stroke-width="3" />
+  </g>
+
+  <line x1="96" y1="462" x2="384" y2="462" stroke="#f7f4ed" stroke-width="2" />
+
+  <text x="240" y="514" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="34" font-weight="800" letter-spacing="6" fill="#f7f4ed">MADEINALAB</text>
+  <text x="240" y="548" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="600" letter-spacing="4" fill="#b7b3aa">CROSSPOINT FORK</text>
+</svg>

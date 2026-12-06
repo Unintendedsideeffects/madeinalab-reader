@@ -1,10 +1,10 @@
-# ForkDrift Build Configurator
+# MADEINALAB Build Configurator
 
 Static web UI for picking firmware features, previewing settings and screens, and exporting build configuration.
 
 | URL | Use |
 |-----|-----|
-| [Published copy](https://unintendedsideeffects.github.io/ForkDrift-crosspointReader/configurator/) | GitHub Pages |
+| [Published copy](https://unintendedsideeffects.github.io/madeinalab-reader/configurator/) | GitHub Pages |
 | `http://localhost:3000/configurator/` | Local browser-sync (default port; see startup output if busy) |
 | `http://<LAN-IP>:3000/configurator/` | Cursor embedded browser (if `localhost` fails; LAN port matches startup output) |
 
@@ -20,7 +20,7 @@ npm run dev
 
 `npm run dev` starts [browser-sync](https://browsersync.io/) serving the `crosspoint-reader/docs/` tree with start path `/configurator/`. Live reload watches `index.html`. browser-sync prints the LAN URL on startup.
 
-From the ForkDrift monorepo root, the same path is `crosspoint-reader/docs/configurator`.
+From the Made in a Lab monorepo root, the same path is `crosspoint-reader/docs/configurator`.
 
 ## Generated assets
 
@@ -71,6 +71,6 @@ uv run python scripts/generate_build_config.py --profile standard
 uv run pio run -e custom
 ```
 
-From the ForkDrift monorepo root: `./build-firmware.sh standard`
+From the Made in a Lab monorepo root: `./build-firmware.sh standard`
 
 See [BUILD_CONFIGURATION.md](../BUILD_CONFIGURATION.md) for profiles, feature flags, and GitHub Actions builds.

@@ -241,6 +241,7 @@ def _semantic_manifest(manifest: feature_manifest.FeatureManifest) -> dict[str, 
                 "requires_any": list(record.requires_any),
                 "conflicts": list(record.conflicts),
                 "recommends": list(record.recommends),
+                "origin": record.origin,
             }
             for key, record in sorted(manifest.features.items())
         },
@@ -344,6 +345,7 @@ def generate_js(manifest: feature_manifest.FeatureManifest, digest: str) -> str:
         key: {
             "flag": record.macro,
             "implemented": record.implemented,
+            "origin": record.origin,
             "sizeKb": record.estimated_size_kib,
             "stable": record.stable,
         }
