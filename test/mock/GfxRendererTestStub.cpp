@@ -53,3 +53,5 @@ int GfxRenderer::getTextAdvanceX(int fontId, const char* text, EpdFontFamily::St
 }
 
 int GfxRenderer::getLineHeight(int) const { return 20; }
+
+int GfxRenderer::getScreenWidth() const { return 480; }
