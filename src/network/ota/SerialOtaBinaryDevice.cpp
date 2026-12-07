@@ -61,13 +61,15 @@ const char* receiveFrames(HWCDC& serial, const Manifest& manifest, const OtaFlas
     if (!readExact(serial, buffer, size, watched)) return "payload-timeout";
     rxUs += micros() - rxStart;
     if (!transfer.acceptPayload(header, buffer)) return "frame-crc";
+    // CRC passed. The RX queue holds one complete next frame while we hash
+    // and write this one. Any flash failure still terminates the transfer.
+    if (transfer.nextSize() != 0) {
+      serial.printf("OTA_FAST_ACK:%lu\n", static_cast<unsigned long>(transfer.received()));
+    }
     if (mbedtls_sha256_update_ret(&sha, buffer, size) != 0) return "hash-update";
     const auto writeStart = micros();
     if (!flash.write(flash.ctx, buffer, size)) return otaFlashOpsState(flash.ctx)->lastError;
     flashUs += micros() - writeStart;
-    if (transfer.nextSize() != 0) {
-      serial.printf("OTA_FAST_ACK:%lu\n", static_cast<unsigned long>(transfer.received()));
-    }
   }
 
   Digest digest;
