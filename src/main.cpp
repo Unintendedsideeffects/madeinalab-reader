@@ -65,6 +65,8 @@
 #include "network/background/BackgroundWifiCoordinator.h"
 #include "network/background/BackgroundWifiService.h"
 #include "network/background/RecoverHeapAfterWifiPolicy.h"
+#include "network/ota/OtaBootSwitch.h"
+#include "network/ota/SerialOtaBinaryDevice.h"
 #include "network/ota/SerialOtaSession.h"
 #include "network/server/SettingsApi.h"
 #include "network/wifi/WifiUtil.h"
@@ -137,7 +139,10 @@ static bool deepSleepInProgress = false;
 // True only between OTA_BEGIN and OTA_END; silentRestart() consults it so a
 // heap-defrag reboot never aborts an in-flight flash write.
 static SerialOtaSession s_serialOtaSession;
-bool serialOtaInProgress() { return s_serialOtaSession.inProgress(); }
+static size_t s_fastSerialOtaSize = 0;
+static bool s_profileSerialOta = false;
+static unsigned long s_lastOtaProfileReply = 0;
+bool serialOtaInProgress() { return s_fastSerialOtaSize != 0 || s_serialOtaSession.inProgress(); }
 
 bool silentRestart(uint32_t target) {
   if (deepSleepInProgress) return false;  // sleeping supersedes the heap-defrag reboot
@@ -863,7 +868,8 @@ static bool serialOtaBeginFlash(void* ctx) {
     flash->state.lastError[sizeof(flash->state.lastError) - 1] = '\0';
     return false;
   }
-  const esp_err_t err = esp_ota_begin(flash->partition, OTA_WITH_SEQUENTIAL_WRITES, &flash->handle);
+  const size_t imageSize = s_fastSerialOtaSize != 0 ? s_fastSerialOtaSize : OTA_WITH_SEQUENTIAL_WRITES;
+  const esp_err_t err = esp_ota_begin(flash->partition, imageSize, &flash->handle);
   if (err != ESP_OK) {
     strncpy(flash->state.lastError, esp_err_to_name(err), sizeof(flash->state.lastError));
     flash->state.lastError[sizeof(flash->state.lastError) - 1] = '\0';
@@ -892,6 +898,11 @@ static bool serialOtaEndFlash(void* ctx) {
     flash->state.lastError[sizeof(flash->state.lastError) - 1] = '\0';
     return false;
   }
+  if (s_fastSerialOtaSize != 0) {
+    if (ota_boot::switchTo(flash->partition)) return true;
+    snprintf(flash->state.lastError, sizeof(flash->state.lastError), "otadata switch failed");
+    return false;
+  }
   const esp_err_t bootErr = esp_ota_set_boot_partition(flash->partition);
   if (bootErr != ESP_OK) {
     strncpy(flash->state.lastError, esp_err_to_name(bootErr), sizeof(flash->state.lastError));
@@ -909,9 +920,59 @@ static const OtaFlashOps kSerialOtaFlashOps = {
     .ctx = &s_serialOtaFlashCtx,
 };
 
-bool handleSerialOtaCommand(const String& cmd) {
-  const SerialOtaHandleResult result =
-      s_serialOtaSession.handleCommand(cmd, kSerialOtaFlashOps, millis(), serialOtaEmitReply, nullptr);
+bool handleSerialOtaCommand(const String& cmd, unsigned long rxStarted, unsigned long rxFinished) {
+  if (cmd == "OTA_PROFILE") {
+    s_profileSerialOta = !s_profileSerialOta;
+    s_lastOtaProfileReply = 0;
+    logSerial.printf("OTA_PROFILE:%s\n", s_profileSerialOta ? "on" : "off");
+    return true;
+  }
+  if (cmd == "OTA_CAPS") {
+    logSerial.printf("OTA_CAPS:binary-v1:%u\n", static_cast<unsigned>(serial_ota::kFrameBytes));
+    return true;
+  }
+  if (cmd.startsWith("OTA_FAST:")) {
+    if (s_serialOtaSession.inProgress()) {
+      logSerial.println("OTA_FAST_ERR:busy");
+      return true;
+    }
+    const auto* partition = esp_ota_get_next_update_partition(nullptr);
+    serial_ota::Manifest manifest;
+    if (!partition ||
+        !serial_ota::parseManifest(std::string_view(cmd.c_str() + 9, cmd.length() - 9), partition->size, manifest)) {
+      logSerial.println("OTA_FAST_ERR:manifest");
+      return true;
+    }
+    s_fastSerialOtaSize = manifest.size;
+    HalPowerManager::Lock powerLock;
+    if (BG_WIFI.isRunning() && !BG_WIFI.stop(/*keepWifi=*/false)) {
+      s_fastSerialOtaSize = 0;
+      logSerial.println("OTA_FAST_ERR:wifi-stop");
+      return true;
+    }
+    backgroundServer.stop(/*keepWifi=*/false);
+    WiFi.mode(WIFI_OFF);
+    core::HeapReclaimRegistry::releaseAll();
+    const bool success = serial_ota::receiveBinaryImage(logSerial, manifest, kSerialOtaFlashOps);
+    s_fastSerialOtaSize = 0;
+    lastActivityTime = millis();
+    if (success) {
+      logSerial.flush();
+      delay(200);
+      ESP.restart();
+    }
+    return true;
+  }
+  SerialOtaProfile profile{micros};
+  const bool measure = s_profileSerialOta && cmd.startsWith("OTA_DATA:");
+  const SerialOtaHandleResult result = s_serialOtaSession.handleCommand(
+      cmd, kSerialOtaFlashOps, millis(), serialOtaEmitReply, nullptr, measure ? &profile : nullptr);
+  if (measure) {
+    const auto gap = s_lastOtaProfileReply ? rxStarted - s_lastOtaProfileReply : 0;
+    s_lastOtaProfileReply = micros();
+    logSerial.printf("OTA_PROFILE:gap_us=%lu rx_us=%lu decode_us=%lu flash_us=%lu reply_us=%lu\n", gap,
+                     rxFinished - rxStarted, profile.decodeUs, profile.flashUs, profile.replyUs);
+  }
   if (result.restartRequested) {
     logSerial.flush();
     delay(200);
@@ -959,7 +1020,13 @@ void loop() {
   }
 
   if (logSerial.available() > 0) {
+#ifndef SIMULATOR
+    const auto rxStarted = s_profileSerialOta ? micros() : 0;
+#endif
     String line = logSerial.readStringUntil('\n');
+#ifndef SIMULATOR
+    const auto rxFinished = s_profileSerialOta ? micros() : 0;
+#endif
     if (line.startsWith("CMD:")) {
       String cmd = line.substring(4);
       cmd.trim();
@@ -1139,7 +1206,7 @@ void loop() {
                            result.ok() ? result.appliedCount : result.statusCode);
         }
 #ifndef SIMULATOR
-      } else if (handleSerialOtaCommand(cmd)) {
+      } else if (handleSerialOtaCommand(cmd, rxStarted, rxFinished)) {
         // Firmware OTA over serial (CMD:OTA_BEGIN / OTA_DATA / OTA_END / OTA_ABORT).
 #endif
       }

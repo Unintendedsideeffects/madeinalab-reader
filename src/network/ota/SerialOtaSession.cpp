@@ -23,7 +23,7 @@ void SerialOtaSession::emitError(SerialOtaReplyFn emitReply, void* replyCtx, con
 
 SerialOtaHandleResult SerialOtaSession::handleCommand(const String& cmd, const OtaFlashOps& ops,
                                                       const unsigned long nowMs, SerialOtaReplyFn emitReply,
-                                                      void* replyCtx) {
+                                                      void* replyCtx, SerialOtaProfile* profile) {
   if (cmd == "OTA_BEGIN") {
     lastActivityMs_ = nowMs;
     abortSession(ops);
@@ -50,19 +50,26 @@ SerialOtaHandleResult SerialOtaSession::handleCommand(const String& cmd, const O
     }
     const char* b64 = cmd.c_str() + 9;
     size_t outLen = 0;
+    const auto decodeStarted = profile ? profile->clock() : 0;
     const int rc = mbedtls_base64_decode(decodeBuffer_.get(), kDecodeBufferSize, &outLen,
                                          reinterpret_cast<const uint8_t*>(b64), strlen(b64));
+    if (profile) profile->decodeUs = profile->clock() - decodeStarted;
     if (rc != 0) {
       abortSession(ops);
       emitError(emitReply, replyCtx, "base64");
       return {true, false};
     }
-    if (!ops.write(ops.ctx, decodeBuffer_.get(), outLen)) {
+    const auto flashStarted = profile ? profile->clock() : 0;
+    const bool wrote = ops.write(ops.ctx, decodeBuffer_.get(), outLen);
+    if (profile) profile->flashUs = profile->clock() - flashStarted;
+    if (!wrote) {
       abortSession(ops);
       emitError(emitReply, replyCtx, otaFlashOpsState(ops.ctx)->lastError);
       return {true, false};
     }
+    const auto replyStarted = profile ? profile->clock() : 0;
     emitReply(replyCtx, "OTA_OK\n");
+    if (profile) profile->replyUs = profile->clock() - replyStarted;
     return {true, false};
   }
 
