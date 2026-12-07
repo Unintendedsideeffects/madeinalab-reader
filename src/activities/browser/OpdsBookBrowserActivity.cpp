@@ -32,6 +32,7 @@
 #include "util/LibraryShelfStore.h"
 #include "util/OpdsDownloadFolder.h"
 #include "util/OpdsFilename.h"
+#include "util/StringUtils.h"
 #include "util/UrlUtils.h"
 
 namespace {
@@ -436,8 +437,11 @@ void OpdsBookBrowserActivity::downloadBook(const OpdsEntry& book) {
   // Build full download URL relative to the current feed, not the root server URL
   const std::string feedUrl = UrlUtils::buildUrl(server.url, currentPath);
   std::string downloadUrl = UrlUtils::buildUrl(feedUrl, book.href);
+  const std::string sanitizedServer = StringUtils::sanitizeFilename(server.name);
+  const std::string defaultFolder = std::string("/opds/") + (sanitizedServer.empty() ? "default" : sanitizedServer);
   std::string folder;
-  if (!OpdsDownloadFolder::normalize(OpdsDownloadFolder::effective(server.downloadFolder, "/"), folder)) {
+  if (!OpdsDownloadFolder::normalize(OpdsDownloadFolder::effective(server.downloadFolder, defaultFolder.c_str()),
+                                     folder)) {
     state = BrowserState::ERROR;
     errorMessage = tr(STR_DOWNLOAD_FAILED);
     requestUpdate();
