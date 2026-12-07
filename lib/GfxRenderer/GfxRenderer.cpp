@@ -1117,9 +1117,9 @@ void GfxRenderer::drawIcon(const uint8_t bitmap[], const int x, const int y, con
 void GfxRenderer::drawBitmap(const Bitmap& bitmap, const int x, const int y, const int maxWidth, const int maxHeight,
                              const float cropX, const float cropY) const {
   if (fontCacheManager_ && fontCacheManager_->isScanning()) return;
-  // For 1-bit bitmaps, use optimized 1-bit rendering path (no crop support for 1-bit)
-  if (bitmap.is1Bit() && cropX == 0.0f && cropY == 0.0f) {
-    drawBitmap1Bit(bitmap, x, y, maxWidth, maxHeight);
+  // For 1-bit bitmaps in BW mode, use the fast zero-malloc strip blit path (supports crop)
+  if (bitmap.is1Bit() && renderMode == BW && cropX >= 0.0f && cropY >= 0.0f) {
+    drawBitmap1Bit(bitmap, x, y, maxWidth, maxHeight, cropX, cropY);
     return;
   }
 
@@ -1230,122 +1230,209 @@ void GfxRenderer::drawBitmap(const Bitmap& bitmap, const int x, const int y, con
 }
 
 void GfxRenderer::drawBitmap1Bit(const Bitmap& bitmap, const int x, const int y, const int maxWidth,
-                                 const int maxHeight) const {
-  float scale = 1.0f;
-  bool isScaled = false;
-  if (maxWidth > 0 && maxHeight > 0) {
-    if (bitmap.getWidth() > maxWidth || bitmap.getHeight() > maxHeight) {
-      // Downscale
-      scale = std::min(static_cast<float>(maxWidth) / static_cast<float>(bitmap.getWidth()),
-                       static_cast<float>(maxHeight) / static_cast<float>(bitmap.getHeight()));
-      isScaled = true;
-    } else if (bitmap.getWidth() < maxWidth && bitmap.getHeight() < maxHeight) {
-      // Upscale
-      scale = std::min(static_cast<float>(maxWidth) / static_cast<float>(bitmap.getWidth()),
-                       static_cast<float>(maxHeight) / static_cast<float>(bitmap.getHeight()));
-      isScaled = true;
-    }
-  } else if (maxWidth > 0 && bitmap.getWidth() > maxWidth) {
-    scale = static_cast<float>(maxWidth) / static_cast<float>(bitmap.getWidth());
-    isScaled = true;
-  } else if (maxHeight > 0 && bitmap.getHeight() > maxHeight) {
-    scale = static_cast<float>(maxHeight) / static_cast<float>(bitmap.getHeight());
-    isScaled = true;
-  }
-
-  // For 1-bit BMP, output is still 2-bit packed (for consistency with readNextRow)
-  const int outputRowSize = (bitmap.getWidth() + 3) / 4;
-  auto* outputRow = static_cast<uint8_t*>(malloc(outputRowSize));
-  auto* rowBytes = static_cast<uint8_t*>(malloc(bitmap.getRowBytes()));
-
-  if (!outputRow || !rowBytes) {
-    LOG_ERR("GFX", "!! Failed to allocate 1-bit BMP row buffers");
-    free(outputRow);
-    free(rowBytes);
+                                 const int maxHeight, const float cropX, const float cropY) const {
+  const int srcW = bitmap.getWidth();
+  const int srcH = bitmap.getHeight();
+  const int bmpRowBytes = bitmap.getRowBytes();
+  if (srcW <= 0 || srcH <= 0 || bmpRowBytes <= 0) {
     return;
   }
 
-  if (isScaled && scale > 1.0f) {
-    // Upscaling path: nearest neighbor without gaps
-    for (int bmpY = 0; bmpY < bitmap.getHeight(); bmpY++) {
-      if (bitmap.readNextRow(outputRow, rowBytes) != BmpReaderError::Ok) {
-        LOG_ERR("GFX", "Failed to read row %d from 1-bit bitmap", bmpY);
-        free(outputRow);
-        free(rowBytes);
-        return;
+  const bool hasCrop = (cropX > 0.0f || cropY > 0.0f);
+  const int cropPixX = hasCrop ? std::clamp(static_cast<int>(std::floor(srcW * cropX / 2.0f)), 0, srcW / 2) : 0;
+  const int cropPixY = hasCrop ? std::clamp(static_cast<int>(std::floor(srcH * cropY / 2.0f)), 0, srcH / 2) : 0;
+  const int croppedW = srcW - 2 * cropPixX;
+  const int croppedH = srcH - 2 * cropPixY;
+  if (croppedW <= 0 || croppedH <= 0) {
+    return;
+  }
+
+  float scale = 1.0f;
+  bool isScaled = false;
+  if (hasCrop) {
+    const float fCroppedW = (1.0f - cropX) * static_cast<float>(srcW);
+    const float fCroppedH = (1.0f - cropY) * static_cast<float>(srcH);
+    bool hasTargetBounds = false;
+    float fitScale = 1.0f;
+    if (maxWidth > 0 && fCroppedW > 0.0f) {
+      fitScale = static_cast<float>(maxWidth) / fCroppedW;
+      hasTargetBounds = true;
+    }
+    if (maxHeight > 0 && fCroppedH > 0.0f) {
+      const float heightScale = static_cast<float>(maxHeight) / fCroppedH;
+      fitScale = hasTargetBounds ? std::min(fitScale, heightScale) : heightScale;
+      hasTargetBounds = true;
+    }
+    if (hasTargetBounds && fitScale < 0.995f) {
+      scale = fitScale;
+      isScaled = true;
+    }
+  } else {
+    if (maxWidth > 0 && maxHeight > 0) {
+      if (srcW > maxWidth || srcH > maxHeight) {
+        scale = std::min(static_cast<float>(maxWidth) / static_cast<float>(srcW),
+                         static_cast<float>(maxHeight) / static_cast<float>(srcH));
+        isScaled = true;
+      } else if (srcW < maxWidth && srcH < maxHeight) {
+        scale = std::min(static_cast<float>(maxWidth) / static_cast<float>(srcW),
+                         static_cast<float>(maxHeight) / static_cast<float>(srcH));
+        isScaled = true;
       }
+    } else if (maxWidth > 0 && srcW > maxWidth) {
+      scale = static_cast<float>(maxWidth) / static_cast<float>(srcW);
+      isScaled = true;
+    } else if (maxHeight > 0 && srcH > maxHeight) {
+      scale = static_cast<float>(maxHeight) / static_cast<float>(srcH);
+      isScaled = true;
+    }
+  }
 
-      const int bmpYOffset = bitmap.isTopDown() ? bmpY : bitmap.getHeight() - 1 - bmpY;
-      const int dyStart = static_cast<int>(std::floor(bmpYOffset * scale));
-      const int dyEnd = static_cast<int>(std::floor((bmpYOffset + 1) * scale));
+  // Direct 1-bit polarity: most thumbs use bit 0 = black, bit 1 = white.
+  bool zeroIsBlack = true;
+  bool oneIsBlack = false;
+  bitmap.get1BitPolarity(zeroIsBlack, oneIsBlack);
+  const bool bothWhite = !zeroIsBlack && !oneIsBlack;
+  const bool bothBlack = zeroIsBlack && oneIsBlack;
+  if (bothWhite) {
+    return;
+  }
+  const uint8_t allWhiteByte = oneIsBlack ? 0x00 : 0xFF;
 
-      for (int dy = dyStart; dy < dyEnd; dy++) {
-        int screenY = y + dy;
-        if (screenY >= getScreenHeight() || screenY < 0) {
+  // Stream multiple 1-bit rows per SD read into a small stack buffer (zero heap malloc
+  // for all valid bitmaps up to 8192 px wide).
+  constexpr int kStripBytes = 1024;
+  uint8_t stripStack[kStripBytes];
+  uint8_t* heapRow = nullptr;
+  uint8_t* stripBuf = stripStack;
+  int rowsPerChunk = kStripBytes / bmpRowBytes;
+  if (rowsPerChunk < 1) {
+    heapRow = static_cast<uint8_t*>(malloc(bmpRowBytes));
+    if (!heapRow) {
+      LOG_ERR("GFX", "!! Failed to allocate 1-bit BMP row buffer");
+      return;
+    }
+    stripBuf = heapRow;
+    rowsPerChunk = 1;
+  }
+
+  const int screenW = getScreenWidth();
+  const int screenH = getScreenHeight();
+  const bool topDown = bitmap.isTopDown();
+  const int xEnd = srcW - cropPixX;
+  const int yRowEnd = srcH - cropPixY;
+
+  // For top-down cropped bitmaps, skip leading cropped rows with a single seek instead of reading them.
+  int bmpYStart = 0;
+  if (topDown && cropPixY > 0) {
+    if (bitmap.skipRawRows(cropPixY) != BmpReaderError::Ok) {
+      free(heapRow);
+      return;
+    }
+    bmpYStart = cropPixY;
+  }
+
+  // 16.16 fixed-point scale avoids software float math in the pixel loop on ESP32-C3.
+  const uint32_t scaleFp = isScaled ? static_cast<uint32_t>(scale * 65536.0f + 0.5f) : 65536u;
+
+  auto pixelIsBlack = [&](const uint8_t* row, const int col) -> bool {
+    if (bothBlack) return true;
+    const bool bitSet = (row[col >> 3] & (0x80u >> (col & 7))) != 0;
+    return bitSet ? oneIsBlack : zeroIsBlack;
+  };
+
+  for (int chunkY = bmpYStart; chunkY < yRowEnd; chunkY += rowsPerChunk) {
+    const int chunkCount = std::min(rowsPerChunk, yRowEnd - chunkY);
+    if (bitmap.readRawRows(stripBuf, chunkCount) != BmpReaderError::Ok) {
+      LOG_ERR("GFX", "Failed to read 1-bit bitmap strip at row %d", chunkY);
+      free(heapRow);
+      return;
+    }
+
+    bool stopEarly = false;
+    for (int r = 0; r < chunkCount; ++r) {
+      const int bmpY = chunkY + r;
+      if (bmpY < cropPixY) {
+        continue;
+      }
+      const uint8_t* row = stripBuf + static_cast<size_t>(r) * static_cast<size_t>(bmpRowBytes);
+      const int srcYOffset = (topDown ? bmpY : (srcH - 1 - bmpY)) - cropPixY;
+
+      if (isScaled && scale > 1.0f) {
+        const int dyStart = static_cast<int>((static_cast<uint64_t>(srcYOffset) * scaleFp) >> 16);
+        const int dyEnd = static_cast<int>((static_cast<uint64_t>(srcYOffset + 1) * scaleFp) >> 16);
+        if (y + dyStart >= screenH && topDown) {
+          stopEarly = true;
+          break;
+        }
+        for (int dy = dyStart; dy < dyEnd; ++dy) {
+          const int screenY = y + dy;
+          if (screenY < 0 || screenY >= screenH) continue;
+          for (int bmpX = cropPixX; bmpX < xEnd; ++bmpX) {
+            if (!pixelIsBlack(row, bmpX)) continue;
+            const int relX = bmpX - cropPixX;
+            const int dxStart = static_cast<int>((static_cast<uint64_t>(relX) * scaleFp) >> 16);
+            const int dxEnd = static_cast<int>((static_cast<uint64_t>(relX + 1) * scaleFp) >> 16);
+            for (int dx = dxStart; dx < dxEnd; ++dx) {
+              const int screenX = x + dx;
+              if (screenX >= 0 && screenX < screenW) {
+                drawPixel(screenX, screenY, true);
+              }
+            }
+          }
+        }
+      } else if (isScaled) {
+        const int screenY = y + static_cast<int>((static_cast<uint64_t>(srcYOffset) * scaleFp) >> 16);
+        if (screenY >= screenH) {
+          if (topDown) {
+            stopEarly = true;
+            break;
+          }
           continue;
         }
+        if (screenY < 0) continue;
 
-        for (int bmpX = 0; bmpX < bitmap.getWidth(); bmpX++) {
-          const uint8_t val = outputRow[bmpX / 4] >> (6 - ((bmpX * 2) % 8)) & 0x3;
-          if (val < 3) {
-            const int dxStart = static_cast<int>(std::floor(bmpX * scale));
-            const int dxEnd = static_cast<int>(std::floor((bmpX + 1) * scale));
-            for (int dx = dxStart; dx < dxEnd; dx++) {
-              int screenX = x + dx;
-              if (screenX >= getScreenWidth() || screenX < 0) {
-                continue;
-              }
-              drawPixel(screenX, screenY, true);
-            }
+        for (int bmpX = cropPixX; bmpX < xEnd; ++bmpX) {
+          if (!bothBlack && (bmpX & 7) == 0 && bmpX + 8 <= xEnd && row[bmpX >> 3] == allWhiteByte) {
+            bmpX += 7;
+            continue;
+          }
+          if (!pixelIsBlack(row, bmpX)) continue;
+          const int screenX = x + static_cast<int>((static_cast<uint64_t>(bmpX - cropPixX) * scaleFp) >> 16);
+          if (screenX >= screenW) break;
+          if (screenX >= 0) {
+            drawPixel(screenX, screenY, true);
+          }
+        }
+      } else {
+        // 1:1 unscaled fast path: zero scaling arithmetic, skips full white bytes in one check.
+        const int screenY = y + srcYOffset;
+        if (screenY >= screenH) {
+          if (topDown) {
+            stopEarly = true;
+            break;
+          }
+          continue;
+        }
+        if (screenY < 0) continue;
+
+        for (int bmpX = cropPixX; bmpX < xEnd; ++bmpX) {
+          if (!bothBlack && (bmpX & 7) == 0 && bmpX + 8 <= xEnd && row[bmpX >> 3] == allWhiteByte) {
+            bmpX += 7;
+            continue;
+          }
+          if (!pixelIsBlack(row, bmpX)) continue;
+          const int screenX = x + (bmpX - cropPixX);
+          if (screenX >= screenW) break;
+          if (screenX >= 0) {
+            drawPixel(screenX, screenY, true);
           }
         }
       }
     }
-  } else {
-    // Downscaling or 1:1 path (identical to original code)
-    for (int bmpY = 0; bmpY < bitmap.getHeight(); bmpY++) {
-      // Read rows sequentially using readNextRow
-      if (bitmap.readNextRow(outputRow, rowBytes) != BmpReaderError::Ok) {
-        LOG_ERR("GFX", "Failed to read row %d from 1-bit bitmap", bmpY);
-        free(outputRow);
-        free(rowBytes);
-        return;
-      }
-
-      // Calculate screen Y based on whether BMP is top-down or bottom-up
-      const int bmpYOffset = bitmap.isTopDown() ? bmpY : bitmap.getHeight() - 1 - bmpY;
-      int screenY = y + (isScaled ? static_cast<int>(std::floor(bmpYOffset * scale)) : bmpYOffset);
-      if (screenY >= getScreenHeight()) {
-        continue;  // Continue reading to keep row counter in sync
-      }
-      if (screenY < 0) {
-        continue;
-      }
-
-      for (int bmpX = 0; bmpX < bitmap.getWidth(); bmpX++) {
-        int screenX = x + (isScaled ? static_cast<int>(std::floor(bmpX * scale)) : bmpX);
-        if (screenX >= getScreenWidth()) {
-          break;
-        }
-        if (screenX < 0) {
-          continue;
-        }
-
-        // Get 2-bit value (result of readNextRow quantization)
-        const uint8_t val = outputRow[bmpX / 4] >> (6 - ((bmpX * 2) % 8)) & 0x3;
-
-        // For 1-bit source: 0 or 1 -> map to black (0,1,2) or white (3)
-        // val < 3 means black pixel (draw it)
-        if (val < 3) {
-          drawPixel(screenX, screenY, true);
-        }
-        // White pixels (val == 3) are not drawn (leave background)
-      }
-    }
+    if (stopEarly) break;
   }
 
-  free(outputRow);
-  free(rowBytes);
+  free(heapRow);
 }
 
 void GfxRenderer::drawPerspectiveBitmap(const Bitmap& bitmap, const int x, const int y, const int w, const int hL,
@@ -1354,16 +1441,94 @@ void GfxRenderer::drawPerspectiveBitmap(const Bitmap& bitmap, const int x, const
 
   const int srcW = bitmap.getWidth();
   const int srcH = bitmap.getHeight();
-  if (srcW <= 0 || srcH <= 0) return;
+  const int bmpRowBytes = bitmap.getRowBytes();
+  if (srcW <= 0 || srcH <= 0 || bmpRowBytes <= 0) return;
 
   const int hMax = std::max(hL, hR);
   const int screenW = getScreenWidth();
   const int screenH = getScreenHeight();
   const bool topDown = bitmap.isTopDown();
 
+  // Fast 1-bit BW path: stack-buffered multi-row reads, precomputed per-column
+  // geometry, and direct 1-bit sampling (no heap malloc, no 2-bit round-trip).
+  if (bitmap.is1Bit() && renderMode == BW) {
+    bool zeroIsBlack = true;
+    bool oneIsBlack = false;
+    bitmap.get1BitPolarity(zeroIsBlack, oneIsBlack);
+    if (!zeroIsBlack && !oneIsBlack) return;
+    const bool bothBlack = zeroIsBlack && oneIsBlack;
+
+    constexpr int kStripBytes = 1024;
+    uint8_t stripStack[kStripBytes];
+    uint8_t* heapRow = nullptr;
+    uint8_t* stripBuf = stripStack;
+    int rowsPerChunk = kStripBytes / bmpRowBytes;
+    if (rowsPerChunk < 1) {
+      heapRow = static_cast<uint8_t*>(malloc(bmpRowBytes));
+      if (!heapRow) {
+        LOG_ERR("GFX", "!! Failed to allocate perspective 1-bit row buffer");
+        return;
+      }
+      stripBuf = heapRow;
+      rowsPerChunk = 1;
+    }
+
+    // Precompute column parameters once instead of dividing on every (srcY, dx).
+    constexpr int kMaxPrecompW = 128;
+    int16_t colHCache[kMaxPrecompW];
+    int16_t colTopCache[kMaxPrecompW];
+    int16_t srcXCache[kMaxPrecompW];
+    const bool useCache = (w <= kMaxPrecompW);
+    if (useCache) {
+      for (int dx = 0; dx < w; ++dx) {
+        const int colH = gfx::perspectiveColumnHeight(dx, w, hL, hR);
+        colHCache[dx] = static_cast<int16_t>(colH);
+        colTopCache[dx] = static_cast<int16_t>(gfx::perspectiveColumnTop(colH, hMax));
+        srcXCache[dx] = static_cast<int16_t>(gfx::perspectiveSourceX(dx, w, srcW));
+      }
+    }
+
+    for (int chunkY = 0; chunkY < srcH; chunkY += rowsPerChunk) {
+      const int chunkCount = std::min(rowsPerChunk, srcH - chunkY);
+      if (bitmap.readRawRows(stripBuf, chunkCount) != BmpReaderError::Ok) {
+        LOG_ERR("GFX", "Failed to read 1-bit strip %d from bitmap (perspective)", chunkY);
+        free(heapRow);
+        return;
+      }
+      for (int r = 0; r < chunkCount; ++r) {
+        const int srcY = chunkY + r;
+        const int srcRowIndex = topDown ? srcY : (srcH - 1 - srcY);
+        const uint8_t* row = stripBuf + static_cast<size_t>(r) * static_cast<size_t>(bmpRowBytes);
+
+        for (int dx = 0; dx < w; ++dx) {
+          const int screenX = x + dx;
+          if (screenX < 0 || screenX >= screenW) continue;
+          const int colH = useCache ? colHCache[dx] : gfx::perspectiveColumnHeight(dx, w, hL, hR);
+          if (colH <= 0) continue;
+          const int srcX = useCache ? srcXCache[dx] : gfx::perspectiveSourceX(dx, w, srcW);
+          const bool bitSet = (row[srcX >> 3] & (0x80u >> (srcX & 7))) != 0;
+          const bool isBlack = bothBlack || (bitSet ? oneIsBlack : zeroIsBlack);
+          if (!isBlack) continue;
+
+          const int colTop = useCache ? colTopCache[dx] : gfx::perspectiveColumnTop(colH, hMax);
+          const auto span = gfx::perspectiveRowSpan(srcRowIndex, srcH, colH);
+          for (int dy = span.start; dy < span.end; ++dy) {
+            const int screenY = y + colTop + dy;
+            if (screenY >= 0 && screenY < screenH) {
+              drawPixel(screenX, screenY, true);
+            }
+          }
+        }
+      }
+    }
+
+    free(heapRow);
+    return;
+  }
+
   const int outputRowSize = (srcW + 3) / 4;
   auto* outputRow = static_cast<uint8_t*>(malloc(outputRowSize));
-  auto* rowBytes = static_cast<uint8_t*>(malloc(bitmap.getRowBytes()));
+  auto* rowBytes = static_cast<uint8_t*>(malloc(bmpRowBytes));
   if (!outputRow || !rowBytes) {
     LOG_ERR("GFX", "!! Failed to allocate perspective BMP row buffers");
     free(outputRow);

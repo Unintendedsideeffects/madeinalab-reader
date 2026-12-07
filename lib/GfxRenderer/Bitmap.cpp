@@ -310,6 +310,37 @@ BmpReaderError Bitmap::readNextRow(uint8_t* data, uint8_t* rowBuffer) const {
   return BmpReaderError::Ok;
 }
 
+BmpReaderError Bitmap::readRawRows(uint8_t* buffer, const int rowCount) const {
+  if (!buffer || rowCount <= 0 || rowBytes <= 0) {
+    return BmpReaderError::BufferTooSmall;
+  }
+  const size_t totalBytes = static_cast<size_t>(rowCount) * static_cast<size_t>(rowBytes);
+  if (file.read(buffer, totalBytes) != totalBytes) {
+    return BmpReaderError::ShortReadRow;
+  }
+  prevRowY += rowCount;
+  return BmpReaderError::Ok;
+}
+
+BmpReaderError Bitmap::skipRawRows(const int rowCount) const {
+  if (rowCount <= 0) {
+    return BmpReaderError::Ok;
+  }
+  if (rowBytes <= 0) {
+    return BmpReaderError::BufferTooSmall;
+  }
+  if (!file.seekCur(static_cast<int64_t>(rowCount) * static_cast<int64_t>(rowBytes))) {
+    return BmpReaderError::SeekPixelDataFailed;
+  }
+  prevRowY += rowCount;
+  return BmpReaderError::Ok;
+}
+
+void Bitmap::get1BitPolarity(bool& zeroIsBlack, bool& oneIsBlack) const {
+  zeroIsBlack = (adjustPixel(paletteLum[0]) >> 6) < 3;
+  oneIsBlack = (adjustPixel(paletteLum[1]) >> 6) < 3;
+}
+
 BmpReaderError Bitmap::rewindToData() const {
   if (!file.seek(bfOffBits)) {
     return BmpReaderError::SeekPixelDataFailed;
