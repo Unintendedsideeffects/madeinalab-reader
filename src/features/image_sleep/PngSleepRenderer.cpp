@@ -182,7 +182,7 @@ bool PngSleepRenderer::drawTransparentPng(const std::string& path, const GfxRend
 
   int rc = png->open(path.c_str(), pngSleepOpen, pngSleepClose, pngSleepRead, pngSleepSeek, pngOverlayDraw);
   if (rc != PNG_SUCCESS) {
-    LOG_ERR("SLP", "PNG overlay open failed: %s (rc=%d err=%d)", path.c_str(), rc, png->getLastError());
+    LOG_ERR("SLP", "PNG overlay open failed: %s (rc=%d)", path.c_str(), rc);
     png->close();
     delete png;
     return false;

@@ -192,7 +192,14 @@ esp_err_t followKoSyncRedirect(esp_http_client_handle_t client, KoSyncRedirectGu
 
 constexpr int kMaxTlsAttempts = 3;
 
-bool isRetryableKoSyncError(const esp_err_t err) { return err == ESP_ERR_HTTP_CONNECT || err == ESP_ERR_HTTP_EAGAIN; }
+bool isRetryableKoSyncError(const esp_err_t err) {
+#if defined(ESP_ERR_HTTP_CONNECT) && defined(ESP_ERR_HTTP_EAGAIN)
+  return err == ESP_ERR_HTTP_CONNECT || err == ESP_ERR_HTTP_EAGAIN;
+#else
+  (void)err;
+  return false;
+#endif
+}
 
 esp_err_t performKoSyncWithRedirects(esp_http_client_handle_t client, KoSyncRedirectGuard& guard) {
   for (int hop = 0;; ++hop) {
