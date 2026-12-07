@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <numeric>
 #include <string_view>
 #include <type_traits>
 
@@ -43,7 +44,9 @@ inline uint32_t profileIdentity(const std::string_view username, const std::stri
   uint32_t hash = 2166136261U;
   for (const auto field : {username, resolvedServer}) {
     hash = appendWord(hash, static_cast<uint32_t>(field.size()));
-    for (const unsigned char byte : field) hash = (hash ^ byte) * 16777619U;
+    hash = std::accumulate(field.begin(), field.end(), hash, [](const uint32_t acc, const char byte) {
+      return (acc ^ static_cast<unsigned char>(byte)) * 16777619U;
+    });
   }
   return hash;
 }

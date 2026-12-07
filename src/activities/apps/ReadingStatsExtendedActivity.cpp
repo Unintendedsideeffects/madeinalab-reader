@@ -37,23 +37,21 @@ uint32_t currentDayOrdinal(const std::vector<ReadingDayStats>& days) {
   if (now >= 1700000000) {
     return static_cast<uint32_t>(now / 86400);
   }
-  uint32_t latest = 0;
-  for (const auto& d : days) {
-    if (d.dayOrdinal > latest) latest = d.dayOrdinal;
-  }
-  return latest;
+  const auto it = std::max_element(days.begin(), days.end(), [](const ReadingDayStats& a, const ReadingDayStats& b) {
+    return a.dayOrdinal < b.dayOrdinal;
+  });
+  return it != days.end() ? it->dayOrdinal : 0;
 }
 
 uint64_t findDayMs(const std::vector<ReadingDayStats>& days, const uint32_t ordinal) {
-  for (const auto& d : days) {
-    if (d.dayOrdinal == ordinal) return d.readingMs;
-  }
-  return 0;
+  const auto it =
+      std::find_if(days.begin(), days.end(), [ordinal](const ReadingDayStats& d) { return d.dayOrdinal == ordinal; });
+  return it != days.end() ? it->readingMs : 0;
 }
 
 int computeStreakDays(const std::vector<ReadingDayStats>& days, const uint32_t today) {
   if (today == 0 || days.empty()) return 0;
-  uint32_t cursor = findDayMs(days, today) > 0 ? today : (today > 0 ? today - 1 : 0);
+  uint32_t cursor = findDayMs(days, today) > 0 ? today : today - 1;
   int streak = 0;
   while (cursor > 0 && findDayMs(days, cursor) > 0) {
     ++streak;
@@ -62,7 +60,7 @@ int computeStreakDays(const std::vector<ReadingDayStats>& days, const uint32_t t
   return streak;
 }
 
-void drawMetricBox(GfxRenderer& renderer, const int x, const int y, const int w, const int h, const char* label,
+void drawMetricBox(const GfxRenderer& renderer, const int x, const int y, const int w, const int h, const char* label,
                    const std::string& value) {
   renderer.drawRoundedRect(x, y, w, h, 2, 6, true);
   renderer.drawText(UI_10_FONT_ID, x + 10, y + 8, label);
@@ -122,10 +120,8 @@ void ReadingStatsExtendedActivity::render(RenderLock&&) {
         if (age < 30) monthMs += d.readingMs;
       }
     }
-    int finishedBooks = 0;
-    for (const auto& b : books) {
-      if (b.completed) ++finishedBooks;
-    }
+    const int finishedBooks = static_cast<int>(
+        std::count_if(books.begin(), books.end(), [](const ReadingBookStats& b) { return b.completed; }));
     const int streak = computeStreakDays(days, today);
 
     const int gap = 10;

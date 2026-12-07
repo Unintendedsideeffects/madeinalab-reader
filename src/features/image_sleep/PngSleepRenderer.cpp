@@ -155,6 +155,7 @@ bool ensurePngDecoderHeap(const GfxRenderer& renderer) {
   if (heapguard::freeBytes() >= PNG_DECODER_MIN_FREE_SIZE && heapguard::largestBlock() >= PNG_DECODER_SIZE) {
     return true;
   }
+  // cppcheck-suppress knownConditionTrueFalse
   if (!core::HeapReclaimRegistry::empty()) {
     core::HeapReclaimRegistry::releaseAll();
   }

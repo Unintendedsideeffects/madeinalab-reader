@@ -17,6 +17,7 @@
 
 namespace {
 void reclaimHeapForOta(GfxRenderer& renderer, const char* stage) {
+  // cppcheck-suppress knownConditionTrueFalse
   if (!core::HeapReclaimRegistry::empty()) {
     core::HeapReclaimRegistry::releaseAll();
   }

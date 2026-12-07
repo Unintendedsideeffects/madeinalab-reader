@@ -31,6 +31,7 @@
 
 namespace {
 void reclaimHeapForKoSync(GfxRenderer& renderer) {
+  // cppcheck-suppress knownConditionTrueFalse
   if (!core::HeapReclaimRegistry::empty()) {
     core::HeapReclaimRegistry::releaseAll();
   }

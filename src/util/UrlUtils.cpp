@@ -91,9 +91,8 @@ bool parseOrigin(const std::string& url, Origin& out) {
     return false;
   }
 
-  for (char& c : host) {
-    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-  }
+  std::transform(host.begin(), host.end(), host.begin(),
+                 [](const unsigned char c) { return static_cast<char>(std::tolower(c)); });
 
   int port = defaultPort;
   if (hasPort) {
