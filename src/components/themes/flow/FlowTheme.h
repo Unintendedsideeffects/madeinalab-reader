@@ -27,7 +27,7 @@ constexpr ThemeMetrics makeValues() {
   v.homeCoverHeight = 320;
   v.homeCoverTileHeight = 380;
   v.homeRecentBooksCount = 7;
-  v.homeUsesCarouselCache = true;
+  v.homeUsesCarouselCache = false;
   v.keyboardKeyHeight = 50;
   v.keyboardCenteredText = true;
   return v;
