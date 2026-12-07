@@ -93,7 +93,10 @@ bool save(const KOReaderCredentialStore& store, const char* path) {
 
   String json;
   serializeJson(doc, json);
-  return Storage.writeFile(path, json);
+  const std::string tmpPath = std::string(path) + ".tmp";
+  if (!Storage.writeFile(tmpPath.c_str(), json)) return false;
+  Storage.remove(path);
+  return Storage.rename(tmpPath.c_str(), path);
 }
 
 bool load(KOReaderCredentialStore& store, const char* json, bool* needsResave) {

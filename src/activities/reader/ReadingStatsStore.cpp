@@ -292,6 +292,7 @@ bool ReadingStatsStore::saveToFile() const {
 }
 
 bool ReadingStatsStore::loadFromFile() {
+  JsonSettingsIO::recoverInterruptedSave(READING_STATS_FILE_JSON, "STATS");
   if (!Storage.exists(READING_STATS_FILE_JSON)) {
     books.clear();
     readingDays.clear();
