@@ -40,15 +40,12 @@
 #include "SilentRestart.h"
 #include "SpiBusMutex.h"
 #include "activities/ActivityManager.h"
-#include "network/KOReaderRecovery.h"
-#if ENABLE_KOREADER_SYNC
-#include "KOReaderCredentialStore.h"
-#include "activities/settings/KOReaderAuthActivity.h"
-#endif
 #include "activities/RenderLock.h"
 #include "activities/boot_sleep/SleepActivity.h"
 #include "core/OrientationManager.h"
+#include "features/koreader_sync/Registration.h"
 #include "features/terminus_sleep/Registration.h"
+#include "network/KOReaderRecovery.h"
 #if ENABLE_TERMINUS_SLEEP
 #include "features/terminus_sleep/RefreshEvidence.h"
 #include "util/TerminusCredentialStore.h"
@@ -798,24 +795,11 @@ void setup() {
     // If we rebooted from a panic/WDT/brownout, go to crash report screen to show the info
     activityManager.goToCrashReport();
   } else if (silentReboot) {
-#if ENABLE_KOREADER_SYNC
-    KOReaderRecoveryRequest koReq{};
-    const bool hasKoRecovery = KOReaderRecovery::consume(
-        koReaderRecoveryRecord, silentRebootDestination == SILENT_REBOOT_TARGET_KOREADER_AUTH, koReq);
-    if (hasKoRecovery) {
-      KOREADER_STORE.loadFromFile();
-      const uint32_t currentId =
-          KOReaderRecovery::profileIdentity(KOREADER_STORE.getUsername(), KOREADER_STORE.getBaseUrl());
-      if (KOReaderRecovery::matchesProfile(koReq, KOReaderCredentialStore::PROFILE_COUNT,
-                                           static_cast<int>(KOREADER_STORE.getActiveProfileIndex()), currentId)) {
-        activityManager.replaceActivity(
-            std::make_unique<KOReaderAuthActivity>(renderer, mappedInputManager, /*resumedFromRecovery=*/true));
-      } else {
-        activityManager.goHome();
-      }
-    } else
-#endif
-        if (silentRebootDestination == SILENT_REBOOT_TARGET_READER && !APP_STATE.openEpubPath.empty()) {
+    if (auto recoveryAuth = features::koreader_sync::createRecoveryAuthActivity(
+            renderer, mappedInputManager, koReaderRecoveryRecord,
+            silentRebootDestination == SILENT_REBOOT_TARGET_KOREADER_AUTH)) {
+      activityManager.replaceActivity(std::move(recoveryAuth));
+    } else if (silentRebootDestination == SILENT_REBOOT_TARGET_READER && !APP_STATE.openEpubPath.empty()) {
       const auto path = APP_STATE.openEpubPath;
       APP_STATE.openEpubPath.clear();
       APP_STATE.readerActivityLoadCount++;
