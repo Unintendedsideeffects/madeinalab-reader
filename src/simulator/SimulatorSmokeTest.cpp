@@ -23,6 +23,8 @@
 #include "activities/Activity.h"
 #include "activities/ActivityManager.h"
 #include "activities/settings/SettingsActivity.h"
+#include "activities/util/KeyboardEntryActivity.h"
+#include "core/features/FeatureModules.h"
 #include "simulator/SimulatorEnv.h"
 #if ENABLE_TERMINUS_SLEEP
 #include "activities/settings/TerminusSettingsActivity.h"
@@ -63,6 +65,7 @@ enum class SmokeStep : uint8_t {
   ClaudeQuestionReady,
   ClaudeInputRun,
   ClaudeWaitDelivery,
+  ThemeShowcasePopup,
   Done,
 };
 
@@ -164,6 +167,7 @@ class SimulatorSmokeTest {
   }
   static bool percentJumpRequested() { return simulatorEnv::get("SIMULATOR_SMOKE_PERCENT_JUMP") != nullptr; }
   static bool chareInkFontRequested() { return simulatorEnv::get("SIMULATOR_SMOKE_CHAREINK_FONT") != nullptr; }
+  static bool themeShowcaseRequested() { return simulatorEnv::get("SIMULATOR_THEME_SHOWCASE") != nullptr; }
 
   static int pageTurnCount() {
     const char* raw = simulatorEnv::get("SIMULATOR_SMOKE_PAGE_TURNS");
@@ -358,6 +362,15 @@ class SimulatorSmokeTest {
           fail("Terminus setup smoke requested, but ENABLE_TERMINUS_SLEEP=0");
         }
 #endif
+        if (themeShowcaseRequested()) {
+          activityManager.replaceActivity(
+              std::make_unique<KeyboardEntryActivity>(renderer, mappedInputManager, "Device Name", "MadeInALab", 32));
+          buildThemeShowcaseScript();
+          scriptStep = SmokeStep::SettingsLoopRun;
+          scriptDoneStep = SmokeStep::ThemeShowcasePopup;
+          step = SmokeStep::SettingsLoopRun;
+          break;
+        }
         if (chareInkFontRequested()) {
           activityManager.goToSettings();
           buildChareInkFontScript();
@@ -554,6 +567,16 @@ class SimulatorSmokeTest {
         LOG_INF("SMOKE", "Claude bridge simulator smoke passed");
         step = SmokeStep::Done;
         break;
+
+      case SmokeStep::ThemeShowcasePopup: {
+        activityManager.goHome();
+        activityManager.requestUpdateAndWait();
+        const Rect popupRect = GUI.drawPopup(renderer, "Loading...");
+        GUI.fillPopupProgress(renderer, popupRect, 64);
+        dumpFrameIfRequested("Theme-toast-popup");
+        step = SmokeStep::Done;
+        break;
+      }
 
       case SmokeStep::Done:
 #if ENABLE_TERMINUS_SLEEP
@@ -1001,6 +1024,23 @@ class SimulatorSmokeTest {
     inputScript.push_back(render("Settings wrapped to Reading", 3));
     inputScript.push_back(checkHashSame("Settings wrapped to Reading"));
     LOG_INF("SMOKE", "Running settings navigation script");
+  }
+
+  void buildThemeShowcaseScript() {
+    inputScript.clear();
+    scriptIndex = 0;
+    inputScript.push_back(render("Keyboard initial", 4));
+    if (core::FeatureModules::hasCapability(core::Capability::RemoteKeyboardInput)) {
+      addTap(MappedInputManager::Button::Confirm);
+      inputScript.push_back(render("Keyboard local", 4));
+    }
+    addTap(MappedInputManager::Button::Down);
+    inputScript.push_back(render("Keyboard row 1", 2));
+    addTap(MappedInputManager::Button::Right);
+    inputScript.push_back(render("Keyboard key selected", 2));
+    addTap(MappedInputManager::Button::Right);
+    inputScript.push_back(render("Keyboard local final", 3));
+    LOG_INF("SMOKE", "Running theme showcase script");
   }
 
   void buildChareInkFontScript() {
