@@ -935,7 +935,7 @@ dialog.export-dialog::backdrop {
   color: var(--ink);
 }
 
-.chip-origin-cpr-vortex {
+.chip-origin-cpr-vcodex {
   border-style: dashed;
   border-color: var(--rule);
   background: var(--surface);

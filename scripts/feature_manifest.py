@@ -27,7 +27,7 @@ MACRO_NAME_RE = re.compile(r"^ENABLE_[A-Z][A-Z0-9_]*$")
 IDENTIFIER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 ENABLED_MACRO_RE = re.compile(r"^(ENABLE_[A-Z][A-Z0-9_]*) != 0$")
 ENABLED_LITERALS = {"true", "false"}
-VALID_ORIGINS = frozenset({"crosspoint", "crossink", "cpr-vortex", "madeinalab"})
+VALID_ORIGINS = frozenset({"crosspoint", "crossink", "cpr-vcodex", "madeinalab"})
 FEATURE_RECORD_KEYS = frozenset(
     {
         "macro",

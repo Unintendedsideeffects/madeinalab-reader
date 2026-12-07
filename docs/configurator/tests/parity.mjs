@@ -414,7 +414,7 @@ with sync_playwright() as p:
             print(f"PASS inventory: {inv['domRows']}/{inv['totalFeatures']} features, origin chips on all rows, Book Images={inv['bookImgSize']}, sidebar==bar counts aligned")
 
     # 5c. Origin filter check
-    for origin_id in ("crosspoint", "crossink", "cpr-vortex", "madeinalab"):
+    for origin_id in ("crosspoint", "crossink", "cpr-vcodex", "madeinalab"):
         pg_r2.click(f"[data-origin-filter='{origin_id}']")
         vis = pg_r2.evaluate("""(oid) => {
           const visible = Array.from(document.querySelectorAll(".feature-group:not([hidden]) .feature-row[data-origin]:not([hidden])"));
@@ -425,7 +425,7 @@ with sync_playwright() as p:
         if vis["count"] == 0 or vis["wrong"]:
             failures.append(f"Origin filter {origin_id} failed: count={vis['count']}, wrong={vis['wrong']}")
     pg_r2.click("[data-origin-filter='all']")
-    print("PASS origin filters (CrossPoint, CrossInk, cpr-vortex, Made in a Lab)")
+    print("PASS origin filters (CrossPoint, CrossInk, cpr-vcodex, Made in a Lab)")
 
     # 5d. Nearest-loadout diff check (Standard + 3 / - 1)
     diff_res = pg_r2.evaluate("""() => {

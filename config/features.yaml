@@ -181,7 +181,7 @@ features:
     user_selectable: true
   calibre_sync:
     macro: ENABLE_CALIBRE_SYNC
-    origin: cpr-vortex
+    origin: crosspoint
     label: OPDS Support
     description: OPDS catalog browser for Calibre wireless libraries and other OPDS servers
     estimated_size_kib: 0
@@ -558,7 +558,7 @@ features:
     user_selectable: true
   anki_support:
     macro: ENABLE_ANKI_SUPPORT
-    origin: cpr-vortex
+    origin: cpr-vcodex
     label: Anki Support
     description: Flashcard creation from selected reader text, with the selected phrase on the front and its surrounding sentence on the back. Browse, edit, and export cards from the web UI.
     estimated_size_kib: 30
@@ -958,7 +958,7 @@ features:
     user_selectable: true
   reading_stats:
     macro: ENABLE_READING_STATS
-    origin: crossink
+    origin: cpr-vcodex
     label: Reading Stats
     description: Tracks reading time, pages turned, and completion status. Enables "Mark Finished" and book statistics screen
     estimated_size_kib: 12

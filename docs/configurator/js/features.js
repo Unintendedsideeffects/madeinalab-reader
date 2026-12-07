@@ -70,7 +70,7 @@ export function initFeatures({
   const langToggleRefs = new Map();
 
   function countItemsByOrigin() {
-    const counts = { all: 0, crosspoint: 0, crossink: 0, "cpr-vortex": 0, madeinalab: 0 };
+    const counts = { all: 0, crosspoint: 0, crossink: 0, "cpr-vcodex": 0, madeinalab: 0 };
     for (const cat of CATEGORIES) {
       if (cat.isLanguages) continue;
       for (const item of cat.items) {

@@ -1,13 +1,13 @@
 /* MADEINALAB Configurator — Authoritative UI catalog metadata.
    Feature keys, flags, dependencies, origins, profiles, and sizes come from features.generated.js. */
 
-export const ORIGIN_ORDER = ["all", "crosspoint", "crossink", "cpr-vortex", "madeinalab"];
+export const ORIGIN_ORDER = ["all", "crosspoint", "crossink", "cpr-vcodex", "madeinalab"];
 
 export const ORIGIN_META = {
   all: { id: "all", label: "All origins" },
   crosspoint: { id: "crosspoint", label: "CrossPoint" },
   crossink: { id: "crossink", label: "CrossInk" },
-  "cpr-vortex": { id: "cpr-vortex", label: "cpr-vortex" },
+  "cpr-vcodex": { id: "cpr-vcodex", label: "cpr-vcodex" },
   madeinalab: { id: "madeinalab", label: "Made in a Lab" },
 };
 
