@@ -168,8 +168,8 @@ bool anchorByText(const std::vector<SelWord>& words, const std::string& text, co
     return HighlightTextMatcher::Word{words[idx].text.c_str(), false};
   });
   if (normalized.found && !normalized.ambiguous) {
-    outLo = static_cast<int>(normalized.startWord);
-    outHi = static_cast<int>(normalized.endWord);
+    outLo = static_cast<int>(normalized.start);
+    outHi = static_cast<int>(normalized.end);
     return true;
   }
   return false;
@@ -205,8 +205,8 @@ bool anchorByTextUnique(const std::vector<SelWord>& words, const std::string& te
     return HighlightTextMatcher::Word{words[idx].text.c_str(), false};
   });
   if (normalized.found && !normalized.ambiguous) {
-    outLo = static_cast<int>(normalized.startWord);
-    outHi = static_cast<int>(normalized.endWord);
+    outLo = static_cast<int>(normalized.start);
+    outHi = static_cast<int>(normalized.end);
     unique = true;
     return true;
   }
