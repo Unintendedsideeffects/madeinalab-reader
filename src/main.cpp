@@ -65,6 +65,8 @@
 #include "network/background/BackgroundWifiCoordinator.h"
 #include "network/background/BackgroundWifiService.h"
 #include "network/background/RecoverHeapAfterWifiPolicy.h"
+#include "network/ota/OtaBootSwitch.h"
+#include "network/ota/SerialOtaBinaryDevice.h"
 #include "network/ota/SerialOtaSession.h"
 #include "network/server/SettingsApi.h"
 #include "network/wifi/WifiUtil.h"
@@ -137,7 +139,8 @@ static bool deepSleepInProgress = false;
 // True only between OTA_BEGIN and OTA_END; silentRestart() consults it so a
 // heap-defrag reboot never aborts an in-flight flash write.
 static SerialOtaSession s_serialOtaSession;
-bool serialOtaInProgress() { return s_serialOtaSession.inProgress(); }
+static bool s_fastSerialOta = false;
+bool serialOtaInProgress() { return s_fastSerialOta || s_serialOtaSession.inProgress(); }
 
 bool silentRestart(uint32_t target) {
   if (deepSleepInProgress) return false;  // sleeping supersedes the heap-defrag reboot
@@ -892,6 +895,11 @@ static bool serialOtaEndFlash(void* ctx) {
     flash->state.lastError[sizeof(flash->state.lastError) - 1] = '\0';
     return false;
   }
+  if (s_fastSerialOta) {
+    if (ota_boot::switchTo(flash->partition)) return true;
+    snprintf(flash->state.lastError, sizeof(flash->state.lastError), "otadata switch failed");
+    return false;
+  }
   const esp_err_t bootErr = esp_ota_set_boot_partition(flash->partition);
   if (bootErr != ESP_OK) {
     strncpy(flash->state.lastError, esp_err_to_name(bootErr), sizeof(flash->state.lastError));
@@ -910,6 +918,42 @@ static const OtaFlashOps kSerialOtaFlashOps = {
 };
 
 bool handleSerialOtaCommand(const String& cmd) {
+  if (cmd == "OTA_CAPS") {
+    logSerial.printf("OTA_CAPS:binary-v1:%u\n", static_cast<unsigned>(serial_ota::kFrameBytes));
+    return true;
+  }
+  if (cmd.startsWith("OTA_FAST:")) {
+    if (s_serialOtaSession.inProgress()) {
+      logSerial.println("OTA_FAST_ERR:busy");
+      return true;
+    }
+    const auto* partition = esp_ota_get_next_update_partition(nullptr);
+    serial_ota::Manifest manifest;
+    if (!partition ||
+        !serial_ota::parseManifest(std::string_view(cmd.c_str() + 9, cmd.length() - 9), partition->size, manifest)) {
+      logSerial.println("OTA_FAST_ERR:manifest");
+      return true;
+    }
+    s_fastSerialOta = true;
+    HalPowerManager::Lock powerLock;
+    if (BG_WIFI.isRunning() && !BG_WIFI.stop(/*keepWifi=*/false)) {
+      s_fastSerialOta = false;
+      logSerial.println("OTA_FAST_ERR:wifi-stop");
+      return true;
+    }
+    if (backgroundServer.isRunning()) backgroundServer.stop(/*keepWifi=*/false);
+    WiFi.mode(WIFI_OFF);
+    core::HeapReclaimRegistry::releaseAll();
+    const bool success = serial_ota::receiveBinaryImage(logSerial, manifest, kSerialOtaFlashOps);
+    s_fastSerialOta = false;
+    lastActivityTime = millis();
+    if (success) {
+      logSerial.flush();
+      delay(200);
+      ESP.restart();
+    }
+    return true;
+  }
   const SerialOtaHandleResult result =
       s_serialOtaSession.handleCommand(cmd, kSerialOtaFlashOps, millis(), serialOtaEmitReply, nullptr);
   if (result.restartRequested) {
