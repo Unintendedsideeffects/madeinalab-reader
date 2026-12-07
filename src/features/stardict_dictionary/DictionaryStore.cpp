@@ -1,7 +1,5 @@
 #include <FeatureFlags.h>
 #if ENABLE_STARDICT_DICTIONARY
-#include "DictionaryStore.h"
-
 #include <ArduinoJson.h>
 #include <Epub/htmlEntities.h>
 #include <Esp.h>
@@ -9,6 +7,8 @@
 #include <HalStorage.h>
 #include <I18n.h>
 #include <Logging.h>
+
+#include "DictionaryStore.h"
 #ifndef SIMULATOR
 #include <esp_heap_caps.h>
 #endif
@@ -1165,9 +1165,7 @@ void DictionaryStore::scan() {
   }
 
   char resolvedRoot[32];
-  const char* dictionaryRoot =
-      false ? resolvedRoot
-                                                                                                     : DICTIONARY_ROOT;
+  const char* dictionaryRoot = false ? resolvedRoot : DICTIONARY_ROOT;
   auto root = Storage.open(dictionaryRoot);
   if (!root || !root.isDirectory()) {
     if (root) root.close();

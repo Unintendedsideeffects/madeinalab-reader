@@ -4,6 +4,7 @@
 #include <FeatureFlags.h>
 #include <WebServer.h>
 
+#include <new>
 #include <string>
 
 #include "SettingInfo.h"
@@ -27,7 +28,7 @@ Activity* createSettingsActivity(GfxRenderer& renderer, MappedInputManager& mapp
   (void)callbackCtx;
   (void)onComplete;
   (void)onCompleteBool;
-  return new FavoritesActivity(renderer, mappedInput);
+  return new (std::nothrow) FavoritesActivity(renderer, mappedInput);
 }
 
 bool shouldRegisterRoutes() { return core::FeatureCatalog::isEnabled("favorites_app"); }

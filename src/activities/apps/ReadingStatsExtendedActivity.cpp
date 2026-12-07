@@ -142,7 +142,7 @@ void ReadingStatsExtendedActivity::render(RenderLock&&) {
 
     // 14-day bar chart
     const int chartTop = contentTop + 3 * (boxH + gap) + 14;
-    renderer.drawText(UI_10_FONT_ID, marginX, chartTop, "Last 14 Days", true, EpdFontFamily::BOLD);
+    renderer.drawText(UI_10_FONT_ID, marginX, chartTop, tr(STR_STATS_LAST_14_DAYS), true, EpdFontFamily::BOLD);
     const int barBaseY = std::min(renderer.getScreenHeight() - metrics.buttonHintsHeight - 24, chartTop + 185);
     const int maxBarH = std::max(40, barBaseY - (chartTop + 30));
     uint64_t maxMs = 1;
@@ -166,7 +166,7 @@ void ReadingStatsExtendedActivity::render(RenderLock&&) {
     }
   } else if (pageIndex == 1) {
     // 8-week (56-day) activity heatmap (7 columns x 8 rows)
-    renderer.drawText(UI_10_FONT_ID, marginX, contentTop, "Activity Heatmap (8 Weeks)", true, EpdFontFamily::BOLD);
+    renderer.drawText(UI_10_FONT_ID, marginX, contentTop, tr(STR_STATS_HEATMAP_8W), true, EpdFontFamily::BOLD);
     const int gridTop = contentTop + 34;
     const int cellGap = 8;
     const int cellSize = std::min(44, (contentW - 6 * cellGap) / 7);
@@ -200,7 +200,7 @@ void ReadingStatsExtendedActivity::render(RenderLock&&) {
     }
   } else {
     // Top books by reading time
-    renderer.drawText(UI_10_FONT_ID, marginX, contentTop, "Top Books by Reading Time", true, EpdFontFamily::BOLD);
+    renderer.drawText(UI_10_FONT_ID, marginX, contentTop, tr(STR_STATS_TOP_BOOKS), true, EpdFontFamily::BOLD);
     std::vector<const ReadingBookStats*> sorted;
     sorted.reserve(books.size());
     for (const auto& b : books) {
@@ -210,7 +210,7 @@ void ReadingStatsExtendedActivity::render(RenderLock&&) {
       return a->totalReadingMs > b->totalReadingMs;
     });
     if (sorted.empty()) {
-      renderer.drawCenteredText(UI_10_FONT_ID, contentTop + 120, "No reading sessions recorded yet");
+      renderer.drawCenteredText(UI_10_FONT_ID, contentTop + 120, tr(STR_STATS_NO_SESSIONS));
     } else {
       const int maxRows = 10;
       int y = contentTop + 34;

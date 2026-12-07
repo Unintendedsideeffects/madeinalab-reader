@@ -80,7 +80,7 @@ void FavoritesActivity::render(RenderLock&&) {
 
   const auto& books = FAVORITES.getBooks();
   if (books.empty()) {
-    renderer.drawCenteredText(UI_10_FONT_ID, contentTop + contentHeight / 2 - 12, "No favorite books saved");
+    renderer.drawCenteredText(UI_10_FONT_ID, contentTop + contentHeight / 2 - 12, tr(STR_NO_FAVORITES));
     const auto labels = mappedInput.mapLabels(tr(STR_BACK), "", "", "");
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
     renderer.displayBuffer();

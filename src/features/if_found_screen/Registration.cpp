@@ -5,6 +5,7 @@
 #include <Logging.h>
 #include <WebServer.h>
 
+#include <new>
 #include <string>
 
 #include "SettingInfo.h"
@@ -28,7 +29,7 @@ Activity* createSettingsActivity(GfxRenderer& renderer, MappedInputManager& mapp
   (void)callbackCtx;
   (void)onComplete;
   (void)onCompleteBool;
-  return new IfFoundActivity(renderer, mappedInput);
+  return new (std::nothrow) IfFoundActivity(renderer, mappedInput);
 }
 
 bool shouldRegisterRoutes() { return core::FeatureCatalog::isEnabled("if_found_screen"); }

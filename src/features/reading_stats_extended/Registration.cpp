@@ -2,6 +2,8 @@
 
 #include <FeatureFlags.h>
 
+#include <new>
+
 #include "SettingInfo.h"
 #include "core/features/FeatureCatalog.h"
 #include "core/registries/SettingsActionRegistry.h"
@@ -23,7 +25,7 @@ Activity* createSettingsActivity(GfxRenderer& renderer, MappedInputManager& mapp
   (void)callbackCtx;
   (void)onComplete;
   (void)onCompleteBool;
-  return new ReadingStatsExtendedActivity(renderer, mappedInput);
+  return new (std::nothrow) ReadingStatsExtendedActivity(renderer, mappedInput);
 }
 #endif
 
