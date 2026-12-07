@@ -1415,16 +1415,70 @@ void GfxRenderer::drawBitmap1Bit(const Bitmap& bitmap, const int x, const int y,
         }
         if (screenY < 0) continue;
 
-        for (int bmpX = cropPixX; bmpX < xEnd; ++bmpX) {
-          if (!bothBlack && (bmpX & 7) == 0 && bmpX + 8 <= xEnd && row[bmpX >> 3] == allWhiteByte) {
-            bmpX += 7;
-            continue;
+        if (orientation == Portrait && !_stripActive && frameBuffer && screenY < panelWidth) {
+          // Direct Portrait framebuffer write: phyX = screenY (constant for entire row),
+          // phyY = panelHeight - 1 - screenX (steps by -panelWidthBytes per pixel).
+          const int xLoopStart = std::max(cropPixX, cropPixX - x);
+          const int xLoopEnd = std::min(xEnd, cropPixX + screenW - x);
+          if (xLoopStart < xLoopEnd) {
+            const uint8_t bitMask = static_cast<uint8_t>(~(0x80u >> (screenY & 7)));
+            const size_t stride = panelWidthBytes;
+            uint8_t* dst = frameBuffer + static_cast<size_t>(panelHeight - 1 - (x + (xLoopStart - cropPixX))) * stride +
+                           static_cast<size_t>(screenY >> 3);
+            if (bothBlack) {
+              for (int bmpX = xLoopStart; bmpX < xLoopEnd; ++bmpX) {
+                *dst &= bitMask;
+                dst -= stride;
+              }
+            } else {
+              const bool invertBits = zeroIsBlack && !oneIsBlack;
+              int bmpX = xLoopStart;
+              while (bmpX < xLoopEnd && (bmpX & 7) != 0) {
+                const bool bitSet = (row[bmpX >> 3] & (0x80u >> (bmpX & 7))) != 0;
+                if (bitSet ? oneIsBlack : zeroIsBlack) {
+                  *dst &= bitMask;
+                }
+                dst -= stride;
+                ++bmpX;
+              }
+              while (bmpX + 8 <= xLoopEnd) {
+                uint8_t b = row[bmpX >> 3];
+                if (invertBits) b = static_cast<uint8_t>(~b);
+                if (b != 0) {
+                  if (b & 0x80u) dst[0] &= bitMask;
+                  if (b & 0x40u) dst[-static_cast<ptrdiff_t>(stride)] &= bitMask;
+                  if (b & 0x20u) dst[-static_cast<ptrdiff_t>(2 * stride)] &= bitMask;
+                  if (b & 0x10u) dst[-static_cast<ptrdiff_t>(3 * stride)] &= bitMask;
+                  if (b & 0x08u) dst[-static_cast<ptrdiff_t>(4 * stride)] &= bitMask;
+                  if (b & 0x04u) dst[-static_cast<ptrdiff_t>(5 * stride)] &= bitMask;
+                  if (b & 0x02u) dst[-static_cast<ptrdiff_t>(6 * stride)] &= bitMask;
+                  if (b & 0x01u) dst[-static_cast<ptrdiff_t>(7 * stride)] &= bitMask;
+                }
+                dst -= 8 * stride;
+                bmpX += 8;
+              }
+              while (bmpX < xLoopEnd) {
+                const bool bitSet = (row[bmpX >> 3] & (0x80u >> (bmpX & 7))) != 0;
+                if (bitSet ? oneIsBlack : zeroIsBlack) {
+                  *dst &= bitMask;
+                }
+                dst -= stride;
+                ++bmpX;
+              }
+            }
           }
-          if (!pixelIsBlack(row, bmpX)) continue;
-          const int screenX = x + (bmpX - cropPixX);
-          if (screenX >= screenW) break;
-          if (screenX >= 0) {
-            drawPixel(screenX, screenY, true);
+        } else {
+          for (int bmpX = cropPixX; bmpX < xEnd; ++bmpX) {
+            if (!bothBlack && (bmpX & 7) == 0 && bmpX + 8 <= xEnd && row[bmpX >> 3] == allWhiteByte) {
+              bmpX += 7;
+              continue;
+            }
+            if (!pixelIsBlack(row, bmpX)) continue;
+            const int screenX = x + (bmpX - cropPixX);
+            if (screenX >= screenW) break;
+            if (screenX >= 0) {
+              drawPixel(screenX, screenY, true);
+            }
           }
         }
       }
@@ -1473,11 +1527,13 @@ void GfxRenderer::drawPerspectiveBitmap(const Bitmap& bitmap, const int x, const
       rowsPerChunk = 1;
     }
 
-    // Precompute column parameters once instead of dividing on every (srcY, dx).
+    // Precompute column parameters and 16.16 fixed-point row steps once per side card
+    // instead of executing two integer divisions per pixel in the inner loop.
     constexpr int kMaxPrecompW = 128;
     int16_t colHCache[kMaxPrecompW];
     int16_t colTopCache[kMaxPrecompW];
     int16_t srcXCache[kMaxPrecompW];
+    uint32_t colStepFpCache[kMaxPrecompW];
     const bool useCache = (w <= kMaxPrecompW);
     if (useCache) {
       for (int dx = 0; dx < w; ++dx) {
@@ -1485,8 +1541,12 @@ void GfxRenderer::drawPerspectiveBitmap(const Bitmap& bitmap, const int x, const
         colHCache[dx] = static_cast<int16_t>(colH);
         colTopCache[dx] = static_cast<int16_t>(gfx::perspectiveColumnTop(colH, hMax));
         srcXCache[dx] = static_cast<int16_t>(gfx::perspectiveSourceX(dx, w, srcW));
+        colStepFpCache[dx] = (colH > 0) ? ((static_cast<uint32_t>(colH) << 16) + static_cast<uint32_t>(srcH - 1)) /
+                                              static_cast<uint32_t>(srcH)
+                                        : 0u;
       }
     }
+    const bool directPortrait = (orientation == Portrait && !_stripActive && frameBuffer != nullptr);
 
     for (int chunkY = 0; chunkY < srcH; chunkY += rowsPerChunk) {
       const int chunkCount = std::min(rowsPerChunk, srcH - chunkY);
@@ -1511,11 +1571,31 @@ void GfxRenderer::drawPerspectiveBitmap(const Bitmap& bitmap, const int x, const
           if (!isBlack) continue;
 
           const int colTop = useCache ? colTopCache[dx] : gfx::perspectiveColumnTop(colH, hMax);
-          const auto span = gfx::perspectiveRowSpan(srcRowIndex, srcH, colH);
-          for (int dy = span.start; dy < span.end; ++dy) {
-            const int screenY = y + colTop + dy;
-            if (screenY >= 0 && screenY < screenH) {
-              drawPixel(screenX, screenY, true);
+          int dyStart = 0;
+          int dyEnd = 0;
+          if (useCache) {
+            const uint32_t stepFp = colStepFpCache[dx];
+            dyStart = static_cast<int>((static_cast<uint32_t>(srcRowIndex) * stepFp) >> 16);
+            dyEnd = std::min(colH, static_cast<int>((static_cast<uint32_t>(srcRowIndex + 1) * stepFp) >> 16));
+          } else {
+            const auto span = gfx::perspectiveRowSpan(srcRowIndex, srcH, colH);
+            dyStart = span.start;
+            dyEnd = span.end;
+          }
+          if (directPortrait) {
+            uint8_t* const dstRow =
+                frameBuffer + static_cast<size_t>(panelHeight - 1 - screenX) * static_cast<size_t>(panelWidthBytes);
+            const int yStart = std::max(0, y + colTop + dyStart);
+            const int yEnd = std::min(static_cast<int>(panelWidth), y + colTop + dyEnd);
+            for (int phyX = yStart; phyX < yEnd; ++phyX) {
+              dstRow[phyX >> 3] &= static_cast<uint8_t>(~(0x80u >> (phyX & 7)));
+            }
+          } else {
+            for (int dy = dyStart; dy < dyEnd; ++dy) {
+              const int screenY = y + colTop + dy;
+              if (screenY >= 0 && screenY < screenH) {
+                drawPixel(screenX, screenY, true);
+              }
             }
           }
         }

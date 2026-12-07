@@ -307,6 +307,9 @@ void LyraCarouselTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect,
       std::string thumbPath = UITheme::getCoverThumbPath(book.coverBmpPath, kCenterThumbW, kCenterThumbH);
       if (thumbPath.empty() || !Storage.exists(thumbPath.c_str())) {
         thumbPath = UITheme::getCoverThumbPath(book.coverBmpPath, kSideThumbH);
+        if (thumbPath.empty() || !Storage.exists(thumbPath.c_str())) {
+          thumbPath.clear();
+        }
       }
       HalFile file;
       if (!thumbPath.empty() && Storage.openFileForRead("HOME", thumbPath, file)) {
@@ -382,6 +385,9 @@ void LyraCarouselTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect,
       std::string thumbPath = UITheme::getCoverThumbPath(book.coverBmpPath, kSideThumbH);
       if (thumbPath.empty() || !Storage.exists(thumbPath.c_str())) {
         thumbPath = UITheme::getCoverThumbPath(book.coverBmpPath, kCenterThumbW, kCenterThumbH);
+        if (thumbPath.empty() || !Storage.exists(thumbPath.c_str())) {
+          thumbPath.clear();
+        }
       }
       HalFile file;
       if (!thumbPath.empty() && Storage.openFileForRead("HOME", thumbPath, file)) {

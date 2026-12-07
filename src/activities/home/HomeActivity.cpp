@@ -103,8 +103,18 @@ bool carouselCoverThumbsReady(const std::vector<RecentBook>& books) {
     getCarouselThumbSizes(centerW, centerH, sideW, sideH);
     const std::string centerPath = resolveSizedCoverThumbPath(book.coverBmpPath, centerW, centerH);
     const std::string sidePath = resolveSizedCoverThumbPath(book.coverBmpPath, sideW, sideH);
-    return !centerPath.empty() && !sidePath.empty() && Storage.exists(centerPath.c_str()) &&
-           Storage.exists(sidePath.c_str());
+    if (!centerPath.empty() && !sidePath.empty() && Storage.exists(centerPath.c_str()) &&
+        Storage.exists(sidePath.c_str())) {
+      return true;
+    }
+    const size_t slash = book.coverBmpPath.find_last_of('/');
+    if (slash != std::string::npos) {
+      const std::string failedPath = book.coverBmpPath.substr(0, slash) + "/thumb_failed";
+      if (Storage.exists(failedPath.c_str())) {
+        return true;
+      }
+    }
+    return false;
   });
 }
 
@@ -1297,8 +1307,6 @@ void HomeActivity::render(RenderLock&&) {
                                 (!carouselFramebufferInCarouselRow || inCarouselRow);
 
     if (canReuseCovers) {
-      renderer.fillRect(0, 0, pageWidth, metrics.homeTopPadding, false);
-      GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.homeTopPadding}, nullptr);
       if (inCarouselRow && !carouselFramebufferInCarouselRow) {
         GUI.drawCarouselBorder(renderer, coverRect, recentBooks, centerIdx, true);
       }
