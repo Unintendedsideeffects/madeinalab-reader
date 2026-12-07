@@ -14,8 +14,8 @@ bool ImageToFramebufferDecoder::validateImageDimensions(int width, int height, c
   // 64-bit product: width*height as int overflows for crafted dims (e.g. 46341*46341
   // wraps negative and slips under the cap), bypassing this guard on a malicious image.
   if (static_cast<int64_t>(width) * static_cast<int64_t>(height) > MAX_SOURCE_PIXELS) {
-    LOG_ERR("IMG", "Image too large (%dx%d %s), max supported: %d pixels", width, height, format.c_str(),
-            MAX_SOURCE_PIXELS);
+    LOG_ERR("IMG", "Image too large (%dx%d %s), max supported: %lld pixels", width, height, format.c_str(),
+            static_cast<long long>(MAX_SOURCE_PIXELS));
     return false;
   }
   return true;
