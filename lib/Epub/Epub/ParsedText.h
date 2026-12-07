@@ -35,6 +35,7 @@ class ParsedText {
   std::vector<bool> wordContinues;      // true = word attaches to previous with no break
   std::vector<bool> wordNoSpaceBefore;  // true = may break before token, but no synthetic space when joined
   std::vector<bool> wordIsFocusSuffix;  // true = token is the regular tail of a focus bold-prefix split
+  std::vector<std::string> rubyTexts;
   struct VisibleOffsetRebase {
     size_t wordIndex;
     uint32_t base;
@@ -110,6 +111,8 @@ class ParsedText {
   // is no concurrent builder to interleave with.
   static void resetHeapTruncationTally();
   static uint32_t heapTruncationTally();
+  void setRubyGroupAt(size_t startIndex, size_t count, const std::string& ruby);
+  void ensureRubyCapacity();
   void setBlockStyle(const BlockStyle& blockStyle) { this->blockStyle = blockStyle; }
   void setHyphenationEnabled(const bool enabled) { hyphenationEnabled = enabled; }
   bool isHyphenationEnabled() const { return hyphenationEnabled; }

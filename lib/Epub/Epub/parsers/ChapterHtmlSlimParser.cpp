@@ -69,7 +69,7 @@ constexpr const char* STRIKETHROUGH_TAGS[] = {"s", "strike", "del"};
 // "image" covers SVG-wrapped figures (<svg><image xlink:href="..."/></svg>),
 // a common EPUB pattern (O'Reilly and friends); handled like <img>.
 constexpr const char* IMAGE_TAGS[] = {"img", "image"};
-constexpr const char* SKIP_TAGS[] = {"head"};
+constexpr const char* SKIP_TAGS[] = {"head", "rp"};
 
 constexpr int NUM_HEADER_TAGS = sizeof(HEADER_TAGS) / sizeof(HEADER_TAGS[0]);
 constexpr int NUM_BLOCK_TAGS = sizeof(BLOCK_TAGS) / sizeof(BLOCK_TAGS[0]);
@@ -79,6 +79,22 @@ constexpr int NUM_UNDERLINE_TAGS = sizeof(UNDERLINE_TAGS) / sizeof(UNDERLINE_TAG
 constexpr int NUM_STRIKETHROUGH_TAGS = sizeof(STRIKETHROUGH_TAGS) / sizeof(STRIKETHROUGH_TAGS[0]);
 constexpr int NUM_IMAGE_TAGS = sizeof(IMAGE_TAGS) / sizeof(IMAGE_TAGS[0]);
 constexpr int NUM_SKIP_TAGS = sizeof(SKIP_TAGS) / sizeof(SKIP_TAGS[0]);
+
+std::string trimAndNormalizeRuby(const std::string& text) {
+  std::string result;
+  result.reserve(text.size());
+  bool pendingSpace = false;
+  for (const char c : text) {
+    if (c == ' ' || c == '\r' || c == '\n' || c == '\t') {
+      pendingSpace = !result.empty();
+    } else {
+      if (pendingSpace) result.push_back(' ');
+      result.push_back(c);
+      pendingSpace = false;
+    }
+  }
+  return result;
+}
 
 bool isWhitespace(const char c) { return c == ' ' || c == '\r' || c == '\n' || c == '\t'; }
 
@@ -1228,6 +1244,23 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
     return;
   }
 
+  if (strcmp(name, "ruby") == 0) {
+    self->flushPartWordBuffer();
+    self->inRuby = true;
+    self->rubyStartWordIndex = self->currentTextBlock ? static_cast<int>(self->currentTextBlock->size()) : 0;
+    if (self->currentTextBlock) self->currentTextBlock->ensureRubyCapacity();
+    self->rubyTextBuffer.clear();
+    self->depth += 1;
+    return;
+  }
+  if (strcmp(name, "rt") == 0) {
+    self->flushPartWordBuffer();
+    self->collectingRubyText = true;
+    self->rubyTextBuffer.clear();
+    self->depth += 1;
+    return;
+  }
+
   // Skip blocks with role="doc-pagebreak" and epub:type="pagebreak"
   if (atts != nullptr) {
     for (int i = 0; atts[i]; i += 2) {
@@ -1672,6 +1705,13 @@ void XMLCALL ChapterHtmlSlimParser::characterData(void* userData, const XML_Char
     return;
   }
 
+  if (self->collectingRubyText) {
+    if (self->rubyTextBuffer.size() < 160) {
+      self->rubyTextBuffer.append(s, std::min<size_t>(static_cast<size_t>(len), 160 - self->rubyTextBuffer.size()));
+    }
+    return;
+  }
+
   // Collect footnote link display text (for the number label)
   // Skip whitespace and brackets to normalize noterefs like "[1]" → "1"
   if (self->insideFootnoteLink) {
@@ -1869,6 +1909,30 @@ void XMLCALL ChapterHtmlSlimParser::endElement(void* userData, const XML_Char* n
   auto* self = static_cast<ChapterHtmlSlimParser*>(userData);
   if (self->nonVisibleTextDepth > 0) {
     self->nonVisibleTextDepth--;
+  }
+
+  if (strcmp(name, "rt") == 0) {
+    self->collectingRubyText = false;
+    if (self->inRuby && self->currentTextBlock) {
+      const int currentWordCount = static_cast<int>(self->currentTextBlock->size());
+      const int baseWordCount = currentWordCount - self->rubyStartWordIndex;
+      const std::string cleanRuby = trimAndNormalizeRuby(self->rubyTextBuffer);
+      if (!cleanRuby.empty() && baseWordCount > 0) {
+        self->currentTextBlock->setRubyGroupAt(static_cast<size_t>(self->rubyStartWordIndex),
+                                               static_cast<size_t>(baseWordCount), cleanRuby);
+        self->rubyStartWordIndex = currentWordCount;
+      }
+    }
+    self->rubyTextBuffer.clear();
+    self->depth -= 1;
+    return;
+  }
+  if (strcmp(name, "ruby") == 0 && self->inRuby) {
+    self->inRuby = false;
+    self->rubyStartWordIndex = -1;
+    self->rubyTextBuffer.clear();
+    self->depth -= 1;
+    return;
   }
 
   // Check if any style state will change after we decrement depth
@@ -2161,7 +2225,8 @@ bool ChapterHtmlSlimParser::parseAndBuildPages() {
 
 void ChapterHtmlSlimParser::addLineToPage(const std::shared_ptr<TextBlock>& line, const uint32_t visibleOffset) {
   const int lineFontId = line->getBlockStyle().resolvedFontId(fontId);
-  const int lineHeight = renderer.getLineHeight(lineFontId) * lineCompression;
+  const int lineHeight = renderer.getLineHeight(lineFontId) * lineCompression +
+                         line->getRubyShift(renderer.getFontAscenderSize(lineFontId));
 
   if (!currentPage) {
     currentPage.reset(new (std::nothrow) Page());

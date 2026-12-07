@@ -499,6 +499,7 @@ void ParsedText::addWord(std::string word, const EpdFontFamily::Style fontStyle,
     wordContinues.push_back(continues);
     wordNoSpaceBefore.push_back(noSpaceBefore);
     wordIsFocusSuffix.push_back(isFocusSuffix);
+    if (!rubyTexts.empty()) rubyTexts.emplace_back();
     pushVisibleOffset(tokenOffset);
   };
 
@@ -1151,6 +1152,25 @@ bool ParsedText::hyphenateWordAtIndex(const size_t wordIndex, const int availabl
 #endif  // ENABLE_HYPHENATION
 }
 
+void ParsedText::ensureRubyCapacity() {
+  if (rubyTexts.size() < words.size()) {
+    rubyTexts.resize(words.size());
+  }
+}
+
+void ParsedText::setRubyGroupAt(const size_t startIndex, const size_t count, const std::string& ruby) {
+  if (count == 0 || startIndex >= words.size()) return;
+  if (rubyTexts.size() < words.size()) {
+    rubyTexts.resize(words.size());
+  }
+  rubyTexts[startIndex] = ruby;
+  for (size_t i = 1; i < count && startIndex + i < words.size(); ++i) {
+    rubyTexts[startIndex + i].clear();
+    wordStyles[startIndex + i] =
+        static_cast<EpdFontFamily::Style>(wordStyles[startIndex + i] | EpdFontFamily::RUBY_CONTINUE);
+  }
+}
+
 void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const std::vector<uint16_t>& wordWidths,
                              const std::vector<bool>& continuesVec, const std::vector<bool>& noSpaceBeforeVec,
                              const std::vector<size_t>& lineBreakIndices,
@@ -1185,6 +1205,9 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
   std::vector<EpdFontFamily::Style> lineWordStyles;
   lineWordStyles.reserve(lineWordCount);
 
+  std::vector<std::string> lineRubyTexts;
+  const bool blockHasRuby = !rubyTexts.empty();
+  if (blockHasRuby) lineRubyTexts.reserve(lineWordCount);
   for (size_t i = 0; i < lineWordCount; ++i) {
     std::string word = std::move(words[lastBreakAt + i]);
     if (containsSoftHyphen(word)) {
@@ -1192,6 +1215,10 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
     }
     lineWords.push_back(std::move(word));
     lineWordStyles.push_back(wordStyles[lastBreakAt + i]);
+    if (blockHasRuby) {
+      lineRubyTexts.push_back(lastBreakAt + i < rubyTexts.size() ? std::move(rubyTexts[lastBreakAt + i])
+                                                                 : std::string());
+    }
   }
 
   // Calculate total word width for this line, count actual word gaps,
@@ -1480,8 +1507,9 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
     // make_shared aborts on OOM under -fno-exceptions. Allocate the (large) TextBlock
     // nothrow and degrade to a dropped line instead of crashing; the residual control-
     // block alloc is ~16 bytes and statistically safe right after the object alloc.
-    auto* tb = new (std::nothrow) TextBlock(std::move(lineWords), std::move(lineXPos), std::move(lineWordStyles),
-                                            std::vector<uint8_t>{}, std::vector<uint16_t>{}, blockStyle);
+    auto* tb = new (std::nothrow)
+        TextBlock(std::move(lineWords), std::move(lineXPos), std::move(lineWordStyles), std::vector<uint8_t>{},
+                  std::vector<uint16_t>{}, blockStyle, std::move(lineRubyTexts));
     if (!tb) {
       LOG_ERR("PTX", "OOM: TextBlock; dropping line");
       return;
@@ -1498,6 +1526,7 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
   std::vector<EpdFontFamily::Style> outStyles;
   std::vector<uint8_t> outBoundaries;
   std::vector<uint16_t> outSuffixX;
+  std::vector<std::string> outRubyTexts;
   outWords.reserve(lineWordCount);
   outXPos.reserve(lineWordCount);
   outStyles.reserve(lineWordCount);
@@ -1528,11 +1557,15 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
       outStyles.push_back(storedStyle);
       outBoundaries.push_back(boundary);
       outSuffixX.push_back(suffixX);
+      if (blockHasRuby) {
+        outRubyTexts.push_back(i < lineRubyTexts.size() ? std::move(lineRubyTexts[i]) : std::string());
+      }
     }
   }
 
-  auto* tb = new (std::nothrow) TextBlock(std::move(outWords), std::move(outXPos), std::move(outStyles),
-                                          std::move(outBoundaries), std::move(outSuffixX), blockStyle);
+  auto* tb = new (std::nothrow)
+      TextBlock(std::move(outWords), std::move(outXPos), std::move(outStyles), std::move(outBoundaries),
+                std::move(outSuffixX), blockStyle, std::move(outRubyTexts));
   if (!tb) {
     LOG_ERR("PTX", "OOM: TextBlock; dropping line");
     return;
