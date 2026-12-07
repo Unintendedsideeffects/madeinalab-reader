@@ -42,6 +42,7 @@
 #include "activities/util/ListPickerActivity.h"
 #include "components/UITheme.h"
 #include "core/features/FeatureModules.h"
+#include "core/registries/SettingsActionRegistry.h"
 #include "util/MaintenanceUtils.h"
 #include "util/SettingsBackup.h"
 
@@ -403,6 +404,9 @@ void SettingsActivity::rebuildSettingsLists() {
         addSystemSettingByKey(key);
       }
       addSystemActionDirect(StrId::STR_LANGUAGE, SettingAction::Language);
+      addSystemActionDirect(StrId::STR_IF_FOUND, SettingAction::IfFound);
+      addSystemActionDirect(StrId::STR_FAVORITES, SettingAction::Favorites);
+      addSystemActionDirect(StrId::STR_READING_STATS_EXTENDED, SettingAction::ReadingStatsExtended);
 
 #if ENABLE_WIFI_CLOCK
       visibleSettings.push_back(SettingInfo::SectionHeader(StrId::STR_CAT_TIME));
@@ -791,6 +795,14 @@ void SettingsActivity::toggleCurrentSetting() {
         break;
       case SettingAction::ScreenClean:
         startActivityForResult(std::make_unique<ScreenCleanActivity>(renderer, mappedInput), resultHandler);
+        break;
+      case SettingAction::IfFound:
+      case SettingAction::Favorites:
+      case SettingAction::ReadingStatsExtended:
+        if (Activity* act = core::SettingsActionRegistry::create(setting.action, renderer, mappedInput, nullptr,
+                                                                 nullptr, nullptr)) {
+          startActivityForResult(std::unique_ptr<Activity>(act), resultHandler);
+        }
         break;
       case SettingAction::CheckForUpdates:
         startActivityForResult(std::make_unique<OtaUpdateActivity>(renderer, mappedInput), resultHandler);

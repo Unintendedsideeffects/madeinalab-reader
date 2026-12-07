@@ -59,7 +59,7 @@ namespace {
 // are not hyphenated.
 // v42: blockquotes get a default inset; figure/blockquote/pre keep CSS text-align over the user's;
 // CSS image width/height resolve auto/vh/vw and fit inside both dimensions; Focus Reading bolds half the word.
-constexpr uint8_t SECTION_FILE_VERSION = 42;
+constexpr uint8_t SECTION_FILE_VERSION = 43;
 constexpr uint32_t HEADER_SIZE =
     sizeof(uint8_t) + sizeof(int) + sizeof(float) + sizeof(bool) + sizeof(bool) + sizeof(uint8_t) + sizeof(uint16_t) +
     sizeof(uint16_t) + sizeof(uint16_t) + sizeof(bool) + sizeof(bool) + sizeof(uint8_t) + sizeof(bool) + sizeof(bool) +

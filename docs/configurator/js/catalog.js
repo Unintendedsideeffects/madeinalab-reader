@@ -1,13 +1,13 @@
 /* MADEINALAB Configurator — Authoritative UI catalog metadata.
    Feature keys, flags, dependencies, origins, profiles, and sizes come from features.generated.js. */
 
-export const ORIGIN_ORDER = ["all", "crosspoint", "crossink", "cpr-vortex", "madeinalab"];
+export const ORIGIN_ORDER = ["all", "crosspoint", "crossink", "cpr-vcodex", "madeinalab"];
 
 export const ORIGIN_META = {
   all: { id: "all", label: "All origins" },
   crosspoint: { id: "crosspoint", label: "CrossPoint" },
   crossink: { id: "crossink", label: "CrossInk" },
-  "cpr-vortex": { id: "cpr-vortex", label: "cpr-vortex" },
+  "cpr-vcodex": { id: "cpr-vcodex", label: "cpr-vcodex" },
   madeinalab: { id: "madeinalab", label: "Made in a Lab" },
 };
 
@@ -369,6 +369,26 @@ export const CATEGORIES = [
         id: "claude_bridge",
         name: "Claude Code Questions",
         desc: "Answer Claude Code multiple-choice questions from the device",
+      },
+      {
+        id: "if_found_screen",
+        name: "If Found Screen",
+        desc: "Owner contact screen read from /if_found.txt with web API editor",
+      },
+      {
+        id: "favorites_app",
+        name: "Favorites App",
+        desc: "Lazy-loaded favorite books list with reader launch and web API",
+      },
+      {
+        id: "reading_stats_extended",
+        name: "Extended Reading Stats",
+        desc: "14-day chart, 8-week activity heatmap, streaks and top books dashboard",
+      },
+      {
+        id: "stardict_dictionary",
+        name: "StarDict Multi-Dictionary",
+        desc: "Multi-dictionary StarDict (.ifo/.idx/.dict) lookup with suggestions and history",
       },
       {
         id: "ota_updates",

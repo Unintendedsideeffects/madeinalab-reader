@@ -90,6 +90,7 @@ bool CrossPointState::saveToFile() const {
 
 bool CrossPointState::loadFromFile() {
   const std::lock_guard<std::mutex> lock(stateFileMutex);
+  JsonSettingsIO::recoverInterruptedSave(STATE_FILE_JSON, "CPS");
   if (Storage.exists(STATE_FILE_JSON)) {
     HalFile file;
     if (Storage.openFileForRead("CPS", STATE_FILE_JSON, file)) {

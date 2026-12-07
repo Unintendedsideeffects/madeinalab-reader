@@ -13,6 +13,8 @@ void stripUriFragment(std::string& path);
 
 std::string normalisePath(const std::string& path);
 
+bool naturalLess(std::string_view a, std::string_view b);
+
 void sortFileList(std::vector<std::string>& strs);
 
 /**

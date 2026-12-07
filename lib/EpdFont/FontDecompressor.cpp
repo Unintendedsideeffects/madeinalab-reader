@@ -177,7 +177,14 @@ const uint8_t* FontDecompressor::getBitmap(const EpdFontData* fontData, const Ep
 
     // Grow only when the existing buffer is too small; reuse otherwise.
     if (group.uncompressedSize > hotGroupCap) {
+      hotGroup.reset();
+      hotGroupCap = 0;
       hotGroup = makeUniqueNoThrow<uint8_t[]>(group.uncompressedSize);
+      if (!hotGroup && pageSlotCount > 0) {
+        LOG_DBG("FDC", "Releasing page font cache to retry %u-byte hot group", group.uncompressedSize);
+        freePageBuffer();
+        hotGroup = makeUniqueNoThrow<uint8_t[]>(group.uncompressedSize);
+      }
       hotGroupCap = hotGroup ? group.uncompressedSize : 0;
     }
     if (!hotGroup) {

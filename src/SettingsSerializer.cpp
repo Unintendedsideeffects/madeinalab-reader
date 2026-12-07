@@ -29,6 +29,7 @@ void toDoc(const CrossPointSettings& s, JsonDocument& doc) {
   doc["haikuClockLandscape"] = s.haikuClockLandscape;
 #endif
   doc["statusBarChapterPageCount"] = s.statusBarChapterPageCount;
+  doc["stablePageNumbers"] = s.stablePageNumbers;
   doc["statusBarBookProgressPercentage"] = s.statusBarBookProgressPercentage;
   doc["statusBarProgressBar"] = s.statusBarProgressBar;
   doc["statusBarProgressBarThickness"] = s.statusBarProgressBarThickness;
@@ -162,6 +163,7 @@ bool fromDoc(CrossPointSettings& s, const JsonDocument& doc, bool* needsResave) 
   s.haikuClockLandscape = doc["haikuClockLandscape"] | (uint8_t)0;
 #endif
   s.statusBarChapterPageCount = doc["statusBarChapterPageCount"] | (uint8_t)1;
+  s.stablePageNumbers = doc["stablePageNumbers"] | (uint8_t)0;
   s.statusBarBookProgressPercentage = doc["statusBarBookProgressPercentage"] | (uint8_t)1;
   s.statusBarProgressBar = clamp(doc["statusBarProgressBar"] | (uint8_t)S::HIDE_PROGRESS,
                                  S::STATUS_BAR_PROGRESS_BAR_COUNT, S::HIDE_PROGRESS);

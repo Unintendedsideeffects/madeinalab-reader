@@ -12,6 +12,7 @@
 
 #include "KOReaderCredentialStore.h"
 #include "KOReaderPendingProgress.h"
+#include "activities/settings/KOReaderAuthActivity.h"
 #include "activities/settings/KOReaderSettingsActivity.h"
 #include "core/features/FeatureCatalog.h"
 #include "core/registries/LifecycleRegistry.h"
@@ -249,6 +250,31 @@ void registerFeature() {
   settingsEntry.isSupported = isSettingsActionSupported;
   settingsEntry.create = createSettingsActivity;
   core::SettingsActionRegistry::add(settingsEntry);
+#endif
+}
+
+std::unique_ptr<Activity> createRecoveryAuthActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
+                                                     KOReaderRecovery::Record& record, const bool matchingBoot) {
+#if ENABLE_INTEGRATIONS && ENABLE_KOREADER_SYNC
+  KOReaderRecoveryRequest req{};
+  if (!KOReaderRecovery::consume(record, matchingBoot, req)) {
+    return nullptr;
+  }
+  KOREADER_STORE.loadFromFile();
+  const uint32_t currentId =
+      KOReaderRecovery::profileIdentity(KOREADER_STORE.getUsername(), KOREADER_STORE.getBaseUrl());
+  if (!KOReaderRecovery::matchesProfile(req, KOReaderCredentialStore::PROFILE_COUNT,
+                                        static_cast<int>(KOREADER_STORE.getActiveProfileIndex()), currentId)) {
+    return nullptr;
+  }
+  return std::make_unique<KOReaderAuthActivity>(renderer, mappedInput, /*resumedFromRecovery=*/true);
+#else
+  (void)renderer;
+  (void)mappedInput;
+  KOReaderRecoveryRequest ignored{};
+  KOReaderRecovery::consume(record, false, ignored);
+  (void)matchingBoot;
+  return nullptr;
 #endif
 }
 

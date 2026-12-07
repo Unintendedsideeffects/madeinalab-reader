@@ -1,6 +1,9 @@
 #pragma once
 
 #include <HalStorage.h>
+#include <Logging.h>
+
+#include <string>
 
 class CrossPointSettings;
 class CrossPointState;
@@ -10,6 +13,20 @@ class OpdsServerStore;
 class ReadingStatsStore;
 
 namespace JsonSettingsIO {
+
+// Promotes an interrupted <path>.tmp save when <path> is missing, or cleans stale .tmp.
+inline void recoverInterruptedSave(const char* path, const char* tag) {
+  if (!path || path[0] == '\0') return;
+  const std::string tmpPath = std::string(path) + ".tmp";
+  if (!Storage.exists(tmpPath.c_str())) return;
+  if (!Storage.exists(path)) {
+    if (Storage.rename(tmpPath.c_str(), path)) {
+      LOG_INF(tag ? tag : "JSON", "Recovered %s from interrupted save", path);
+    }
+  } else {
+    Storage.remove(tmpPath.c_str());
+  }
+}
 
 // CrossPointSettings
 bool saveSettings(const CrossPointSettings& s, const char* path);

@@ -180,6 +180,7 @@ bool WifiCredentialStore::saveToFile() const {
 }
 
 bool WifiCredentialStore::loadFromFile() {
+  JsonSettingsIO::recoverInterruptedSave(WIFI_FILE_JSON, "WCS");
   if (Storage.exists(WIFI_FILE_JSON)) {
     HalFile file;
     if (Storage.openFileForRead("WCS", WIFI_FILE_JSON, file)) {

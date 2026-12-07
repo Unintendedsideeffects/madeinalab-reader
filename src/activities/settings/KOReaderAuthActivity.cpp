@@ -1,7 +1,9 @@
 #include "KOReaderAuthActivity.h"
 
+#include <FontCacheManager.h>
 #include <GfxRenderer.h>
 #include <I18n.h>
+#include <InflateReader.h>
 #include <Logging.h>
 #include <WiFi.h>
 
@@ -10,8 +12,10 @@
 #include "MappedInputManager.h"
 #include "SilentRestart.h"
 #include "activities/network/WifiSelectionActivity.h"
+#include "core/registries/HeapReclaimRegistry.h"
 #include "features/status_overlay/Layout.h"
 #include "fontIds.h"
+#include "network/KOReaderRecovery.h"
 #include "network/background/BackgroundWebServer.h"
 #include "network/background/BackgroundWifiService.h"
 #include "util/TimeSync.h"
@@ -62,6 +66,10 @@ void KOReaderAuthActivity::performAuthentication() {
     if (result == KOReaderSyncClient::OK) {
       state = SUCCESS;
       statusMessage = "Successfully authenticated!";
+    } else if (result == KOReaderSyncClient::LOW_MEMORY && KOReaderRecovery::shouldRecover(resumedFromRecovery, true)) {
+      pendingLowMemoryRecovery.store(true);
+      state = FAILED;
+      errorMessage = KOReaderSyncClient::errorString(result);
     } else {
       state = FAILED;
       errorMessage = KOReaderSyncClient::errorString(result);
@@ -72,6 +80,13 @@ void KOReaderAuthActivity::performAuthentication() {
 
 void KOReaderAuthActivity::onEnter() {
   Activity::onEnter();
+  if (!core::HeapReclaimRegistry::empty()) {
+    core::HeapReclaimRegistry::releaseAll();
+  }
+  if (auto* fcm = renderer.getFontCacheManager()) {
+    fcm->clearCache();
+  }
+  InflateReader::releaseSharedWindow();
 
   // Release both background listeners on the activity thread before starting TLS.
   if (BG_WIFI.isPendingOrRunning()) BG_WIFI.stop(/*keepWifi=*/true);
@@ -166,6 +181,14 @@ void KOReaderAuthActivity::render(RenderLock&&) {
 }
 
 void KOReaderAuthActivity::loop() {
+  if (pendingLowMemoryRecovery.exchange(false)) {
+    const uint8_t profileIndex = static_cast<uint8_t>(KOREADER_STORE.getActiveProfileIndex());
+    const uint32_t identity =
+        KOReaderRecovery::profileIdentity(KOREADER_STORE.getUsername(), KOREADER_STORE.getBaseUrl());
+    LOG_WRN("KOAUTH", "Low heap during auth preflight; rebooting once to recover clean heap");
+    silentRestartToKOReaderAuth(profileIndex, identity);
+    return;
+  }
   if (state == SUCCESS || state == FAILED) {
     if (mappedInput.wasPressed(MappedInputManager::Button::Back) ||
         mappedInput.wasPressed(MappedInputManager::Button::Confirm)) {

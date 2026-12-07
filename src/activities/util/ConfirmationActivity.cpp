@@ -18,14 +18,30 @@ void ConfirmationActivity::onEnter() {
   if (!heading.empty()) {
     safeHeading = renderer.truncatedText(fontId, heading.c_str(), maxWidth, EpdFontFamily::BOLD);
   }
+  bodyLines.clear();
   if (!body.empty()) {
-    safeBody = renderer.truncatedText(fontId, body.c_str(), maxWidth, EpdFontFamily::REGULAR);
+    size_t start = 0;
+    while (start <= body.size() && static_cast<int>(bodyLines.size()) < maxBodyLines) {
+      const size_t newline = body.find('\n', start);
+      const std::string paragraph =
+          body.substr(start, newline == std::string::npos ? std::string::npos : newline - start);
+      if (paragraph.empty()) {
+        bodyLines.emplace_back();
+      } else {
+        const int remaining = maxBodyLines - static_cast<int>(bodyLines.size());
+        const auto wrapped =
+            renderer.wrappedText(fontId, paragraph.c_str(), maxWidth, remaining, EpdFontFamily::REGULAR);
+        bodyLines.insert(bodyLines.end(), wrapped.begin(), wrapped.end());
+      }
+      if (newline == std::string::npos) break;
+      start = newline + 1;
+    }
   }
 
   int totalHeight = 0;
   if (!safeHeading.empty()) totalHeight += lineHeight;
-  if (!safeBody.empty()) totalHeight += lineHeight;
-  if (!safeHeading.empty() && !safeBody.empty()) totalHeight += spacing;
+  totalHeight += static_cast<int>(bodyLines.size()) * lineHeight;
+  if (!safeHeading.empty() && !bodyLines.empty()) totalHeight += spacing;
 
   startY = (renderer.getScreenHeight() - totalHeight) / 2;
 
@@ -44,8 +60,11 @@ void ConfirmationActivity::render(RenderLock&& lock) {
   }
 
   // Draw Body
-  if (!safeBody.empty()) {
-    renderer.drawCenteredText(fontId, currentY, safeBody.c_str(), true, EpdFontFamily::REGULAR);
+  for (const auto& line : bodyLines) {
+    if (!line.empty()) {
+      renderer.drawCenteredText(fontId, currentY, line.c_str(), true, EpdFontFamily::REGULAR);
+    }
+    currentY += lineHeight;
   }
 
   // Draw UI Elements

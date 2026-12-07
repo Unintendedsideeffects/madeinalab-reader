@@ -21,6 +21,8 @@
 #include <ctime>
 #include <vector>
 
+#include "features/image_sleep/PngSleepRenderer.h"
+
 #if ENABLE_READING_STATS
 #include "../reader/BookStatsView.h"
 #endif
@@ -1315,6 +1317,9 @@ void SleepActivity::renderTransparentSleepScreen() const {
   }
 
   hideOverlayBatteryStrip(renderer);
+  if (Storage.exists("/sleep/overlay.png")) {
+    PngSleepRenderer::drawTransparentPng("/sleep/overlay.png", renderer, 0, 0, pageWidth, pageHeight);
+  }
   drawLockIcon(pageWidth / 2, pageHeight - 14);
   displaySleepBuffer(renderer);
 }

@@ -22,6 +22,18 @@ bool KOReaderCredentialStore::saveToFile() const {
 }
 
 bool KOReaderCredentialStore::loadFromFile() {
+  {
+    const std::string tmpPath = std::string(KOREADER_FILE_JSON) + ".tmp";
+    if (Storage.exists(tmpPath.c_str())) {
+      if (!Storage.exists(KOREADER_FILE_JSON)) {
+        if (Storage.rename(tmpPath.c_str(), KOREADER_FILE_JSON)) {
+          LOG_INF("KRS", "Recovered KOReader credentials from interrupted save");
+        }
+      } else {
+        Storage.remove(tmpPath.c_str());
+      }
+    }
+  }
   if (Storage.exists(KOREADER_FILE_JSON)) {
     String json = Storage.readFile(KOREADER_FILE_JSON);
     if (!json.isEmpty()) {

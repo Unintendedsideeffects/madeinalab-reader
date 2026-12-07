@@ -27,6 +27,7 @@ bool OpdsServerStore::saveToFile() const {
 }
 
 bool OpdsServerStore::loadFromFile() {
+  JsonSettingsIO::recoverInterruptedSave(OPDS_FILE_JSON, "OPS");
   if (Storage.exists(OPDS_FILE_JSON)) {
     HalFile file;
     if (Storage.openFileForRead("OPS", OPDS_FILE_JSON, file)) {

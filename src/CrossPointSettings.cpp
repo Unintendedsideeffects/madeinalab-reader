@@ -298,18 +298,7 @@ bool CrossPointSettings::saveToFile() const {
 }
 
 bool CrossPointSettings::loadFromFile() {
-  {
-    // Recover from a save interrupted between remove(settings) and rename(tmp).
-    const std::string tmpPath = std::string(SETTINGS_FILE_JSON) + ".tmp";
-    if (Storage.exists(tmpPath.c_str())) {
-      if (!Storage.exists(SETTINGS_FILE_JSON)) {
-        if (Storage.rename(tmpPath.c_str(), SETTINGS_FILE_JSON))
-          LOG_INF("CPS", "Recovered settings from interrupted save");
-      } else {
-        Storage.remove(tmpPath.c_str());
-      }
-    }
-  }
+  JsonSettingsIO::recoverInterruptedSave(SETTINGS_FILE_JSON, "CPS");
   if (Storage.exists(SETTINGS_FILE_JSON)) {
     HalFile file;
     if (Storage.openFileForRead("CPS", SETTINGS_FILE_JSON, file)) {
@@ -631,6 +620,7 @@ void CrossPointSettings::validateAndClamp() {
   hyphenationEnabled = hyphenationEnabled ? 1 : 0;
   showButtonHints = showButtonHints ? 1 : 0;
   statusBarChapterPageCount = statusBarChapterPageCount ? 1 : 0;
+  stablePageNumbers = stablePageNumbers ? 1 : 0;
   statusBarBookProgressPercentage = statusBarBookProgressPercentage ? 1 : 0;
   statusBarBattery = statusBarBattery ? 1 : 0;
   if (backgroundServerMode >= BACKGROUND_SERVER_MODE_COUNT) backgroundServerMode = BACKGROUND_SERVER_SMART;

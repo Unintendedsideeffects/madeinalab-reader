@@ -153,6 +153,10 @@ class ChapterHtmlSlimParser {
   void flushPendingAnchor();
   void flushPartWordBuffer();
   void setCurrentPageVisibleOffset(uint32_t offset);
+  bool inRuby = false;
+  bool collectingRubyText = false;
+  int rubyStartWordIndex = -1;
+  std::string rubyTextBuffer;
   void makePages();
   void applyBlockFontScale(BlockStyle& blockStyle, const CssStyle& cssStyle, const char* tagName) const;
   void assignBlockFont(BlockStyle& blockStyle) const;

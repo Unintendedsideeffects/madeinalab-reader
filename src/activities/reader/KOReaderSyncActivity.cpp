@@ -1,8 +1,10 @@
 #include "KOReaderSyncActivity.h"
 
+#include <FontCacheManager.h>
 #include <GfxRenderer.h>
 #include <HalStorage.h>
 #include <I18n.h>
+#include <InflateReader.h>
 #include <Logging.h>
 #include <WiFi.h>
 #include <esp_sntp.h>
@@ -20,6 +22,7 @@
 #include "activities/ActivityManager.h"
 #include "activities/network/WifiSelectionActivity.h"
 #include "components/UITheme.h"
+#include "core/registries/HeapReclaimRegistry.h"
 #include "features/status_overlay/Layout.h"
 #include "fontIds.h"
 #include "network/background/BackgroundWebServer.h"
@@ -27,6 +30,16 @@
 #include "util/TimeSync.h"
 
 namespace {
+void reclaimHeapForKoSync(GfxRenderer& renderer) {
+  if (!core::HeapReclaimRegistry::empty()) {
+    core::HeapReclaimRegistry::releaseAll();
+  }
+  if (auto* fcm = renderer.getFontCacheManager()) {
+    fcm->clearCache();
+  }
+  InflateReader::releaseSharedWindow();
+}
+
 void wifiOff() {
   if (esp_sntp_enabled()) {
     esp_sntp_stop();
@@ -238,6 +251,7 @@ void KOReaderSyncActivity::performUpload() {
 
 void KOReaderSyncActivity::onEnter() {
   Activity::onEnter();
+  reclaimHeapForKoSync(renderer);
   ReaderUtils::applyOrientation(renderer, SETTINGS.orientation);
   lockInitialConfirmRelease = mappedInput.isPressed(MappedInputManager::Button::Confirm);
 

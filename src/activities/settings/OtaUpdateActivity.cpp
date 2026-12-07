@@ -1,18 +1,33 @@
 #include "OtaUpdateActivity.h"
 
+#include <FontCacheManager.h>
 #include <GfxRenderer.h>
 #include <I18n.h>
+#include <InflateReader.h>
 #include <Logging.h>
 #include <WiFi.h>
 
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
 #include "activities/network/WifiSelectionActivity.h"
+#include "core/registries/HeapReclaimRegistry.h"
 #include "features/status_overlay/Layout.h"
 #include "fontIds.h"
 #include "network/ota/OtaUpdater.h"
 
 namespace {
+void reclaimHeapForOta(GfxRenderer& renderer, const char* stage) {
+  if (!core::HeapReclaimRegistry::empty()) {
+    core::HeapReclaimRegistry::releaseAll();
+  }
+  if (auto* fcm = renderer.getFontCacheManager()) {
+    fcm->clearCache();
+  }
+  InflateReader::releaseSharedWindow();
+  LOG_DBG("OTA", "Reclaimed caches (%s): free=%u maxAlloc=%u", stage, static_cast<unsigned>(ESP.getFreeHeap()),
+          static_cast<unsigned>(ESP.getMaxAllocHeap()));
+}
+
 String formatOtaByteCount(const size_t bytes) {
   if (bytes >= 1024 * 1024) {
     return String(static_cast<unsigned long>(bytes / (1024 * 1024))) + " MB";
@@ -138,11 +153,14 @@ void OtaUpdateActivity::onWifiSelectionComplete(const bool success) {
   }
   requestUpdate(true);
 
+  reclaimHeapForOta(renderer, "pre-catalog");
   dispatchWorker(OtaWorkerCmd::LOAD_CATALOG);
 }
 
 void OtaUpdateActivity::onEnter() {
   Activity::onEnter();
+
+  reclaimHeapForOta(renderer, "enter");
 
   workerExitRequested.store(false);
   workerHasExited.store(false);
@@ -422,6 +440,7 @@ void OtaUpdateActivity::loop() {
           state = CHECKING_FOR_UPDATE;
         }
         requestUpdate(true);
+        reclaimHeapForOta(renderer, "pre-check");
         dispatchWorker(OtaWorkerCmd::CHECK_UPDATE);
       } else {
         {
@@ -450,6 +469,7 @@ void OtaUpdateActivity::loop() {
       restartAtMs = 0;
       lastUpdaterPercentage = UNINITIALIZED_PERCENTAGE;
       requestUpdate(true);
+      reclaimHeapForOta(renderer, "pre-install");
       dispatchWorker(OtaWorkerCmd::INSTALL_UPDATE);
     }
 

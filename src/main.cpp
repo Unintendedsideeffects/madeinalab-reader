@@ -43,7 +43,9 @@
 #include "activities/RenderLock.h"
 #include "activities/boot_sleep/SleepActivity.h"
 #include "core/OrientationManager.h"
+#include "features/koreader_sync/Registration.h"
 #include "features/terminus_sleep/Registration.h"
+#include "network/KOReaderRecovery.h"
 #if ENABLE_TERMINUS_SLEEP
 #include "features/terminus_sleep/RefreshEvidence.h"
 #include "util/TerminusCredentialStore.h"
@@ -99,6 +101,8 @@ RTC_NOINIT_ATTR uint32_t silentRebootTarget;
 constexpr uint32_t SILENT_REBOOT_MAGIC = 0xC1EAB007;
 constexpr uint32_t SILENT_REBOOT_TARGET_HOME = 0;
 constexpr uint32_t SILENT_REBOOT_TARGET_READER = 1;
+constexpr uint32_t SILENT_REBOOT_TARGET_KOREADER_AUTH = 2;
+RTC_NOINIT_ATTR KOReaderRecovery::Record koReaderRecoveryRecord;
 
 // Latched true once enterDeepSleep() commits to sleeping, before it tears down
 // the current activity. WiFi activities call silentRestart() in onExit() to
@@ -156,6 +160,12 @@ bool silentRestart(uint32_t target) {
 // a freshly defragmented heap. The boot dispatcher routes SILENT_REBOOT_TARGET_READER
 // in setup() (see the silentReboot branch there).
 bool silentRestartToReader() { return silentRestart(SILENT_REBOOT_TARGET_READER); }
+
+bool silentRestartToKOReaderAuth(const uint8_t profileIndex, const uint32_t profileIdentity) {
+  KOReaderRecovery::arm(koReaderRecoveryRecord,
+                        {KOReaderRecoveryOperation::Authenticate, profileIndex, 0, profileIdentity});
+  return silentRestart(SILENT_REBOOT_TARGET_KOREADER_AUTH);
+}
 
 // A network session (or USB power in Smart mode, where the on-charge server owns
 // the radio) still wants the STA association a foreground activity leaves behind.
@@ -784,7 +794,11 @@ void setup() {
     // If we rebooted from a panic/WDT/brownout, go to crash report screen to show the info
     activityManager.goToCrashReport();
   } else if (silentReboot) {
-    if (silentRebootDestination == SILENT_REBOOT_TARGET_READER && !APP_STATE.openEpubPath.empty()) {
+    if (auto recoveryAuth = features::koreader_sync::createRecoveryAuthActivity(
+            renderer, mappedInputManager, koReaderRecoveryRecord,
+            silentRebootDestination == SILENT_REBOOT_TARGET_KOREADER_AUTH)) {
+      activityManager.replaceActivity(std::move(recoveryAuth));
+    } else if (silentRebootDestination == SILENT_REBOOT_TARGET_READER && !APP_STATE.openEpubPath.empty()) {
       const auto path = APP_STATE.openEpubPath;
       APP_STATE.openEpubPath.clear();
       APP_STATE.readerActivityLoadCount++;

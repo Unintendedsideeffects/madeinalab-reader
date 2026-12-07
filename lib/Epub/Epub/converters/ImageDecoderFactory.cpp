@@ -49,29 +49,38 @@ ImageToFramebufferDecoder* ImageDecoderFactory::getDecoder(const std::string& im
     ext = "";
   }
 
-  bool wantJpeg = JpegToFramebufferConverter::supportsFormat(ext);
-  bool wantPng = PngToFramebufferConverter::supportsFormat(ext);
+  const bool extJpeg = JpegToFramebufferConverter::supportsFormat(ext);
+  const bool extPng = PngToFramebufferConverter::supportsFormat(ext);
 #if ENABLE_EPUB_GIF
-  bool wantGif = GifToFramebufferConverter::supportsFormat(ext);
+  const bool extGif = GifToFramebufferConverter::supportsFormat(ext);
 #else
+  const bool extGif = false;
+#endif
+  const SniffedFormat sniffed = sniffImageFormat(imagePath);
+  bool wantJpeg = false;
+  bool wantPng = false;
   bool wantGif = false;
-#endif
-  if (!wantJpeg && !wantPng && !wantGif) {
-    switch (sniffImageFormat(imagePath)) {
-      case SniffedFormat::Jpeg:
-        wantJpeg = true;
-        break;
-      case SniffedFormat::Png:
-        wantPng = true;
-        break;
+  switch (sniffed) {
+    case SniffedFormat::Jpeg:
+      wantJpeg = true;
+      break;
+    case SniffedFormat::Png:
+      wantPng = true;
+      break;
 #if ENABLE_EPUB_GIF
-      case SniffedFormat::Gif:
-        wantGif = true;
-        break;
+    case SniffedFormat::Gif:
+      wantGif = true;
+      break;
 #endif
-      case SniffedFormat::Unknown:
-        break;
-    }
+    case SniffedFormat::Unknown:
+      wantJpeg = extJpeg;
+      wantPng = extPng;
+      wantGif = extGif;
+      break;
+  }
+  if (sniffed != SniffedFormat::Unknown && (extJpeg || extPng || extGif) &&
+      (wantJpeg != extJpeg || wantPng != extPng || wantGif != extGif)) {
+    LOG_WRN("DEC", "Image signature overrides mismatched extension: %s", imagePath.c_str());
   }
 
   if (wantJpeg) {

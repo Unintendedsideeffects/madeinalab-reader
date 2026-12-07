@@ -93,6 +93,7 @@ RecentBook RecentBooksStore::getDataFromBook(std::string path) const {
 
 bool RecentBooksStore::loadFromFile() {
   std::lock_guard<std::mutex> lock(booksMutex);
+  JsonSettingsIO::recoverInterruptedSave(RECENT_BOOKS_FILE_JSON, "RBS");
   if (Storage.exists(RECENT_BOOKS_FILE_JSON)) {
     HalFile file;
     if (Storage.openFileForRead("RBS", RECENT_BOOKS_FILE_JSON, file)) {

@@ -4,6 +4,8 @@
 #include <cstdint>
 #include <cstring>
 
+#include "HighlightTextMatcher.h"
+
 namespace selection {
 namespace {
 
@@ -162,6 +164,14 @@ bool anchorByText(const std::vector<SelWord>& words, const std::string& text, co
       return true;
     }
   }
+  const auto normalized = HighlightTextMatcher::findUnique(text.c_str(), words.size(), [&words](const size_t idx) {
+    return HighlightTextMatcher::Word{words[idx].text.c_str(), false};
+  });
+  if (normalized.found && !normalized.ambiguous) {
+    outLo = static_cast<int>(normalized.start);
+    outHi = static_cast<int>(normalized.end);
+    return true;
+  }
   return false;
 }
 
@@ -187,8 +197,21 @@ bool anchorByTextUnique(const std::vector<SelWord>& words, const std::string& te
       matchCount++;
     }
   }
-  unique = matchCount == 1;
-  return matchCount > 0;
+  if (matchCount > 0) {
+    unique = matchCount == 1;
+    return true;
+  }
+  const auto normalized = HighlightTextMatcher::findUnique(text.c_str(), words.size(), [&words](const size_t idx) {
+    return HighlightTextMatcher::Word{words[idx].text.c_str(), false};
+  });
+  if (normalized.found && !normalized.ambiguous) {
+    outLo = static_cast<int>(normalized.start);
+    outHi = static_cast<int>(normalized.end);
+    unique = true;
+    return true;
+  }
+  unique = false;
+  return false;
 }
 
 bool buildHighlightRuns(const std::vector<SelWord>& words, const int lo, const int hi,

@@ -10,6 +10,7 @@
 
 #include "components/ScreenComponents.h"
 #include "components/UITheme.h"
+#include "features/stardict_dictionary/Registration.h"
 #include "fontIds.h"
 
 DictionaryActivity::DictionaryActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string pageWords,
@@ -41,6 +42,9 @@ void DictionaryActivity::onEnter() {
       }
     }
   }
+  if (dictMissing && features::stardict_dictionary::hasAvailableDictionary()) {
+    dictMissing = false;
+  }
 
   requestUpdate();
 }
@@ -52,7 +56,10 @@ void DictionaryActivity::onExit() {
 }
 
 void DictionaryActivity::lookupWord(const std::string& word) {
-  if (dictMissing || !accessor) {
+  std::string starDictDef;
+  if (features::stardict_dictionary::lookupWord(word, starDictDef)) {
+    currentDefinition = std::move(starDictDef);
+  } else if (dictMissing || !accessor) {
     currentDefinition = tr(STR_DICT_NOT_FOUND);
   } else {
     currentDefinition = DictionaryLookup::lookup(*accessor, word);

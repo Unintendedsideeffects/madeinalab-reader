@@ -63,7 +63,7 @@ class FlashcardsStore {
   static constexpr size_t MAX_PROGRESS_BYTES = 160 * 1024;
   static constexpr size_t MAX_DISCOVERED_DECKS = 64;
 
-  // Storage/model layer adapted from CPR-Vortex: https://github.com/franssjz/cpr-vcodex
+  // Storage/model layer adapted from cpr-vcodex: https://github.com/franssjz/cpr-vcodex
   static std::vector<FlashcardCard> parseCsvDeck(const std::string& csvContent);
   static FlashcardLoadStatus parseCsvDeckBounded(const std::string& csvContent, std::vector<FlashcardCard>& outCards);
   static std::string titleFromPath(const std::string& path);

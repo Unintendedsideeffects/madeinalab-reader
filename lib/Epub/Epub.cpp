@@ -1,5 +1,6 @@
 #include "Epub.h"
 
+#include <ArduinoJson.h>
 #include <FsHelpers.h>
 #include <HalStorage.h>
 #include <HeapGuard.h>
@@ -56,6 +57,45 @@ const char* coverFormatName(ImageConverter::Format format) {
   }
 }
 }  // namespace
+
+void Epub::loadStablePageNumbers() {
+  if (stablePagesLoadAttempted) return;
+  // Optional metadata: leave room for filtered JSON DOM, compact ranges, and reader heap.
+  if (heapguard::freeBytes() < StablePageNumbers::JSON_BUDGET + 32 * 1024 || heapguard::largestBlock() < 12 * 1024) {
+    LOG_DBG("EBP", "Skipping reference pages: low heap");
+    return;
+  }
+  stablePagesLoadAttempted = true;
+  constexpr const char* manifest = "META-INF/x-locations.json";
+  size_t size = 0;
+  if (!getItemSize(manifest, &size) || size == 0 || size > StablePageNumbers::MAX_MANIFEST_BYTES ||
+      getSpineItemsCount() <= 0 || getSpineItemsCount() > static_cast<int>(StablePageNumbers::MAX_SPINES)) {
+    return;
+  }
+  const std::string tmp = cachePath + "/reference-pages.tmp";
+  if (!extractItemToTempFile(this, manifest, tmp)) {
+    Storage.remove(tmp.c_str());
+    return;
+  }
+  HalFile file;
+  if (!Storage.openFileForRead("EBP", tmp.c_str(), file)) {
+    Storage.remove(tmp.c_str());
+    return;
+  }
+  StablePageJsonAllocator allocator;
+  JsonDocument doc(&allocator);
+  JsonDocument filter;
+  StablePageNumbers::configureFilter(filter);
+  const auto error =
+      deserializeJson(doc, file, DeserializationOption::Filter(filter), DeserializationOption::NestingLimit(16));
+  file.close();
+  Storage.remove(tmp.c_str());
+  if (error || !stablePages.load(doc.as<JsonVariantConst>(), static_cast<size_t>(getSpineItemsCount()))) {
+    LOG_DBG("EBP", "Ignoring invalid or oversized reference page metadata");
+  } else {
+    LOG_DBG("EBP", "Loaded stable reference pages");
+  }
+}
 
 bool Epub::findContentOpfFile(std::string* contentOpfFile) const {
   const auto containerPath = "META-INF/container.xml";

@@ -6,6 +6,7 @@
 #include <Logging.h>
 #include <Serialization.h>
 
+#include <algorithm>
 #include <cstring>
 
 #include "Epub/CacheLoadStatus.h"
@@ -35,6 +36,13 @@ bool readBoundedWord(serialization::BufferedReader& reader, std::string& word) {
 }
 }  // namespace
 
+bool TextBlock::hasRuby() const {
+  for (const auto& ruby : rubyTexts) {
+    if (!ruby.empty()) return true;
+  }
+  return false;
+}
+
 void TextBlock::render(const GfxRenderer& renderer, const int sectionFontId, const int x, const int y) const {
   // Focus annotations are optional: empty vectors mean no word in this block has a split.
   // When present, they must be sized in lockstep with words[].
@@ -50,8 +58,32 @@ void TextBlock::render(const GfxRenderer& renderer, const int sectionFontId, con
   const bool scanning = renderer.isFontCacheScanning();
   const int fontId = blockStyle.resolvedFontId(sectionFontId);
   const int ascender = renderer.getFontAscenderSize(fontId);
+  const int rubyShift = getRubyShift(ascender);
+  size_t rubyGroupEnd = 0;
+  int rubyGroupBaseShift = 0;
   for (size_t i = 0; i < words.size(); i++) {
-    const int wordX = wordXpos[i] + x;
+    int rubyX = 0;
+    bool drawRuby = false;
+    if (i >= rubyGroupEnd) {
+      rubyGroupEnd = i;
+      rubyGroupBaseShift = 0;
+      if (i < rubyTexts.size() && !rubyTexts[i].empty() && (wordStyles[i] & EpdFontFamily::RUBY_CONTINUE) == 0) {
+        size_t count = 1;
+        int baseWidth = renderer.getTextAdvanceX(fontId, words[i].c_str(), wordStyles[i]);
+        while (i + count < words.size() && (wordStyles[i + count] & EpdFontFamily::RUBY_CONTINUE) != 0) {
+          baseWidth += renderer.getTextAdvanceX(fontId, words[i + count].c_str(), wordStyles[i + count]);
+          ++count;
+        }
+        const int rubyWidth = renderer.getTextAdvanceX(fontId, rubyTexts[i].c_str(), EpdFontFamily::SUP);
+        rubyGroupBaseShift = std::max(0, rubyWidth - baseWidth) / 2;
+        rubyGroupEnd = i + count;
+        rubyX = wordXpos[i] + x + (rubyWidth < baseWidth ? (baseWidth - rubyWidth) / 2 : 0);
+        rubyX = std::max(0, std::min(rubyX, renderer.getScreenWidth() - rubyWidth));
+        drawRuby = true;
+      }
+    }
+
+    const int wordX = wordXpos[i] + x + rubyGroupBaseShift;
     const EpdFontFamily::Style currentStyle = wordStyles[i];
     const auto baseDir = static_cast<BidiUtils::BidiBaseDir>(
         BidiUtils::detectParagraphLevel(words[i].c_str(), blockStyle.isRtl ? 1 : 0));
@@ -61,7 +93,10 @@ void TextBlock::render(const GfxRenderer& renderer, const int sectionFontId, con
     // no 50% scaling is applied). Offsets are relative to the full-size ascender:
     //   SUP: raise by 40% of ascender — sits clearly above the cap-height
     //   SUB: lower by 25% of ascender — descends below baseline without clashing with ascenders below
-    int wordY = y;
+    int wordY = y + rubyShift;
+    if (drawRuby) {
+      renderer.drawText(fontId, rubyX, wordY - ascender, rubyTexts[i].c_str(), true, EpdFontFamily::SUP);
+    }
     if ((currentStyle & EpdFontFamily::SUP) != 0) {
       wordY -= ascender * 2 / 5;
     } else if ((currentStyle & EpdFontFamily::SUB) != 0) {
@@ -171,6 +206,13 @@ bool TextBlock::serialize(serialization::BufferedWriter& file) const {
     for (auto b : wordFocusBoundary) serialization::writePod(file, b);
     for (auto sx : wordFocusSuffixX) serialization::writePod(file, sx);
   }
+  const uint8_t hasRubyAnnotations = hasRuby() ? 1 : 0;
+  serialization::writePod(file, hasRubyAnnotations);
+  if (hasRubyAnnotations != 0) {
+    for (size_t i = 0; i < words.size(); ++i) {
+      serialization::writeString(file, i < rubyTexts.size() ? rubyTexts[i] : std::string());
+    }
+  }
 
   // Style (alignment + margins/padding/indent)
   serialization::writePod(file, blockStyle.alignment);
@@ -268,6 +310,21 @@ std::unique_ptr<TextBlock> TextBlock::deserialize(serialization::BufferedReader&
       }
     }
   }
+  uint8_t hasRubyAnnotations = 0;
+  if (!serialization::readPod(file, hasRubyAnnotations) || hasRubyAnnotations > 1) {
+    LOG_ERR("TXB", "Deserialization failed: invalid ruby metadata");
+    return nullptr;
+  }
+  std::vector<std::string> rubyTexts;
+  if (hasRubyAnnotations) {
+    rubyTexts.resize(wc);
+    for (auto& rt : rubyTexts) {
+      if (!readBoundedWord(file, rt)) {
+        LOG_ERR("TXB", "Deserialization failed: invalid ruby payload");
+        return nullptr;
+      }
+    }
+  }
 
   // Style (alignment + margins/padding/indent)
   if (!serialization::readPod(file, blockStyle.alignment) ||
@@ -283,8 +340,9 @@ std::unique_ptr<TextBlock> TextBlock::deserialize(serialization::BufferedReader&
     return nullptr;
   }
 
-  auto* tb = new (std::nothrow) TextBlock(std::move(words), std::move(wordXpos), std::move(wordStyles),
-                                          std::move(wordFocusBoundary), std::move(wordFocusSuffixX), blockStyle);
+  auto* tb = new (std::nothrow)
+      TextBlock(std::move(words), std::move(wordXpos), std::move(wordStyles), std::move(wordFocusBoundary),
+                std::move(wordFocusSuffixX), blockStyle, std::move(rubyTexts));
   if (!tb) {
     LOG_ERR("TXB", "OOM: TextBlock");
     cacheload::markOutOfMemory();

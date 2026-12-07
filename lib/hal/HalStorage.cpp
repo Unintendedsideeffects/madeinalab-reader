@@ -8,12 +8,44 @@
 #include <freertos/task.h>
 
 #include <cassert>
+#include <ctime>
 
 #define SDCard SDCardManager::getInstance()
 
 HalStorage HalStorage::instance;
 
 namespace {
+constexpr time_t kMinValidEpoch = 1700000000;  // 2023-11-14 UTC
+
+void sdFatDateTimeCallback(uint16_t* date, uint16_t* timeOut, uint8_t* ms10) {
+  const time_t now = std::time(nullptr);
+  if (now < kMinValidEpoch) {
+    *date = FS_DATE(2026, 1, 1);
+    *timeOut = FS_TIME(0, 0, 0);
+    *ms10 = 0;
+    return;
+  }
+  tm localTime = {};
+  if (localtime_r(&now, &localTime) == nullptr) {
+    *date = FS_DATE(2026, 1, 1);
+    *timeOut = FS_TIME(0, 0, 0);
+    *ms10 = 0;
+    return;
+  }
+  const int year = localTime.tm_year + 1900;
+  if (year < 1980 || year > 2107) {
+    *date = FS_DATE(2026, 1, 1);
+    *timeOut = FS_TIME(0, 0, 0);
+    *ms10 = 0;
+    return;
+  }
+  *date = FS_DATE(static_cast<uint16_t>(year), static_cast<uint8_t>(localTime.tm_mon + 1),
+                  static_cast<uint8_t>(localTime.tm_mday));
+  *timeOut = FS_TIME(static_cast<uint8_t>(localTime.tm_hour), static_cast<uint8_t>(localTime.tm_min),
+                     static_cast<uint8_t>(localTime.tm_sec));
+  *ms10 = (localTime.tm_sec & 1) ? 100 : 0;
+}
+
 void appendDeveloperLogLineToStorage(const char* message, const size_t length) {
   if (message == nullptr || length == 0 || !Storage.ready() || HalStorage::storageMutexHeldByCurrentTask()) {
     return;
@@ -46,6 +78,7 @@ HalStorage::HalStorage() {
 bool HalStorage::begin() {
   const bool ready = SDCard.begin();
   if (ready) {
+    FsDateTime::setCallback(sdFatDateTimeCallback);
     setDeveloperLogAppendFn(appendDeveloperLogLineToStorage);
   }
   return ready;

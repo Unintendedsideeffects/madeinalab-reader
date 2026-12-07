@@ -86,6 +86,36 @@ std::string normalisePath(const std::string& path) {
   return result;
 }
 
+bool naturalLess(std::string_view a, std::string_view b) {
+  size_t i = 0;
+  size_t j = 0;
+  while (i < a.size() && j < b.size()) {
+    const unsigned char ca = static_cast<unsigned char>(a[i]);
+    const unsigned char cb = static_cast<unsigned char>(b[j]);
+    if (std::isdigit(ca) && std::isdigit(cb)) {
+      while (i < a.size() && a[i] == '0') ++i;
+      while (j < b.size() && b[j] == '0') ++j;
+      size_t len1 = 0;
+      size_t len2 = 0;
+      while (i + len1 < a.size() && std::isdigit(static_cast<unsigned char>(a[i + len1]))) ++len1;
+      while (j + len2 < b.size() && std::isdigit(static_cast<unsigned char>(b[j + len2]))) ++len2;
+      if (len1 != len2) return len1 < len2;
+      for (size_t k = 0; k < len1; ++k) {
+        if (a[i + k] != b[j + k]) return a[i + k] < b[j + k];
+      }
+      i += len1;
+      j += len2;
+    } else {
+      const int la = std::tolower(ca);
+      const int lb = std::tolower(cb);
+      if (la != lb) return la < lb;
+      ++i;
+      ++j;
+    }
+  }
+  return i == a.size() && j < b.size();
+}
+
 void sortFileList(std::vector<std::string>& strs) {
   std::sort(begin(strs), end(strs), [](const std::string& str1, const std::string& str2) {
     // Directories first

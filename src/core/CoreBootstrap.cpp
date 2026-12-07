@@ -9,7 +9,9 @@
 #include "features/claude_bridge/Registration.h"
 #include "features/dark_mode/Registration.h"
 #include "features/epub/Registration.h"
+#include "features/favorites_app/Registration.h"
 #include "features/focus_reading/Registration.h"
+#include "features/if_found_screen/Registration.h"
 #include "features/koreader_sync/Registration.h"
 #include "features/lua_plugins/Registration.h"
 #include "features/lyra_theme/Registration.h"
@@ -17,8 +19,10 @@
 #include "features/minimal_theme/Registration.h"
 #include "features/ota_updates/Registration.h"
 #include "features/pokemon_party/Registration.h"
+#include "features/reading_stats_extended/Registration.h"
 #include "features/remote_keyboard_input/Registration.h"
 #include "features/sd_web_plugins/Registration.h"
+#include "features/stardict_dictionary/Registration.h"
 #include "features/status_overlay/Registration.h"
 #include "features/terminus_sleep/Registration.h"
 #include "features/todo_planner/Registration.h"
@@ -68,6 +72,10 @@ void registerFeatureModules() {
   features::ble_wifi_provisioning::registerFeature();
   features::visual_cover_picker::registerFeature();
   features::status_overlay::registerFeature();
+  features::if_found_screen::registerFeature();
+  features::favorites_app::registerFeature();
+  features::reading_stats_extended::registerFeature();
+  features::stardict_dictionary::registerFeature();
 
   gFeatureRegistrationsInitialized = true;
 }

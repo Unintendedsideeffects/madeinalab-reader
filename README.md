@@ -21,7 +21,7 @@
 </p>
 
 Made in a Lab is a fork of [CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader). It tracks upstream,
-includes features from [CrossInk](https://github.com/uxjulia/CrossInk) and cpr-vortex, and adds its own. Every feature is a compile-time flag,
+includes features from [CrossInk](https://github.com/uxjulia/CrossInk) and [cpr-vcodex](https://github.com/franssjz/cpr-vcodex), and adds its own. Every feature is a compile-time flag,
 so a build only contains what you pick. The firmware is experimental. Some features are marked work in progress.
 
 ## Features
@@ -31,8 +31,8 @@ Grouped by where each feature comes from. Sizes, descriptions and status are in 
 | Origin | Features |
 |---|---|
 | **CrossPoint** (upstream) | EPUB, XTC, hyphenation, book images, EPUB GIF images, dictionary lookup, dark mode, Lyra theme, Bookerly / Noto Sans / OpenDyslexic fonts, user fonts, OPDS, KOReader sync, OTA updates, web Wi‑Fi setup, PNG/JPEG sleep images, BLE page turner |
-| **CrossInk** | Minimal theme, focus reading, guide dots, reading stats, Bitter / Chare Ink / Lexend Deca fonts |
-| **cpr-vortex** | Anki flashcards, OPDS catalog support |
+| **CrossInk** | Minimal theme, focus reading, guide dots, Bitter / Chare Ink / Lexend Deca fonts |
+| **cpr-vcodex** | Anki flashcards, reading stats, extended reading analytics, StarDict multi-dictionary, If Found screen, Favorites app, Ruby annotations, Turkish hyphenation, stable page numbers, transparent PNG sleep overlays |
 | **Made in a Lab** | Visual covers home, Books tab, Flow theme, global landscape, per-book settings, text selection, annotations, Markdown / Obsidian vaults, notes, todo planner, home media picker, background server, smart network sessions, BLE Wi‑Fi provisioning, remote control and keyboard input, SD web plugins, Lua plugins, integrations (portal pairing, OPDS and KOReader sync setup), Wi‑Fi clock, Roman clock / Haiku clock / Terminus sleep screens, web wallpaper, Pokémon party and wallpaper, Claude Code questions |
 
 ## Install
@@ -68,7 +68,7 @@ Pull requests go to `main-lab`. See [docs/contributing](docs/contributing/README
 ## Credits and license
 
 Built on [CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader), with features from
-[CrossInk](https://github.com/uxjulia/CrossInk) and cpr-vortex.
+[CrossInk](https://github.com/uxjulia/CrossInk) and [cpr-vcodex](https://github.com/franssjz/cpr-vcodex) (MIT).
 The Pokédex plugin is based on [BOOX-Pokedex-Wallpaper-Generator](https://github.com/m86-tech/BOOX-Pokedex-Wallpaper-Generator).
 Not affiliated with Xteink.
 
