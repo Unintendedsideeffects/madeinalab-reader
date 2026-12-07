@@ -281,6 +281,7 @@ bool FeatureModules::supportsSettingAction(const SettingAction action) {
     case SettingAction::KOReaderSync:
     case SettingAction::OPDSBrowser:
     case SettingAction::CheckForUpdates:
+    case SettingAction::IfFound:
       return core::SettingsActionRegistry::isSupported(action);
     case SettingAction::PokemonParty:
       return hasCapability(Capability::PokemonParty);

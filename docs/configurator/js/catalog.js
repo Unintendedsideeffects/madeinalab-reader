@@ -371,6 +371,11 @@ export const CATEGORIES = [
         desc: "Answer Claude Code multiple-choice questions from the device",
       },
       {
+        id: "if_found_screen",
+        name: "If Found Screen",
+        desc: "Owner contact screen read from /if_found.txt with web API editor",
+      },
+      {
         id: "ota_updates",
         name: "OTA Updates",
         desc: "Over-the-air firmware updates over Wi-Fi",

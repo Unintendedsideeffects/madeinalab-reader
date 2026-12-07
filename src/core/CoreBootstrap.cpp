@@ -10,6 +10,7 @@
 #include "features/dark_mode/Registration.h"
 #include "features/epub/Registration.h"
 #include "features/focus_reading/Registration.h"
+#include "features/if_found_screen/Registration.h"
 #include "features/koreader_sync/Registration.h"
 #include "features/lua_plugins/Registration.h"
 #include "features/lyra_theme/Registration.h"
@@ -68,6 +69,7 @@ void registerFeatureModules() {
   features::ble_wifi_provisioning::registerFeature();
   features::visual_cover_picker::registerFeature();
   features::status_overlay::registerFeature();
+  features::if_found_screen::registerFeature();
 
   gFeatureRegistrationsInitialized = true;
 }

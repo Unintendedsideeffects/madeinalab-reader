@@ -38,6 +38,7 @@ enum class SettingAction {
 #endif
   BackupSettings,
   RestoreSettings,
+  IfFound,
 };
 
 struct SettingInfo {

@@ -1056,6 +1056,24 @@ features:
     owner: ''
     category: ''
     user_selectable: true
+  if_found_screen:
+    macro: ENABLE_IF_FOUND_SCREEN
+    origin: cpr-vcodex
+    label: If Found Screen
+    description: Owner contact screen read from /if_found.txt with web API editor
+    estimated_size_kib: 6
+    implemented: true
+    stable: true
+    requires_all: []
+    requires_any: []
+    conflicts: []
+    recommends: []
+    default: 0
+    track_override: true
+    in_catalog: true
+    owner: ''
+    category: ''
+    user_selectable: true
 profiles:
   lean:
     description: Core reader only (~1.7MB, maximum flash headroom)
@@ -1144,6 +1162,7 @@ profiles:
       guide_dots: true
       global_landscape: true
       dictionary_lookup: true
+      if_found_screen: true
 compile:
   catalog_order:
     - bookerly_fonts
@@ -1196,6 +1215,7 @@ compile:
     - remote_keyboard_input
     - global_status_bar
     - global_landscape
+    - if_found_screen
     - wifi_clock
     - roman_clock_sleep
     - haiku_clock_sleep
