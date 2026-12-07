@@ -18,13 +18,14 @@ constexpr size_t kDefaultRxBytes = 256;  // Arduino HWCDC::begin default
 constexpr uint32_t kTimeoutMs = 10000;
 constexpr uint32_t kHeadroomBytes = heapguard::kCriticalFloorBytes;
 
-bool readExact(HWCDC& serial, uint8_t* bytes, size_t count) {
+bool readExact(HWCDC& serial, uint8_t* bytes, size_t count, bool watched) {
   uint32_t lastInput = millis();
   while (count != 0) {
     if (!serial || millis() - lastInput >= kTimeoutMs) return false;
     const size_t read = serial.read(bytes, count);
     if (read > count) return false;  // HWCDC returns size_t(-1) without an RX queue.
     if (read == 0) {
+      if (watched) esp_task_wdt_reset();
       delay(1);
       continue;
     }
@@ -52,11 +53,11 @@ const char* receiveFrames(HWCDC& serial, const Manifest& manifest, const OtaFlas
     if (watched) esp_task_wdt_reset();
     Header header;
     const auto rxStart = micros();
-    if (!readExact(serial, header.data(), header.size())) return "header-timeout";
+    if (!readExact(serial, header.data(), header.size(), watched)) return "header-timeout";
     const auto frame = transfer.inspectHeader(header);
     if (frame == BinaryTransfer::Frame::Abort) return "aborted";
     if (frame != BinaryTransfer::Frame::Data) return "frame-length";
-    if (!readExact(serial, buffer, size)) return "payload-timeout";
+    if (!readExact(serial, buffer, size, watched)) return "payload-timeout";
     rxUs += micros() - rxStart;
     if (!transfer.acceptPayload(header, buffer)) return "frame-crc";
     if (mbedtls_sha256_update_ret(&sha, buffer, size) != 0) return "hash-update";
@@ -96,7 +97,17 @@ bool receiveBinaryImage(HWCDC& serial, const Manifest& manifest, const OtaFlashO
   uint32_t flashUs = 0;
   const char* error = flash.begin(flash.ctx) ? receiveFrames(serial, manifest, flash, buffer.get(), rxUs, flashUs)
                                              : otaFlashOpsState(flash.ctx)->lastError;
-  if (error) flash.abort(flash.ctx);
+  if (error) {
+    flash.abort(flash.ctx);
+    // Discard any tail of the rejected binary frame before returning to text commands.
+    const auto started = millis();
+    auto lastInput = started;
+    while (serial && millis() - started < 250 && millis() - lastInput < 25) {
+      const auto count = serial.read(buffer.get(), kFrameBytes);
+      if (count > 0) lastInput = millis();
+      delay(1);
+    }
+  }
   serial.setRxBufferSize(kDefaultRxBytes);
   if (error) {
     serial.printf("OTA_FAST_ERR:%s\n", error);

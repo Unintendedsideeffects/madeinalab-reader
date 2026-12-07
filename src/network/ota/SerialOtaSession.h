@@ -27,6 +27,13 @@ struct SerialOtaHandleResult {
 
 using SerialOtaReplyFn = void (*)(void* ctx, const char* line);
 
+struct SerialOtaProfile {
+  unsigned long (*clock)();
+  unsigned long decodeUs = 0;
+  unsigned long flashUs = 0;
+  unsigned long replyUs = 0;
+};
+
 class SerialOtaSession {
  public:
   static constexpr unsigned long kIdleTimeoutMs = 30000;
@@ -36,7 +43,7 @@ class SerialOtaSession {
   unsigned long lastActivityMs() const { return lastActivityMs_; }
 
   SerialOtaHandleResult handleCommand(const String& cmd, const OtaFlashOps& ops, unsigned long nowMs,
-                                      SerialOtaReplyFn emitReply, void* replyCtx);
+                                      SerialOtaReplyFn emitReply, void* replyCtx, SerialOtaProfile* profile = nullptr);
 
   bool checkIdleTimeout(const OtaFlashOps& ops, unsigned long nowMs);
 
