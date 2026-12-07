@@ -233,6 +233,11 @@ class EpubReaderActivity final : public Activity {
   // multi-second chapter build when the reader is actively turning pages.
   [[nodiscard]] bool inputIsPending() const;
 
+  std::vector<std::string> endOfBookNextBooks;
+  int endOfBookSelectedIndex = 0;
+  bool endOfBookLoaded = false;
+  void ensureEndOfBookSuggestions();
+
   bool pendingCoverThumbBake_ = false;
   unsigned long lastReaderInputMs_ = 0;
   void queueCoverThumbBakeIfIdle();

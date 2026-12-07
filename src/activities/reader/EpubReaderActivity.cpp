@@ -85,6 +85,7 @@
 #include "network/background/BackgroundWifiService.h"
 #include "util/CoverThumbHeapPolicy.h"
 #include "util/CoverThumbSizes.h"
+#include "util/NextBookFinder.h"
 #include "util/RecentBooksStore.h"
 #include "util/ScreenshotUtil.h"
 
@@ -710,6 +711,35 @@ void EpubReaderActivity::loop() {
     mappedInput.consumeReaderDualSideConfirmRelease();
     executeLongPressMenuAction();
     return;
+  }
+
+  if (currentSpineIndex > 0 && currentSpineIndex >= epub->getSpineItemsCount()) {
+    ensureEndOfBookSuggestions();
+    if (!endOfBookNextBooks.empty()) {
+      const int totalRows = static_cast<int>(endOfBookNextBooks.size()) + 1;
+      if (mappedInput.wasReleased(MappedInputManager::Button::Up)) {
+        endOfBookSelectedIndex = (endOfBookSelectedIndex + totalRows - 1) % totalRows;
+        requestUpdate();
+        return;
+      }
+      if (mappedInput.wasReleased(MappedInputManager::Button::Down)) {
+        endOfBookSelectedIndex = (endOfBookSelectedIndex + 1) % totalRows;
+        requestUpdate();
+        return;
+      }
+      if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+        if (endOfBookSelectedIndex < static_cast<int>(endOfBookNextBooks.size())) {
+          const std::string folder = FsHelpers::extractFolderPath(epub->getPath());
+          std::string nextPath = folder;
+          if (!nextPath.empty() && nextPath.back() != '/') nextPath += '/';
+          nextPath += endOfBookNextBooks[static_cast<size_t>(endOfBookSelectedIndex)];
+          activityManager.goToReader(nextPath);
+        } else {
+          onGoHome();
+        }
+        return;
+      }
+    }
   }
 
   auto [prevTriggered, nextTriggered, fromSideBtn] = ReaderUtils::detectPageTurn(mappedInput);
@@ -1790,8 +1820,38 @@ void EpubReaderActivity::render(RenderLock&& lock) {
 
   // Show end of book screen
   if (currentSpineIndex == spineItemsCount) {
+    ensureEndOfBookSuggestions();
     renderer.clearScreen();
-    renderer.drawCenteredText(UI_12_FONT_ID, 300, tr(STR_END_OF_BOOK), true, EpdFontFamily::BOLD);
+    if (endOfBookNextBooks.empty()) {
+      renderer.drawCenteredText(UI_12_FONT_ID, 300, tr(STR_END_OF_BOOK), true, EpdFontFamily::BOLD);
+    } else {
+      const int top = features::status_overlay::topInset();
+      renderer.drawCenteredText(UI_12_FONT_ID, 80 + top, tr(STR_END_OF_BOOK), true, EpdFontFamily::BOLD);
+      const int listStartY = 160 + top;
+      const int rowH = 44;
+      const int marginX = 24;
+      const int maxW = renderer.getScreenWidth() - marginX * 2;
+      const int totalRows = static_cast<int>(endOfBookNextBooks.size()) + 1;
+      for (int i = 0; i < totalRows; ++i) {
+        std::string label;
+        if (i < static_cast<int>(endOfBookNextBooks.size())) {
+          label = endOfBookNextBooks[static_cast<size_t>(i)];
+          const auto dot = label.rfind('.');
+          if (dot != std::string::npos) label.resize(dot);
+        } else {
+          label = tr(STR_HOME);
+        }
+        const int y = listStartY + i * rowH;
+        const bool selected = (i == endOfBookSelectedIndex);
+        if (selected) {
+          renderer.fillRect(marginX - 8, y - 4, maxW + 16, rowH - 6, true);
+        }
+        const std::string trunc = renderer.truncatedText(UI_10_FONT_ID, label.c_str(), maxW);
+        renderer.drawText(UI_10_FONT_ID, marginX, y + 6, trunc.c_str(), !selected);
+      }
+      const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_SELECT), "", "");
+      GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+    }
     renderer.displayBuffer();
     automaticPageTurnActive = false;
     showPendingSyncSaveError();
@@ -3123,6 +3183,13 @@ void EpubReaderActivity::renderAnnotations(const Page& page, const int marginLef
 }
 #endif  // ENABLE_ANNOTATIONS
 #endif  // ENABLE_TEXT_SELECTION
+
+void EpubReaderActivity::ensureEndOfBookSuggestions() {
+  if (endOfBookLoaded || !epub) return;
+  endOfBookNextBooks = NextBookFinder::findNextBooks(epub->getPath(), 3);
+  endOfBookSelectedIndex = 0;
+  endOfBookLoaded = true;
+}
 
 void EpubReaderActivity::showLoadingPopupTrampoline(void* ctx) {
   const auto* const self = static_cast<EpubReaderActivity*>(ctx);
