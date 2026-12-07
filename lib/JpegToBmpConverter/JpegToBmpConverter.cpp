@@ -13,6 +13,7 @@
 #include <cstring>
 
 #include "BitmapHelpers.h"
+#include "JpegScalePolicy.h"
 
 // ============================================================================
 // IMAGE PROCESSING OPTIONS - Toggle these to test different configurations
@@ -216,15 +217,16 @@ struct BmpConvertCtx {
   uint32_t smoothScaleX_fp;
   uint32_t smoothScaleY_fp;
 
-  // Accumulates one MCU row (up to MAX_MCU_HEIGHT source rows × srcWidth pixels)
+  // Accumulates one MCU row (up to maxMcuHeight source rows × srcWidth pixels)
   // Filled column-by-column as JPEGDEC callbacks arrive for the same MCU row
+  int maxMcuHeight;
   std::unique_ptr<uint8_t[]> mcuBuf;
 
   // Y-axis area averaging accumulators (needsScaling only)
   int currentOutY;
   uint32_t nextOutY_srcStart;  // 16.16 fixed-point boundary for the next output row
   std::unique_ptr<uint32_t[]> rowAccum;
-  std::unique_ptr<uint32_t[]> rowCount;
+  std::unique_ptr<uint16_t[]> rowCount;
 
   int smoothNextOutY;
   int smoothPrevY;
@@ -425,7 +427,7 @@ int bmpDrawCallback(JPEGDRAW* pDraw) {
   }
 
   // Copy block pixels into MCU row buffer
-  for (int r = 0; r < blockH && r < MAX_MCU_HEIGHT; r++) {
+  for (int r = 0; r < blockH && r < ctx->maxMcuHeight; r++) {
     const int copyW = (blockX + validW <= ctx->srcWidth) ? validW : (ctx->srcWidth - blockX);
     if (copyW <= 0) continue;
     memcpy(ctx->mcuBuf.get() + r * ctx->srcWidth + blockX, pixels + r * stride, copyW);
@@ -437,7 +439,7 @@ int bmpDrawCallback(JPEGDRAW* pDraw) {
   // Process each complete source row in this MCU row. mcuBuf only holds
   // MAX_MCU_HEIGHT rows and the copy loop above clamps to that, so the read
   // must clamp to the same bound — srcHeight bounds the image, not the buffer.
-  const int endRow = blockY + std::min(blockH, MAX_MCU_HEIGHT);
+  const int endRow = blockY + std::min(blockH, ctx->maxMcuHeight);
 
   for (int y = blockY; y < endRow && y < ctx->srcHeight; y++) {
     const uint8_t* srcRow = ctx->mcuBuf.get() + (y - blockY) * ctx->srcWidth;
@@ -473,7 +475,7 @@ int bmpDrawCallback(JPEGDRAW* pDraw) {
         ctx->nextOutY_srcStart = static_cast<uint32_t>(ctx->currentOutY + 1) * ctx->scaleY_fp;
         if (srcY_fp >= ctx->nextOutY_srcStart) continue;
         memset(ctx->rowAccum.get(), 0, ctx->outWidth * sizeof(uint32_t));
-        memset(ctx->rowCount.get(), 0, ctx->outWidth * sizeof(uint32_t));
+        memset(ctx->rowCount.get(), 0, ctx->outWidth * sizeof(uint16_t));
       }
     }
   }
@@ -585,9 +587,22 @@ bool JpegToBmpConverter::jpegFileToBmpStreamInternal(HalFile& jpegFile, Print& b
     }
   }
 
-  const int effectiveSrcW = progressive ? (srcWidth + 7) / 8 : srcWidth;
-  const int effectiveSrcH = progressive ? (srcHeight + 7) / 8 : srcHeight;
-  const int decodeFlags = progressive ? JPEG_SCALE_EIGHTH : 0;
+  const jpegscale::DecodePlan decodePlan =
+      jpegscale::chooseDecodePlan(srcWidth, srcHeight, targetWidth, targetHeight, crop, progressive);
+  const int effectiveSrcW = decodePlan.effectiveSrcW;
+  const int effectiveSrcH = decodePlan.effectiveSrcH;
+  int decodeFlags = 0;
+  if (decodePlan.scaleDenom == 8) {
+    decodeFlags = JPEG_SCALE_EIGHTH;
+  } else if (decodePlan.scaleDenom == 4) {
+    decodeFlags = JPEG_SCALE_QUARTER;
+  } else if (decodePlan.scaleDenom == 2) {
+    decodeFlags = JPEG_SCALE_HALF;
+  }
+  if (decodePlan.scaleDenom > 1) {
+    LOG_DBG("JPG", "Decode-time 1/%d scale: %dx%d -> %dx%d (maxMcuH=%d)", decodePlan.scaleDenom, srcWidth, srcHeight,
+            effectiveSrcW, effectiveSrcH, decodePlan.maxMcuHeight);
+  }
 
   int outWidth = effectiveSrcW;
   int outHeight = effectiveSrcH;
@@ -651,9 +666,10 @@ bool JpegToBmpConverter::jpegFileToBmpStreamInternal(HalFile& jpegFile, Print& b
   ctx.smoothPrevY = -1;
   ctx.error = false;
 
-  // MCU row buffer: MAX_MCU_HEIGHT rows × srcWidth columns of grayscale
+  // MCU row buffer: maxMcuHeight rows × effectiveSrcW columns of grayscale
   // Cover decoding is optional/luxury; refuse on low heap
-  const size_t mcuBufSize = MAX_MCU_HEIGHT * effectiveSrcW;
+  ctx.maxMcuHeight = decodePlan.maxMcuHeight;
+  const size_t mcuBufSize = static_cast<size_t>(ctx.maxMcuHeight) * static_cast<size_t>(effectiveSrcW);
   if (!heapguard::canAllocate(mcuBufSize, heapguard::kCriticalFloorBytes)) {
     LOG_ERR("JPG", "Skipping cover: low heap for MCU buffer (%zu bytes)", mcuBufSize);
     return false;
@@ -661,7 +677,7 @@ bool JpegToBmpConverter::jpegFileToBmpStreamInternal(HalFile& jpegFile, Print& b
 
   ctx.mcuBuf = makeUniqueNoThrow<uint8_t[]>(mcuBufSize);
   if (!ctx.mcuBuf) {
-    LOG_ERR("JPG", "OOM: MCU buffer (%d bytes)", MAX_MCU_HEIGHT * effectiveSrcW);
+    LOG_ERR("JPG", "OOM: MCU buffer (%zu bytes)", mcuBufSize);
     return false;
   }
   memset(ctx.mcuBuf.get(), 0, mcuBufSize);
@@ -691,14 +707,14 @@ bool JpegToBmpConverter::jpegFileToBmpStreamInternal(HalFile& jpegFile, Print& b
             outHeight, static_cast<unsigned>(smoothRowsBytes));
   } else if (needsScaling) {
     // Scaling buffers are optional; refuse on low heap
-    const size_t scalingBufSize = outWidth * 4 + outWidth * 4;
+    const size_t scalingBufSize = static_cast<size_t>(outWidth) * (sizeof(uint32_t) + sizeof(uint16_t));
     if (!heapguard::canAllocate(scalingBufSize, heapguard::kCriticalFloorBytes)) {
       LOG_ERR("JPG", "Skipping cover scaling: low heap (%zu bytes)", scalingBufSize);
       return false;
     }
 
     ctx.rowAccum = makeUniqueNoThrow<uint32_t[]>(outWidth);
-    ctx.rowCount = makeUniqueNoThrow<uint32_t[]>(outWidth);
+    ctx.rowCount = makeUniqueNoThrow<uint16_t[]>(outWidth);
     if (!ctx.rowAccum || !ctx.rowCount) {
       LOG_ERR("JPG", "OOM: scaling buffers");
       return false;
@@ -748,10 +764,6 @@ bool JpegToBmpConverter::jpegFileToBmpStreamInternal(HalFile& jpegFile, Print& b
   jpeg->setUserPointer(&ctx);
 
   rc = jpeg->decode(0, 0, decodeFlags);
-
-  if (rc == 1 && ctx.smoothUpscale && !ctx.error) {
-    finishSmoothUpscale(&ctx);
-  }
 
   if (rc == 1 && ctx.smoothUpscale && !ctx.error) {
     finishSmoothUpscale(&ctx);
