@@ -170,8 +170,10 @@ void fillPerspectiveSilhouette(const GfxRenderer& renderer, int x, int y, int wi
   for (int dx = 0; dx < width; ++dx) {
     const int columnHeight = (width <= 1) ? leftHeight : (leftHeight + ((rightHeight - leftHeight) * dx) / (width - 1));
     const int top = y + (maxHeight - columnHeight) / 2;
-    renderer.fillRect(x + dx, top, 1, columnHeight, true);
+    const int whiteBand = columnHeight / 3;
+    renderer.fillRect(x + dx, top + whiteBand, 1, columnHeight - whiteBand, true);
   }
+  drawPerspectiveOutline(renderer, x, y, width, leftHeight, rightHeight);
 }
 
 }  // namespace
@@ -380,7 +382,7 @@ void LyraCarouselTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect,
         if (bitmap.parseHeaders() == BmpReaderError::Ok) {
           const int sideHeight = std::max(leftHeight, rightHeight);
           renderer.fillRect(x, sideTileY, width, sideHeight, false);
-          renderer.drawBitmap(bitmap, x, sideTileY, width, sideHeight);
+          renderer.drawPerspectiveBitmap(bitmap, x, sideTileY, width, leftHeight, rightHeight);
           renderer.maskRoundedRectOutsideCorners(x, sideTileY, width, sideHeight, kSideCornerRadius, Color::White);
           file.close();
           drawPerspectiveOutline(renderer, x, sideTileY, width, leftHeight, rightHeight);

@@ -87,8 +87,12 @@ HomeCarouselCache& HomeCarouselCache::shared() {
   return cache;
 }
 
-bool HomeCarouselCache::canAllocateFrameBuffer(const size_t bufferSize, const size_t freeHeap) {
-  return freeHeap >= bufferSize + kHeadroom;
+bool HomeCarouselCache::canAllocateFrameBuffer(const size_t bufferSize, const size_t freeHeap,
+                                               const size_t largestBlock) {
+  if (bufferSize > largestBlock || bufferSize > freeHeap) {
+    return false;
+  }
+  return freeHeap - bufferSize >= kHeadroom;
 }
 
 void HomeCarouselCache::buildCacheKey(const std::vector<RecentBook>& recentBooks, std::string& outKey,
@@ -135,9 +139,10 @@ void HomeCarouselCache::demoteToDiskOnly() {
   frameCount = 0;
 }
 
-bool HomeCarouselCache::allocateFrameSlots(const int targetFrameCount, const size_t bufferSize, const size_t freeHeap) {
+bool HomeCarouselCache::allocateFrameSlots(const int targetFrameCount, const size_t bufferSize, const size_t freeHeap,
+                                           const size_t largestBlock) {
   frameCount = 0;
-  if (!canAllocateFrameBuffer(bufferSize, freeHeap)) return false;
+  if (!canAllocateFrameBuffer(bufferSize, freeHeap, largestBlock)) return false;
 
   void* probe = malloc(bufferSize);
   if (!probe) return false;
@@ -147,9 +152,9 @@ bool HomeCarouselCache::allocateFrameSlots(const int targetFrameCount, const siz
 }
 
 bool HomeCarouselCache::storeFrame(const int slotIdx, const int bookIdx, const uint8_t* source, const size_t bufferSize,
-                                   const size_t freeHeap) {
+                                   const size_t freeHeap, const size_t largestBlock) {
   if (!source || slotIdx < 0 || slotIdx >= kFrameCount || slotIdx >= frameCount) return false;
-  if (!canAllocateFrameBuffer(bufferSize, freeHeap)) return false;
+  if (!canAllocateFrameBuffer(bufferSize, freeHeap, largestBlock)) return false;
 
   uint8_t* frame = static_cast<uint8_t*>(malloc(bufferSize));
   if (!frame) {
@@ -272,11 +277,12 @@ bool HomeCarouselCache::readFrameFromDisk(const uint64_t cacheKeyHash, const int
 }
 
 bool HomeCarouselCache::loadFrameFromDisk(const uint64_t cacheKeyHash, const int bookCount, const int bookIdx,
-                                          const int slotIdx, const CacheGeometry& geometry, const size_t freeHeap) {
+                                          const int slotIdx, const CacheGeometry& geometry, const size_t freeHeap,
+                                          const size_t largestBlock) {
   if (slotIdx < 0 || slotIdx >= kFrameCount || bookIdx < 0 || bookIdx >= bookCount || frameCount <= 0) return false;
 
   if (!frames[slotIdx]) {
-    if (!canAllocateFrameBuffer(geometry.frameBufferSize, freeHeap)) return false;
+    if (!canAllocateFrameBuffer(geometry.frameBufferSize, freeHeap, largestBlock)) return false;
     frames[slotIdx] = static_cast<uint8_t*>(malloc(geometry.frameBufferSize));
     if (!frames[slotIdx]) {
       demoteToDiskOnly();

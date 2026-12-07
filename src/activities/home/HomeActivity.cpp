@@ -1172,7 +1172,7 @@ void HomeActivity::renderCarouselFrame(int bookIdx, int slotIdx) {
   }
 
   const size_t bufferSize = renderer.getBufferSize();
-  if (!cache.storeFrame(slotIdx, bookIdx, frameBuffer, bufferSize, ESP.getFreeHeap())) {
+  if (!cache.storeFrame(slotIdx, bookIdx, frameBuffer, bufferSize, heapguard::freeBytes(), heapguard::largestBlock())) {
     LOG_DBG("HOME", "carousel: heap cache copy skipped for slot %d", slotIdx);
     return;
   }
@@ -1209,7 +1209,8 @@ bool HomeActivity::preRenderCarouselFrames(bool showProgressPopup) {
   const int targetFrameCount = std::min(bookCount, homecarousel::HomeCarouselCache::kFrameCount);
   const bool diskCacheValid = cache.hasValidDiskCache(newKeyHash, bookCount, geometry);
 
-  if (!cache.allocateFrameSlots(targetFrameCount, geometry.frameBufferSize, ESP.getFreeHeap())) {
+  if (!cache.allocateFrameSlots(targetFrameCount, geometry.frameBufferSize, heapguard::freeBytes(),
+                                heapguard::largestBlock())) {
     LOG_WRN("HOME", "carousel: using disk-only cache (heap %u)", ESP.getFreeHeap());
   }
 
@@ -1219,7 +1220,8 @@ bool HomeActivity::preRenderCarouselFrames(bool showProgressPopup) {
   auto loadOrRender = [&](int bookIdx, int slot) {
     if (diskCacheValid) {
       if (cache.frameCount > 0) {
-        cache.loadFrameFromDisk(newKeyHash, bookCount, bookIdx, slot, geometry, ESP.getFreeHeap());
+        cache.loadFrameFromDisk(newKeyHash, bookCount, bookIdx, slot, geometry, heapguard::freeBytes(),
+                                heapguard::largestBlock());
       }
       return;
     }
@@ -1498,8 +1500,8 @@ void HomeActivity::render(RenderLock&&) {
     if (frameBuffer && slotIdx < 0 && cache.keyHash != 0 && bookCount > 0) {
       if (cache.frameCount > 0) {
         const int evictSlot = cache.chooseEvictionSlot(centerIdx, bookCount);
-        if (evictSlot >= 0 &&
-            cache.loadFrameFromDisk(cache.keyHash, bookCount, centerIdx, evictSlot, geometry, ESP.getFreeHeap())) {
+        if (evictSlot >= 0 && cache.loadFrameFromDisk(cache.keyHash, bookCount, centerIdx, evictSlot, geometry,
+                                                      heapguard::freeBytes(), heapguard::largestBlock())) {
           slotIdx = evictSlot;
         } else if (cache.readFrameFromDisk(cache.keyHash, bookCount, centerIdx, geometry, frameBuffer)) {
           slotIdx = 0;
