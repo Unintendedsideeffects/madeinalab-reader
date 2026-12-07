@@ -22,6 +22,7 @@
 #include "features/reading_stats_extended/Registration.h"
 #include "features/remote_keyboard_input/Registration.h"
 #include "features/sd_web_plugins/Registration.h"
+#include "features/stardict_dictionary/Registration.h"
 #include "features/status_overlay/Registration.h"
 #include "features/terminus_sleep/Registration.h"
 #include "features/todo_planner/Registration.h"
@@ -74,6 +75,7 @@ void registerFeatureModules() {
   features::if_found_screen::registerFeature();
   features::favorites_app::registerFeature();
   features::reading_stats_extended::registerFeature();
+  features::stardict_dictionary::registerFeature();
 
   gFeatureRegistrationsInitialized = true;
 }

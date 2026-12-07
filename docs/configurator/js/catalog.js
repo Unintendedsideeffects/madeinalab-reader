@@ -386,6 +386,11 @@ export const CATEGORIES = [
         desc: "14-day chart, 8-week activity heatmap, streaks and top books dashboard",
       },
       {
+        id: "stardict_dictionary",
+        name: "StarDict Multi-Dictionary",
+        desc: "Multi-dictionary StarDict (.ifo/.idx/.dict) lookup with suggestions and history",
+      },
+      {
         id: "ota_updates",
         name: "OTA Updates",
         desc: "Over-the-air firmware updates over Wi-Fi",

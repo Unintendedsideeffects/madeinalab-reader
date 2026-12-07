@@ -15,8 +15,7 @@ namespace {
 
 #if ENABLE_READING_STATS && ENABLE_READING_STATS_EXTENDED
 bool isSettingsActionSupported() {
-  return core::FeatureCatalog::isEnabled("reading_stats") &&
-         core::FeatureCatalog::isEnabled("reading_stats_extended");
+  return core::FeatureCatalog::isEnabled("reading_stats") && core::FeatureCatalog::isEnabled("reading_stats_extended");
 }
 
 Activity* createSettingsActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, void* callbackCtx,

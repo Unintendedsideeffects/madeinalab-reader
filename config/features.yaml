@@ -1111,6 +1111,24 @@ features:
     owner: ''
     category: ''
     user_selectable: true
+  stardict_dictionary:
+    macro: ENABLE_STARDICT_DICTIONARY
+    origin: cpr-vcodex
+    label: StarDict Multi-Dictionary
+    description: Multi-dictionary StarDict (.ifo/.idx/.dict) lookup with suggestions and history
+    estimated_size_kib: 32
+    implemented: true
+    stable: true
+    requires_all: []
+    requires_any: []
+    conflicts: []
+    recommends: []
+    default: 0
+    track_override: true
+    in_catalog: true
+    owner: ''
+    category: ''
+    user_selectable: true
 profiles:
   lean:
     description: Core reader only (~1.7MB, maximum flash headroom)
@@ -1202,6 +1220,7 @@ profiles:
       if_found_screen: true
       favorites_app: true
       reading_stats_extended: true
+      stardict_dictionary: true
 compile:
   catalog_order:
     - bookerly_fonts
@@ -1257,6 +1276,7 @@ compile:
     - if_found_screen
     - favorites_app
     - reading_stats_extended
+    - stardict_dictionary
     - wifi_clock
     - roman_clock_sleep
     - haiku_clock_sleep

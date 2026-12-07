@@ -136,8 +136,7 @@ void ReadingStatsExtendedActivity::render(RenderLock&&) {
     drawMetricBox(renderer, marginX, contentTop + boxH + gap, boxW, boxH, "30 Days", formatDuration(monthMs));
     drawMetricBox(renderer, marginX + boxW + gap, contentTop + boxH + gap, boxW, boxH, "All Time",
                   formatDuration(totalMs));
-    drawMetricBox(renderer, marginX, contentTop + 2 * (boxH + gap), boxW, boxH, "Streak",
-                  std::to_string(streak) + "d");
+    drawMetricBox(renderer, marginX, contentTop + 2 * (boxH + gap), boxW, boxH, "Streak", std::to_string(streak) + "d");
     drawMetricBox(renderer, marginX + boxW + gap, contentTop + 2 * (boxH + gap), boxW, boxH, "Finished",
                   std::to_string(finishedBooks));
 
@@ -218,8 +217,8 @@ void ReadingStatsExtendedActivity::render(RenderLock&&) {
       const int rowH = 44;
       for (size_t i = 0; i < sorted.size() && static_cast<int>(i) < maxRows; ++i) {
         const auto* b = sorted[i];
-        const std::string right = formatDuration(b->totalReadingMs) + " (" +
-                                  std::to_string(static_cast<int>(b->lastProgressPercent)) + "%)";
+        const std::string right =
+            formatDuration(b->totalReadingMs) + " (" + std::to_string(static_cast<int>(b->lastProgressPercent)) + "%)";
         const int rightW = renderer.getTextWidth(UI_10_FONT_ID, right.c_str());
         const int titleMaxW = std::max(60, contentW - rightW - 12);
         const std::string title =
