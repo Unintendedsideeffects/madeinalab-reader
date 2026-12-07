@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "Epub/BookMetadataCache.h"
+#include "Epub/StablePageNumbers.h"
 #include "Epub/css/CssParser.h"
 
 class ZipFile;
@@ -28,6 +29,8 @@ class Epub {
   std::unique_ptr<BookMetadataCache> bookMetadataCache;
   // CSS parser for styling
   std::unique_ptr<CssParser> cssParser;
+  StablePageNumbers stablePages;
+  bool stablePagesLoadAttempted = false;
   // CSS files
   std::vector<std::string> cssFiles;
 
@@ -80,6 +83,10 @@ class Epub {
                                    bool trailingNullByte = false) const;
   bool readItemContentsToStream(const std::string& itemHref, Print& out, size_t chunkSize) const;
   bool getItemSize(const std::string& itemHref, size_t* size) const;
+  void loadStablePageNumbers();
+  bool resolveStablePage(int spineIndex, float progress, uint32_t& page, uint32_t& count) const {
+    return stablePages.resolve(spineIndex, progress, page, count);
+  }
   BookMetadataCache::SpineEntry getSpineItem(int spineIndex) const;
   BookMetadataCache::TocEntry getTocItem(int tocIndex) const;
   int getSpineItemsCount() const;

@@ -2362,7 +2362,19 @@ void EpubReaderActivity::renderStatusBar() const {
 #else
   constexpr bool isPageBookmarked = false;
 #endif
-  GUI.drawStatusBar(renderer, bookProgress, currentPage, pageCount, title, isPageBookmarked);
+  int displayPage = currentPage;
+  int displayPageCount = pageCount;
+  if (SETTINGS.stablePageNumbers && pageCount > 0 && section) {
+    epub->loadStablePageNumbers();
+    uint32_t refPage = 0;
+    uint32_t refCount = 0;
+    const float spineProgress = static_cast<float>(section->currentPage) / static_cast<float>(pageCount);
+    if (epub->resolveStablePage(currentSpineIndex, spineProgress, refPage, refCount)) {
+      displayPage = static_cast<int>(refPage);
+      displayPageCount = static_cast<int>(refCount);
+    }
+  }
+  GUI.drawStatusBar(renderer, bookProgress, displayPage, displayPageCount, title, isPageBookmarked);
 }
 
 void EpubReaderActivity::navigateToHref(const std::string& hrefStr, const bool savePosition) {

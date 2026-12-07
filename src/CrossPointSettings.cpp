@@ -620,6 +620,7 @@ void CrossPointSettings::validateAndClamp() {
   hyphenationEnabled = hyphenationEnabled ? 1 : 0;
   showButtonHints = showButtonHints ? 1 : 0;
   statusBarChapterPageCount = statusBarChapterPageCount ? 1 : 0;
+  stablePageNumbers = stablePageNumbers ? 1 : 0;
   statusBarBookProgressPercentage = statusBarBookProgressPercentage ? 1 : 0;
   statusBarBattery = statusBarBattery ? 1 : 0;
   if (backgroundServerMode >= BACKGROUND_SERVER_MODE_COUNT) backgroundServerMode = BACKGROUND_SERVER_SMART;
