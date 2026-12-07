@@ -139,10 +139,10 @@ static bool deepSleepInProgress = false;
 // True only between OTA_BEGIN and OTA_END; silentRestart() consults it so a
 // heap-defrag reboot never aborts an in-flight flash write.
 static SerialOtaSession s_serialOtaSession;
-static bool s_fastSerialOta = false;
+static size_t s_fastSerialOtaSize = 0;
 static bool s_profileSerialOta = false;
 static unsigned long s_lastOtaProfileReply = 0;
-bool serialOtaInProgress() { return s_fastSerialOta || s_serialOtaSession.inProgress(); }
+bool serialOtaInProgress() { return s_fastSerialOtaSize != 0 || s_serialOtaSession.inProgress(); }
 
 bool silentRestart(uint32_t target) {
   if (deepSleepInProgress) return false;  // sleeping supersedes the heap-defrag reboot
@@ -868,7 +868,8 @@ static bool serialOtaBeginFlash(void* ctx) {
     flash->state.lastError[sizeof(flash->state.lastError) - 1] = '\0';
     return false;
   }
-  const esp_err_t err = esp_ota_begin(flash->partition, OTA_WITH_SEQUENTIAL_WRITES, &flash->handle);
+  const size_t imageSize = s_fastSerialOtaSize != 0 ? s_fastSerialOtaSize : OTA_WITH_SEQUENTIAL_WRITES;
+  const esp_err_t err = esp_ota_begin(flash->partition, imageSize, &flash->handle);
   if (err != ESP_OK) {
     strncpy(flash->state.lastError, esp_err_to_name(err), sizeof(flash->state.lastError));
     flash->state.lastError[sizeof(flash->state.lastError) - 1] = '\0';
@@ -897,7 +898,7 @@ static bool serialOtaEndFlash(void* ctx) {
     flash->state.lastError[sizeof(flash->state.lastError) - 1] = '\0';
     return false;
   }
-  if (s_fastSerialOta) {
+  if (s_fastSerialOtaSize != 0) {
     if (ota_boot::switchTo(flash->partition)) return true;
     snprintf(flash->state.lastError, sizeof(flash->state.lastError), "otadata switch failed");
     return false;
@@ -942,10 +943,10 @@ bool handleSerialOtaCommand(const String& cmd, unsigned long rxStarted, unsigned
       logSerial.println("OTA_FAST_ERR:manifest");
       return true;
     }
-    s_fastSerialOta = true;
+    s_fastSerialOtaSize = manifest.size;
     HalPowerManager::Lock powerLock;
     if (BG_WIFI.isRunning() && !BG_WIFI.stop(/*keepWifi=*/false)) {
-      s_fastSerialOta = false;
+      s_fastSerialOtaSize = 0;
       logSerial.println("OTA_FAST_ERR:wifi-stop");
       return true;
     }
@@ -953,7 +954,7 @@ bool handleSerialOtaCommand(const String& cmd, unsigned long rxStarted, unsigned
     WiFi.mode(WIFI_OFF);
     core::HeapReclaimRegistry::releaseAll();
     const bool success = serial_ota::receiveBinaryImage(logSerial, manifest, kSerialOtaFlashOps);
-    s_fastSerialOta = false;
+    s_fastSerialOtaSize = 0;
     lastActivityTime = millis();
     if (success) {
       logSerial.flush();

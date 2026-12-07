@@ -89,11 +89,11 @@ def binary(port, image, digest, frame_size, abort_after):
     if abort_after is not None and not 0 < abort_after < frame_count:
         raise ValueError("--abort-after must precede the final frame")
     request = f"OTA_FAST:{len(image)}:{digest}".encode()
-    ready = command(port, request, (b"OTA_FAST_READY:",), 20)
+    start = time.monotonic()
+    ready = command(port, request, (b"OTA_FAST_READY:",), 75)
     if int(ready.split(b":", 1)[1]) != frame_size:
         raise RuntimeError("Reader changed the frame size after negotiation")
 
-    start = time.monotonic()
     for frame_index, offset in enumerate(range(0, len(image), frame_size), 1):
         payload = image[offset:offset + frame_size]
         write(port, struct.pack("<II", len(payload), zlib.crc32(payload)) + payload)
@@ -146,7 +146,7 @@ def main():
             caps = b""
             if not args.legacy:
                 try:
-                    caps = command(port, b"OTA_CAPS", (b"OTA_CAPS:",), 2)
+                    caps = command(port, b"OTA_CAPS", (b"OTA_CAPS:",), 8)
                 except TimeoutError:
                     pass
             if caps.startswith(b"OTA_CAPS:binary-v1:"):

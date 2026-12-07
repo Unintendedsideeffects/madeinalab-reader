@@ -13,7 +13,8 @@
 namespace serial_ota {
 namespace {
 
-constexpr size_t kOtaRxBytes = 12 * 1024;
+// The host may submit the entire frame as one burst. HWCDC drops bytes once its RX queue fills.
+constexpr size_t kOtaRxBytes = kFrameBytes + kHeaderBytes;
 constexpr size_t kDefaultRxBytes = 256;  // Arduino HWCDC::begin default
 constexpr uint32_t kTimeoutMs = 10000;
 constexpr uint32_t kHeadroomBytes = heapguard::kCriticalFloorBytes;
@@ -95,8 +96,11 @@ bool receiveBinaryImage(HWCDC& serial, const Manifest& manifest, const OtaFlashO
 
   uint32_t rxUs = 0;
   uint32_t flashUs = 0;
-  const char* error = flash.begin(flash.ctx) ? receiveFrames(serial, manifest, flash, buffer.get(), rxUs, flashUs)
-                                             : otaFlashOpsState(flash.ctx)->lastError;
+  const auto prepareStart = micros();
+  const bool prepared = flash.begin(flash.ctx);
+  const auto prepareUs = micros() - prepareStart;
+  const char* error = prepared ? receiveFrames(serial, manifest, flash, buffer.get(), rxUs, flashUs)
+                               : otaFlashOpsState(flash.ctx)->lastError;
   if (error) {
     flash.abort(flash.ctx);
     // Discard any tail of the rejected binary frame before returning to text commands.
@@ -108,6 +112,7 @@ bool receiveBinaryImage(HWCDC& serial, const Manifest& manifest, const OtaFlashO
       delay(1);
     }
   }
+  buffer.reset();
   serial.setRxBufferSize(kDefaultRxBytes);
   if (error) {
     serial.printf("OTA_FAST_ERR:%s\n", error);
@@ -121,8 +126,8 @@ bool receiveBinaryImage(HWCDC& serial, const Manifest& manifest, const OtaFlashO
     hex[2 * i + 1] = digits[manifest.digest[i] & 15];
   }
   hex[64] = '\0';
-  serial.printf("OTA_FAST_STATS:rx_us=%lu flash_us=%lu\n", static_cast<unsigned long>(rxUs),
-                static_cast<unsigned long>(flashUs));
+  serial.printf("OTA_FAST_STATS:prepare_us=%lu rx_us=%lu flash_us=%lu\n", static_cast<unsigned long>(prepareUs),
+                static_cast<unsigned long>(rxUs), static_cast<unsigned long>(flashUs));
   serial.printf("OTA_FAST_DONE:%s\n", hex);
   return true;
 }

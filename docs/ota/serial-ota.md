@@ -10,13 +10,13 @@ The uploader probes for binary support and uses the legacy text protocol when th
 
 ## Binary protocol v1
 
-The host sends `CMD:OTA_CAPS\n`. The reader advertises `OTA_CAPS:binary-v1:16384`. The host then sends `CMD:OTA_FAST:<size>:<sha256>\n`, where the size is the number of application image bytes and the digest is lowercase hex. It waits for `OTA_FAST_READY:16384` before sending data.
+The host sends `CMD:OTA_CAPS\n`. The reader advertises `OTA_CAPS:binary-v1:16384`. The host then sends `CMD:OTA_FAST:<size>:<sha256>\n`, where the size is the number of application image bytes and the digest is lowercase hex. It waits for `OTA_FAST_READY:16384` while the reader erases the required inactive partition region in one operation.
 
 Each frame starts with two little-endian 32-bit integers, payload length and IEEE CRC-32, followed by the payload. Every frame is 16 KiB except the final frame, which contains exactly the remaining bytes. The reader responds with `OTA_FAST_ACK:<cumulative bytes>` after writing each non-final frame. Wait for that acknowledgement before sending another frame. An eight-byte zero header at a frame boundary requests cancellation.
 
-The reader checks the full image SHA-256 and validates the ESP application image before selecting its partition. It sends `OTA_FAST_DONE:<sha256>` and reboots. The preceding `OTA_FAST_STATS` line reports cumulative frame receive and flash write time in microseconds. The uploader reports elapsed transfer time and throughput.
+The reader checks the full image SHA-256 and validates the ESP application image before selecting its partition. It sends `OTA_FAST_DONE:<sha256>` and reboots. The preceding `OTA_FAST_STATS` line reports partition preparation time and cumulative frame receive and flash write time in microseconds. The uploader reports elapsed transfer time and throughput.
 
-The binary receiver suspends the normal application loop and turns off Wi-Fi during upload. It checks heap headroom before allocating a 16 KiB frame and a 12 KiB USB RX queue. A disconnect, ten seconds without progress, invalid frame, incorrect digest, or explicit cancellation aborts the upload and keeps the current boot partition. If the host is interrupted in the middle of a frame, let the device time out before reconnecting.
+The binary receiver suspends the normal application loop and turns off Wi-Fi during upload. It checks heap headroom before allocating a 16 KiB frame and a USB RX queue large enough for one complete frame. A disconnect, ten seconds without progress, invalid frame, incorrect digest, or explicit cancellation aborts the upload and keeps the current boot partition. If the host is interrupted in the middle of a frame, let the device time out before reconnecting.
 
 ## Legacy measurements
 
