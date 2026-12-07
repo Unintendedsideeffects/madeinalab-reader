@@ -4,6 +4,7 @@
 #include "core/registries/HeapReclaimRegistry.h"
 #include "network/server/CrossPointWebServer.h"
 #include "network/server/SettingsApi.h"
+#include "network/server/SettingsApply.h"
 
 namespace {
 constexpr uint32_t kMinHeapForSettingsApply = 16000;

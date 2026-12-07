@@ -60,7 +60,8 @@ inline StartDecision classifyStart(const bool fetchRunning, const bool backoffAc
 enum class DashboardTick : uint8_t { Stay, Refresh, Sleep };
 
 inline DashboardTick classifyChargingDashboardTick(const bool usbConnected, const bool refreshDue,
-                                                   const bool fetchBusyOrBackingOff) {
+                                                   const bool fetchBusyOrBackingOff, const bool sleepEntered = false) {
+  if (sleepEntered) return DashboardTick::Stay;
   if (!usbConnected) {
     return DashboardTick::Sleep;
   }

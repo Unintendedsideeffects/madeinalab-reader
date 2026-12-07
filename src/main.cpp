@@ -526,6 +526,9 @@ static bool showChargingDashboardInsteadOfSleep() {
 }
 
 void enterDeepSleep() {
+  if (deepSleepInProgress) return;
+  deepSleepInProgress = true;
+
   HalPowerManager::Lock powerLock;
   APP_STATE.lastSleepFromReader = activityManager.sleepsAsReader();
 
@@ -571,10 +574,6 @@ void enterDeepSleep() {
   if (!APP_STATE.saveToFile()) {
     LOG_WRN("MAIN", "Failed to persist app state before deep sleep");
   }
-
-  // Commit to sleeping before goToSleep() runs the outgoing activity's onExit():
-  // a WiFi activity would otherwise silentRestart() here and reboot instead.
-  deepSleepInProgress = true;
 
   activityManager.goToSleep();
 

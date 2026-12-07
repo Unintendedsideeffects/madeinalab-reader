@@ -14,6 +14,7 @@
 #include <new>
 
 #include "SpiBusMutex.h"
+#include "network/server/RequestOriginPolicy.h"
 #include "util/CoverArrivalQueue.h"
 #include "util/PathUtils.h"
 #include "util/UrlUtils.h"
@@ -68,6 +69,11 @@ bool WebDAVHandler::canRaw(WebServer& server, const String& uri) {
 
 void WebDAVHandler::raw(WebServer& server, const String& uri, HTTPRaw& raw) {
   (void)uri;
+  if (raw.status == RAW_START) {
+    _putOriginAllowed = network::evaluateRequestOrigin(server.hostHeader().c_str(), server.header("Origin").c_str()) ==
+                        network::OriginVerdict::Allow;
+  }
+  if (!_putOriginAllowed) return;
   if (raw.status == RAW_START) {
     _putPath = getRequestPath(server);
     _putTempPath = _putPath + ".davtmp";
@@ -154,6 +160,11 @@ bool WebDAVHandler::handle(WebServer& server, HTTPMethod method, const String& u
       server.send(302, "text/plain", "");
       return true;
     }
+  }
+  if (network::evaluateRequestOrigin(server.hostHeader().c_str(), server.header("Origin").c_str()) !=
+      network::OriginVerdict::Allow) {
+    server.send(403, "text/plain", "Cross-site request refused");
+    return true;
   }
   switch (method) {
     case HTTP_OPTIONS:

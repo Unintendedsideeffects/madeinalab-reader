@@ -2376,3 +2376,11 @@ max single-fragment word length (unchanged: 200 bytes, both before and after).
   - `src/activities/settings/ButtonRemapActivity.cpp:180-185`: "Already assigned" banner is never cleared.
 - **Why not fixed here**: out of scope for the absorb ports.
 - **Status**: open
+
+## 2026-11-12T15:00Z — WebSocket upload server on port 81 accepts cross-site connections
+
+- **Found by**: agy — during plan 126
+- **Where**: `src/network/server/CrossPointWebServer.cpp:341`, `libdeps/default/WebSockets/src/WebSocketsServer.h:47`
+- **What**: WebSocket uploads on port 81 accept cross-site connections. The WebSocketsServer library header validation callback `onValidateHttpHeader` evaluates headers in isolation (`headerName`, `headerValue`) without client context, cannot see both `Host` and `Origin` headers together, and its mandatory header mechanism rejects clients that send no `Origin` (such as the Android app).
+- **Why not fixed here**: out of scope for plan 126; requires upstream library changes or a custom WebSocket handshake wrapper.
+- **Status**: open

@@ -6,8 +6,14 @@
 #include <string>
 
 #include "CrossPointSettings.h"
+#include "util/UrlUtils.h"
 
 namespace network {
+bool reusesKoreaderPasswordAcrossOrigins(const JsonDocument& doc, const std::string& currentUrl) {
+  const auto nextUrl = doc["koServerUrl"].as<const char*>();
+  return nextUrl != nullptr && !currentUrl.empty() && !UrlUtils::sameOrigin(currentUrl, nextUrl) &&
+         !doc["koPassword"].is<const char*>();
+}
 
 void applySettingFromDoc(const SettingInfo& s, JsonDocument& doc, SettingsApplyTally& tally) {
   if (!s.key || !doc[s.key].is<JsonVariant>()) {
@@ -52,6 +58,19 @@ void applySettingFromDoc(const SettingInfo& s, JsonDocument& doc, SettingsApplyT
     }
     case SettingType::STRING: {
       const std::string val = doc[s.key].as<std::string>();
+      if (s.key != nullptr && std::strcmp(s.key, "koServerUrl") == 0) {
+        std::string currentValue;
+        if (s.stringGetter) {
+          currentValue = s.stringGetter();
+        } else if (s.stringMaxLen > 0) {
+          const char* ptr = reinterpret_cast<const char*>(&SETTINGS) + s.stringOffset;
+          currentValue = ptr ? ptr : "";
+        }
+        if (reusesKoreaderPasswordAcrossOrigins(doc, currentValue)) {
+          tally.rejectedCredentialRedirect = true;
+          return;
+        }
+      }
       if (s.stringSetter) {
         s.stringSetter(val);
       } else if (s.stringMaxLen > 0) {

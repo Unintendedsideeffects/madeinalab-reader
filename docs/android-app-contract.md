@@ -339,6 +339,13 @@ failure.
 
 **Android sends:** JSON body `{"key": value, ...}` (flat map, only changed keys).
 
+**Origin change guard (KOReader sync):**
+When updating `koServerUrl` to a different origin (scheme, host, or effective port) without including `koPassword` in the same request, the change is rejected with HTTP `400` (`application/json`):
+```json
+{"error":"koPassword required when koServerUrl changes origin"}
+```
+Settings applied earlier in the same request stay applied.
+
 **Current status:** ✅ Firmware handles this in `handlePostSettings()`.
 
 ---
@@ -647,6 +654,26 @@ Success response:
 
 **Current status:** ✅ Implemented. Returns HTTP `202` when the request is queued.
 
+### POST /api/opds
+
+Add or update an OPDS server. When `index` is present, updates the server at that index.
+- If the origin (scheme + host + port) changes and the existing server has a non-empty password, `password` must be supplied in the request. Otherwise rejected with HTTP `400` (`text/plain`):
+  `Password required when the server address changes`
+- If the origin changes and any existing custom header has a non-empty value that would be inherited, header values must be supplied. Otherwise rejected with HTTP `400` (`text/plain`):
+  `Header values required when the server address changes`
+
+**Current status:** ✅ Implemented in `handlePostOpdsServer()`.
+
+### POST /api/terminus/save
+
+Save Terminus plugin configuration.
+- When `base_url` changes origin and no non-empty `api_key` is posted, rejected with HTTP `400` (`application/json`):
+  ```json
+  {"error":"api_key required (also when base_url changes) and device_id required"}
+  ```
+
+**Current status:** ✅ Implemented in `Registration.cpp`.
+
 ---
 
 ## 18. BLE WiFi provisioning
@@ -704,7 +731,10 @@ The Android app now supports a global remote keyboard handoff for any on-device 
 - `text`
 - `maxLength`
 - `isPassword`
+- `hasValue`
 - `claimedBy`
+
+For `isPassword` sessions `text` is always empty; `hasValue` says whether the device already stores a value; submitting an empty string keeps the stored value.
 
 **Runtime behavior on firmware:**
 1. Opening the device keyboard starts a remote keyboard session when `remote_keyboard_input` is compiled in.
