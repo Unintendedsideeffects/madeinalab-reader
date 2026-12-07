@@ -67,10 +67,10 @@
 #include "util/NetworkNames.h"
 #include "util/PathUtils.h"
 #include "util/RecentBooksStore.h"
+#include "util/UrlUtils.h"
 #include "util/WifiCredentialStore.h"
 #if ENABLE_WIFI_CLOCK
 #include "util/TimeSync.h"
-#include "util/UrlUtils.h"
 #endif
 
 namespace {
