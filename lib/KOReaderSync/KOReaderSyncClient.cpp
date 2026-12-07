@@ -190,6 +190,10 @@ esp_err_t followKoSyncRedirect(esp_http_client_handle_t client, KoSyncRedirectGu
   return ESP_OK;
 }
 
+constexpr int kMaxTlsAttempts = 3;
+
+bool isRetryableKoSyncError(const esp_err_t err) { return err == ESP_ERR_HTTP_CONNECT || err == ESP_ERR_HTTP_EAGAIN; }
+
 esp_err_t performKoSyncWithRedirects(esp_http_client_handle_t client, KoSyncRedirectGuard& guard) {
   for (int hop = 0;; ++hop) {
     const esp_err_t err = esp_http_client_perform(client);
@@ -246,24 +250,36 @@ KOReaderSyncClient::Error KOReaderSyncClient::authenticate() {
   }
 
   std::string url = KOREADER_STORE.getBaseUrl() + "/users/auth";
-  const uint32_t freeHeap = ESP.getFreeHeap();
-  LOG_DBG("KOSync", "Authenticating: %s (heap: %u)", url.c_str(), (unsigned)freeHeap);
-  if (freeHeap < MIN_HEAP_FOR_TLS) {
-    LOG_ERR("KOSync", "Insufficient heap for TLS handshake: %u bytes free (need %u)", freeHeap, MIN_HEAP_FOR_TLS);
-    return LOW_MEMORY;
-  }
-
   ResponseBuffer buf;
-  KoSyncRedirectGuard guard;
-  esp_http_client_handle_t client = createClient(url.c_str(), &buf, guard);
-  if (!client) return NETWORK_ERROR;
+  esp_err_t err = ESP_FAIL;
+  int httpCode = 0;
 
-  esp_err_t err = performKoSyncWithRedirects(client, guard);
-  const int httpCode = esp_http_client_get_status_code(client);
-  lastHttpCode = httpCode;
-  esp_http_client_cleanup(client);
+  for (int attempt = 1; attempt <= kMaxTlsAttempts; ++attempt) {
+    const uint32_t freeHeap = ESP.getFreeHeap();
+    LOG_DBG("KOSync", "Authenticating: %s (attempt %d, heap: %u, maxAlloc: %u)", url.c_str(), attempt,
+            static_cast<unsigned>(freeHeap), static_cast<unsigned>(ESP.getMaxAllocHeap()));
+    if (freeHeap < MIN_HEAP_FOR_TLS) {
+      LOG_ERR("KOSync", "Insufficient heap for TLS handshake: %u bytes free (need %u)", freeHeap, MIN_HEAP_FOR_TLS);
+      return LOW_MEMORY;
+    }
 
-  LOG_DBG("KOSync", "Auth response: %d (err: %d)", httpCode, err);
+    buf = ResponseBuffer{};
+    KoSyncRedirectGuard guard;
+    esp_http_client_handle_t client = createClient(url.c_str(), &buf, guard);
+    if (!client) return NETWORK_ERROR;
+
+    err = performKoSyncWithRedirects(client, guard);
+    httpCode = esp_http_client_get_status_code(client);
+    lastHttpCode = httpCode;
+    esp_http_client_cleanup(client);
+
+    LOG_DBG("KOSync", "Auth response: %d (err: %d, attempt %d)", httpCode, err, attempt);
+    if (err == ESP_OK || !isRetryableKoSyncError(err) || attempt == kMaxTlsAttempts) {
+      break;
+    }
+    LOG_WRN("KOSync", "Auth attempt %d failed (%d), retrying", attempt, err);
+    delay(300 * attempt);
+  }
 
   return koSyncResponseError(httpCode, classifyTransport(err, buf), buf.overflowed);
 }
@@ -278,22 +294,35 @@ KOReaderSyncClient::Error KOReaderSyncClient::getProgress(const std::string& doc
 
   std::string url =
       KOREADER_STORE.getBaseUrl() + "/syncs/progress/" + documentHash + "?position_kinds=locator,percentage";
-  const uint32_t freeHeap = ESP.getFreeHeap();
-  LOG_DBG("KOSync", "Getting progress: %s (heap: %u)", url.c_str(), (unsigned)freeHeap);
-  if (freeHeap < MIN_HEAP_FOR_TLS) {
-    LOG_ERR("KOSync", "Insufficient heap for TLS handshake: %u bytes free (need %u)", freeHeap, MIN_HEAP_FOR_TLS);
-    return LOW_MEMORY;
-  }
-
   ResponseBuffer buf;
-  KoSyncRedirectGuard guard;
-  esp_http_client_handle_t client = createClient(url.c_str(), &buf, guard);
-  if (!client) return NETWORK_ERROR;
+  esp_err_t err = ESP_FAIL;
+  int httpCode = 0;
 
-  esp_err_t err = performKoSyncWithRedirects(client, guard);
-  const int httpCode = esp_http_client_get_status_code(client);
-  lastHttpCode = httpCode;
-  esp_http_client_cleanup(client);
+  for (int attempt = 1; attempt <= kMaxTlsAttempts; ++attempt) {
+    const uint32_t freeHeap = ESP.getFreeHeap();
+    LOG_DBG("KOSync", "Getting progress: %s (attempt %d, heap: %u, maxAlloc: %u)", url.c_str(), attempt,
+            static_cast<unsigned>(freeHeap), static_cast<unsigned>(ESP.getMaxAllocHeap()));
+    if (freeHeap < MIN_HEAP_FOR_TLS) {
+      LOG_ERR("KOSync", "Insufficient heap for TLS handshake: %u bytes free (need %u)", freeHeap, MIN_HEAP_FOR_TLS);
+      return LOW_MEMORY;
+    }
+
+    buf = ResponseBuffer{};
+    KoSyncRedirectGuard guard;
+    esp_http_client_handle_t client = createClient(url.c_str(), &buf, guard);
+    if (!client) return NETWORK_ERROR;
+
+    err = performKoSyncWithRedirects(client, guard);
+    httpCode = esp_http_client_get_status_code(client);
+    lastHttpCode = httpCode;
+    esp_http_client_cleanup(client);
+
+    if (err == ESP_OK || !isRetryableKoSyncError(err) || attempt == kMaxTlsAttempts) {
+      break;
+    }
+    LOG_WRN("KOSync", "Get progress attempt %d failed (%d), retrying", attempt, err);
+    delay(300 * attempt);
+  }
 
   LOG_DBG("KOSync", "Get progress response: %d (err: %d)", httpCode, err);
 
@@ -354,14 +383,8 @@ KOReaderSyncClient::Error KOReaderSyncClient::updateProgress(const KOReaderProgr
   }
 
   std::string url = KOREADER_STORE.getBaseUrl() + "/syncs/progress";
-  const uint32_t freeHeap = ESP.getFreeHeap();
-  LOG_DBG("KOSync", "Updating progress: %s (heap: %u)", url.c_str(), (unsigned)freeHeap);
-  if (freeHeap < MIN_HEAP_FOR_TLS) {
-    LOG_ERR("KOSync", "Insufficient heap for TLS handshake: %u bytes free (need %u)", freeHeap, MIN_HEAP_FOR_TLS);
-    return LOW_MEMORY;
-  }
 
-  // Build JSON body
+  // Build JSON body once before retry loop
   JsonDocument doc;
   doc["document"] = progress.document;
   doc["progress"] = progress.progress;
@@ -375,21 +398,41 @@ KOReaderSyncClient::Error KOReaderSyncClient::updateProgress(const KOReaderProgr
   LOG_DBG("KOSync", "Request body: %s", body.c_str());
 
   ResponseBuffer buf;
-  KoSyncRedirectGuard guard;
-  esp_http_client_handle_t client = createClient(url.c_str(), &buf, guard, HTTP_METHOD_PUT);
-  if (!client) return NETWORK_ERROR;
+  esp_err_t err = ESP_FAIL;
+  int httpCode = 0;
 
-  if (esp_http_client_set_header(client, "Content-Type", "application/json") != ESP_OK ||
-      esp_http_client_set_post_field(client, body.c_str(), body.length()) != ESP_OK) {
-    LOG_ERR("KOSync", "Failed to set request body");
+  for (int attempt = 1; attempt <= kMaxTlsAttempts; ++attempt) {
+    const uint32_t freeHeap = ESP.getFreeHeap();
+    LOG_DBG("KOSync", "Updating progress: %s (attempt %d, heap: %u, maxAlloc: %u)", url.c_str(), attempt,
+            static_cast<unsigned>(freeHeap), static_cast<unsigned>(ESP.getMaxAllocHeap()));
+    if (freeHeap < MIN_HEAP_FOR_TLS) {
+      LOG_ERR("KOSync", "Insufficient heap for TLS handshake: %u bytes free (need %u)", freeHeap, MIN_HEAP_FOR_TLS);
+      return LOW_MEMORY;
+    }
+
+    buf = ResponseBuffer{};
+    KoSyncRedirectGuard guard;
+    esp_http_client_handle_t client = createClient(url.c_str(), &buf, guard, HTTP_METHOD_PUT);
+    if (!client) return NETWORK_ERROR;
+
+    if (esp_http_client_set_header(client, "Content-Type", "application/json") != ESP_OK ||
+        esp_http_client_set_post_field(client, body.c_str(), body.length()) != ESP_OK) {
+      LOG_ERR("KOSync", "Failed to set request body");
+      esp_http_client_cleanup(client);
+      return NETWORK_ERROR;
+    }
+
+    err = performKoSyncWithRedirects(client, guard);
+    httpCode = esp_http_client_get_status_code(client);
+    lastHttpCode = httpCode;
     esp_http_client_cleanup(client);
-    return NETWORK_ERROR;
-  }
 
-  esp_err_t err = performKoSyncWithRedirects(client, guard);
-  const int httpCode = esp_http_client_get_status_code(client);
-  lastHttpCode = httpCode;
-  esp_http_client_cleanup(client);
+    if (err == ESP_OK || !isRetryableKoSyncError(err) || attempt == kMaxTlsAttempts) {
+      break;
+    }
+    LOG_WRN("KOSync", "Update progress attempt %d failed (%d), retrying", attempt, err);
+    delay(300 * attempt);
+  }
 
   LOG_DBG("KOSync", "Update progress response: %d (err: %d)", httpCode, err);
 

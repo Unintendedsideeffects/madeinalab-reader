@@ -1,7 +1,9 @@
 #include "KOReaderAuthActivity.h"
 
+#include <FontCacheManager.h>
 #include <GfxRenderer.h>
 #include <I18n.h>
+#include <InflateReader.h>
 #include <Logging.h>
 #include <WiFi.h>
 
@@ -10,6 +12,7 @@
 #include "MappedInputManager.h"
 #include "SilentRestart.h"
 #include "activities/network/WifiSelectionActivity.h"
+#include "core/registries/HeapReclaimRegistry.h"
 #include "features/status_overlay/Layout.h"
 #include "fontIds.h"
 #include "network/background/BackgroundWebServer.h"
@@ -72,6 +75,13 @@ void KOReaderAuthActivity::performAuthentication() {
 
 void KOReaderAuthActivity::onEnter() {
   Activity::onEnter();
+  if (!core::HeapReclaimRegistry::empty()) {
+    core::HeapReclaimRegistry::releaseAll();
+  }
+  if (auto* fcm = renderer.getFontCacheManager()) {
+    fcm->clearCache();
+  }
+  InflateReader::releaseSharedWindow();
 
   // Release both background listeners on the activity thread before starting TLS.
   if (BG_WIFI.isPendingOrRunning()) BG_WIFI.stop(/*keepWifi=*/true);
