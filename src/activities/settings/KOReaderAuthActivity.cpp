@@ -15,6 +15,7 @@
 #include "core/registries/HeapReclaimRegistry.h"
 #include "features/status_overlay/Layout.h"
 #include "fontIds.h"
+#include "network/KOReaderRecovery.h"
 #include "network/background/BackgroundWebServer.h"
 #include "network/background/BackgroundWifiService.h"
 #include "util/TimeSync.h"
@@ -65,6 +66,10 @@ void KOReaderAuthActivity::performAuthentication() {
     if (result == KOReaderSyncClient::OK) {
       state = SUCCESS;
       statusMessage = "Successfully authenticated!";
+    } else if (result == KOReaderSyncClient::LOW_MEMORY && KOReaderRecovery::shouldRecover(resumedFromRecovery, true)) {
+      pendingLowMemoryRecovery.store(true);
+      state = FAILED;
+      errorMessage = KOReaderSyncClient::errorString(result);
     } else {
       state = FAILED;
       errorMessage = KOReaderSyncClient::errorString(result);
@@ -176,6 +181,14 @@ void KOReaderAuthActivity::render(RenderLock&&) {
 }
 
 void KOReaderAuthActivity::loop() {
+  if (pendingLowMemoryRecovery.exchange(false)) {
+    const uint8_t profileIndex = static_cast<uint8_t>(KOREADER_STORE.getActiveProfileIndex());
+    const uint32_t identity =
+        KOReaderRecovery::profileIdentity(KOREADER_STORE.getUsername(), KOREADER_STORE.getBaseUrl());
+    LOG_WRN("KOAUTH", "Low heap during auth preflight; rebooting once to recover clean heap");
+    silentRestartToKOReaderAuth(profileIndex, identity);
+    return;
+  }
   if (state == SUCCESS || state == FAILED) {
     if (mappedInput.wasPressed(MappedInputManager::Button::Back) ||
         mappedInput.wasPressed(MappedInputManager::Button::Confirm)) {

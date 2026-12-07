@@ -13,8 +13,9 @@
  */
 class KOReaderAuthActivity final : public Activity {
  public:
-  explicit KOReaderAuthActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
-      : Activity("KOReaderAuth", renderer, mappedInput) {}
+  explicit KOReaderAuthActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
+                                bool resumedFromRecovery = false)
+      : Activity("KOReaderAuth", renderer, mappedInput), resumedFromRecovery(resumedFromRecovery) {}
 
   void onEnter() override;
   void onExit() override;
@@ -34,6 +35,8 @@ class KOReaderAuthActivity final : public Activity {
   // finish before the heap-allocated activity is destroyed (use-after-free).
   TaskHandle_t authTaskHandle = nullptr;
   std::atomic<bool> authTaskExited{false};
+  bool resumedFromRecovery = false;
+  std::atomic<bool> pendingLowMemoryRecovery{false};
 
   void onWifiSelectionComplete(bool success);
   void performAuthentication();
