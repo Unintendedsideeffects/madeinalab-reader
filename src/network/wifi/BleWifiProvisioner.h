@@ -34,6 +34,7 @@ class BleWifiProvisioner final {
   std::string getStatusMessage() const;
 
  private:
+  void releaseStack();
   class CredentialCharacteristicCallbacks;
   class ServerDisconnectCallbacks;
 
