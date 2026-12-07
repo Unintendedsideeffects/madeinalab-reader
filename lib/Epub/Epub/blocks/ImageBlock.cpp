@@ -7,6 +7,8 @@
 #include <Logging.h>
 #include <Serialization.h>
 
+#include <algorithm>
+
 #include "Epub/converters/DirectPixelWriter.h"
 #include "Epub/converters/ImageDecoderFactory.h"
 #include "SpiBusMutex.h"
@@ -159,7 +161,7 @@ bool renderFromCache(GfxRenderer& renderer, const std::string& cachePath, int x,
 
 }  // namespace
 
-void ImageBlock::render(GfxRenderer& renderer, const int x, const int y) {
+void ImageBlock::render(GfxRenderer& renderer, const int x, const int y, const int fontId) {
   // The font-prewarm scan pass only accumulates glyphs; an image contributes
   // none, and its DirectPixelWriter output bypasses the renderer's scan-mode
   // suppression, so it would otherwise do a full (discarded) cache render every
@@ -169,10 +171,12 @@ void ImageBlock::render(GfxRenderer& renderer, const int x, const int y) {
   if (fcm && fcm->isScanning()) return;
 
   SpiBusMutex::Guard guard;
-  // Tiled grayscale: skip the whole image when it doesn't touch the active
-  // band. The per-pixel writer already clips off-band pixels, but without this
-  // each band re-ran the full cache load / pixel walk and discarded the result.
-  // Returns true when no strip is active, so the BW pass renders as before.
+  // Tiled grayscale (#2190): skip the whole image when it doesn't touch the
+  // active band. The per-pixel writer already clips off-band pixels, but without
+  // this each of the ~7 bands per plane re-ran the full cache load / pixel walk
+  // and discarded the result — the dominant cost of AA on image pages. The check
+  // is orientation-aware and returns true when no strip is active, so the BW
+  // pass and non-tiled controllers render the image exactly as before.
   if (!renderer.glyphIntersectsStrip(x, y, x + width - 1, y + height - 1)) {
     return;
   }
@@ -189,20 +193,10 @@ void ImageBlock::render(GfxRenderer& renderer, const int x, const int y) {
     return;
   }
 
-  // Tiled grayscale (#2190): skip the whole image when it doesn't touch the
-  // active band. The per-pixel writer already clips off-band pixels, but without
-  // this each of the ~7 bands per plane re-ran the full cache load / pixel walk
-  // and discarded the result — the dominant cost of AA on image pages. The check
-  // is orientation-aware and returns true when no strip is active, so the BW
-  // pass and non-tiled controllers render the image exactly as before.
-  if (!renderer.glyphIntersectsStrip(x, y, x + width - 1, y + height - 1)) {
-    return;
-  }
-
   // An image that already failed this session renders its placeholder straight
-  // away: no re-open, no re-probe, no re-decode on the next grayscale band.
+  // away: no re-open, no re-probe, no re-decode, and no duplicate error log.
   if (imageFailedThisSession(imagePath)) {
-    renderPlaceholder(renderer, x, y);
+    renderPlaceholder(renderer, x, y, fontId);
     return;
   }
 
@@ -217,6 +211,8 @@ void ImageBlock::render(GfxRenderer& renderer, const int x, const int y) {
   HalFile file;
   if (!Storage.openFileForRead("IMG", imagePath, file)) {
     LOG_ERR("IMG", "Image file not found: %s", imagePath.c_str());
+    rememberImageFailure(imagePath);
+    renderPlaceholder(renderer, x, y, fontId);
     return;
   }
   size_t fileSize = file.size();
@@ -224,6 +220,8 @@ void ImageBlock::render(GfxRenderer& renderer, const int x, const int y) {
 
   if (fileSize == 0) {
     LOG_ERR("IMG", "Image file is empty: %s", imagePath.c_str());
+    rememberImageFailure(imagePath);
+    renderPlaceholder(renderer, x, y, fontId);
     return;
   }
 
@@ -243,6 +241,8 @@ void ImageBlock::render(GfxRenderer& renderer, const int x, const int y) {
   ImageToFramebufferDecoder* decoder = ImageDecoderFactory::getDecoder(imagePath);
   if (!decoder) {
     LOG_ERR("IMG", "No decoder found for image: %s", imagePath.c_str());
+    rememberImageFailure(imagePath);
+    renderPlaceholder(renderer, x, y, fontId);
     return;
   }
 
@@ -252,26 +252,83 @@ void ImageBlock::render(GfxRenderer& renderer, const int x, const int y) {
   if (!success) {
     LOG_ERR("IMG", "Failed to decode image: %s", imagePath.c_str());
     // A decoder writes straight to the framebuffer as it walks the image, so a
-    // mid-decode failure leaves the rows it already painted on screen and the
-    // rest of the box untouched -- bands of stripes rather than a missing
-    // figure. O'Reilly's progressive JPEGs hit this on almost every image,
-    // because JPEGDEC aborts partway through the DC scan of a non-interleaved
-    // first scan. Draw an explicit placeholder over the box, and remember the
-    // failure so the remaining ~14 render passes for this page skip it.
+    // mid-decode failure leaves partial rows painted on screen. Overwrite the
+    // box with a clear labeled placeholder and remember the failure so the
+    // remaining render passes for this page skip decoding and do not re-log.
     rememberImageFailure(imagePath);
-    renderPlaceholder(renderer, x, y);
+    renderPlaceholder(renderer, x, y, fontId);
     return;
   }
 
   LOG_DBG("IMG", "Decode successful");
 }
 
-// A hairline border with a white interior: reads as a deliberately empty figure
-// slot rather than as a rendering glitch or an unexplained gap in the text.
-void ImageBlock::renderPlaceholder(GfxRenderer& renderer, const int x, const int y) const {
+// A hairline border with a white interior and centered alt text (or "Image
+// unavailable" when no alt text is present) so a failed decode reads clearly
+// instead of looking like an empty box or rendering glitch.
+void ImageBlock::renderPlaceholder(GfxRenderer& renderer, const int x, const int y, const int fontId) const {
   renderer.fillRect(x, y, width, height, true);
   if (width > 2 && height > 2) {
     renderer.fillRect(x + 1, y + 1, width - 2, height - 2, false);
+  }
+  if (fontId < 0) return;
+
+  constexpr int kPadX = 10;
+  constexpr int kPadY = 8;
+  constexpr int kMaxLines = 3;
+  const int innerW = width - kPadX * 2;
+  const int innerH = height - kPadY * 2;
+  const int lineH = renderer.getLineHeight(fontId);
+  if (innerW < 32 || lineH <= 0 || innerH < lineH) {
+    return;
+  }
+
+  const int maxLines = std::min(kMaxLines, innerH / lineH);
+  const std::string label = placeholderLabel(altText);
+  std::string lines[kMaxLines];
+  int lineCount = 0;
+
+  size_t pos = 0;
+  while (pos < label.size() && lineCount < maxLines) {
+    while (pos < label.size() && label[pos] == ' ') ++pos;
+    if (pos >= label.size()) break;
+
+    if (lineCount == maxLines - 1) {
+      lines[lineCount++] = renderer.truncatedText(fontId, label.c_str() + pos, innerW);
+      break;
+    }
+
+    size_t bestEnd = pos;
+    size_t scan = pos;
+    while (scan < label.size()) {
+      size_t wordEnd = label.find(' ', scan);
+      if (wordEnd == std::string::npos) wordEnd = label.size();
+      const std::string candidate = label.substr(pos, wordEnd - pos);
+      if (renderer.getTextWidth(fontId, candidate.c_str()) <= innerW) {
+        bestEnd = wordEnd;
+        scan = (wordEnd < label.size()) ? wordEnd + 1 : label.size();
+      } else {
+        break;
+      }
+    }
+
+    if (bestEnd > pos) {
+      lines[lineCount++] = label.substr(pos, bestEnd - pos);
+      pos = bestEnd;
+    } else {
+      // Single word wider than innerW: truncate and finish cleanly.
+      lines[lineCount++] = renderer.truncatedText(fontId, label.c_str() + pos, innerW);
+      break;
+    }
+  }
+
+  if (lineCount == 0) return;
+  const int totalTextH = lineCount * lineH;
+  const int startY = y + (height - totalTextH) / 2;
+  for (int i = 0; i < lineCount; ++i) {
+    const int textW = renderer.getTextWidth(fontId, lines[i].c_str());
+    const int drawX = x + std::max(kPadX, (width - textW) / 2);
+    renderer.drawText(fontId, drawX, startY + i * lineH, lines[i].c_str(), true);
   }
 }
 

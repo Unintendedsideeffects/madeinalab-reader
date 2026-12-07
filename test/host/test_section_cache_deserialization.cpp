@@ -91,7 +91,7 @@ TEST_CASE("section cache TextBlock rejects hostile counts, strings, flags, and l
 }
 
 TEST_CASE("section cache ImageBlock round-trips and rejects every truncated prefix") {
-  ImageBlock original("/books/cache/image.png", 123, 456);
+  ImageBlock original("/books/cache/image.png", 123, 456, "  Figure 3:\nPNG chart  ");
   const auto bytes =
       serializePayload([&](serialization::BufferedWriter& writer) { return original.serialize(writer); });
   REQUIRE_FALSE(bytes.empty());
@@ -99,6 +99,9 @@ TEST_CASE("section cache ImageBlock round-trips and rejects every truncated pref
   auto decoded = deserializeImage(bytes);
   REQUIRE(decoded);
   CHECK(decoded->getImagePath() == original.getImagePath());
+  CHECK(decoded->getAltText() == "Figure 3: PNG chart");
+  CHECK(std::string(ImageBlock::placeholderLabel(decoded->getAltText())) == "Figure 3: PNG chart");
+  CHECK(std::string(ImageBlock::placeholderLabel("")) == "Image unavailable");
   CHECK(decoded->getWidth() == 123);
   CHECK(decoded->getHeight() == 456);
 

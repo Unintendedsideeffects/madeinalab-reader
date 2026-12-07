@@ -964,12 +964,18 @@ void loop() {
       String cmd = line.substring(4);
       cmd.trim();
       if (cmd == "SCREENSHOT") {
+        // Hold RenderLock so the render task cannot clear or rewrite the
+        // framebuffer mid-transfer (which otherwise produces half-white torn
+        // captures during page turns).
+        RenderLock lock;
         const uint32_t bufferSize = display.getBufferSize();
-        logSerial.printf("SCREENSHOT_START:%d\n", bufferSize);
         uint8_t* buf = display.getFrameBuffer();
-        // Omit the trailer on a short write so the host rejects the incomplete frame.
-        if (logSerial.write(buf, bufferSize) == bufferSize) {
-          logSerial.printf("SCREENSHOT_END\n");
+        if (buf != nullptr) {
+          logSerial.printf("SCREENSHOT_START:%d\n", bufferSize);
+          // Omit the trailer on a short write so the host rejects the incomplete frame.
+          if (logSerial.write(buf, bufferSize) == bufferSize) {
+            logSerial.printf("SCREENSHOT_END\n");
+          }
         }
       } else if (cmd == "PING") {
         logSerial.printf("PONG\n");
