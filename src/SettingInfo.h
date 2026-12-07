@@ -40,6 +40,7 @@ enum class SettingAction {
   RestoreSettings,
   IfFound,
   Favorites,
+  ReadingStatsExtended,
 };
 
 struct SettingInfo {

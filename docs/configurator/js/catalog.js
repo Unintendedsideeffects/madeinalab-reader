@@ -381,6 +381,11 @@ export const CATEGORIES = [
         desc: "Lazy-loaded favorite books list with reader launch and web API",
       },
       {
+        id: "reading_stats_extended",
+        name: "Extended Reading Stats",
+        desc: "14-day chart, 8-week activity heatmap, streaks and top books dashboard",
+      },
+      {
         id: "ota_updates",
         name: "OTA Updates",
         desc: "Over-the-air firmware updates over Wi-Fi",

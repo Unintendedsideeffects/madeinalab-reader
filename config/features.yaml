@@ -1092,6 +1092,25 @@ features:
     owner: ''
     category: ''
     user_selectable: true
+  reading_stats_extended:
+    macro: ENABLE_READING_STATS_EXTENDED
+    origin: cpr-vcodex
+    label: Extended Reading Stats
+    description: 14-day chart, 8-week activity heatmap, streaks and top books dashboard
+    estimated_size_kib: 10
+    implemented: true
+    stable: true
+    requires_all:
+      - reading_stats
+    requires_any: []
+    conflicts: []
+    recommends: []
+    default: 0
+    track_override: true
+    in_catalog: true
+    owner: ''
+    category: ''
+    user_selectable: true
 profiles:
   lean:
     description: Core reader only (~1.7MB, maximum flash headroom)
@@ -1182,6 +1201,7 @@ profiles:
       dictionary_lookup: true
       if_found_screen: true
       favorites_app: true
+      reading_stats_extended: true
 compile:
   catalog_order:
     - bookerly_fonts
@@ -1236,6 +1256,7 @@ compile:
     - global_landscape
     - if_found_screen
     - favorites_app
+    - reading_stats_extended
     - wifi_clock
     - roman_clock_sleep
     - haiku_clock_sleep

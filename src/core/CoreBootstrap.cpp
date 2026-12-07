@@ -19,6 +19,7 @@
 #include "features/minimal_theme/Registration.h"
 #include "features/ota_updates/Registration.h"
 #include "features/pokemon_party/Registration.h"
+#include "features/reading_stats_extended/Registration.h"
 #include "features/remote_keyboard_input/Registration.h"
 #include "features/sd_web_plugins/Registration.h"
 #include "features/status_overlay/Registration.h"
@@ -72,6 +73,7 @@ void registerFeatureModules() {
   features::status_overlay::registerFeature();
   features::if_found_screen::registerFeature();
   features::favorites_app::registerFeature();
+  features::reading_stats_extended::registerFeature();
 
   gFeatureRegistrationsInitialized = true;
 }

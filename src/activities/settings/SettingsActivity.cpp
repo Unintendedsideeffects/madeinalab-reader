@@ -406,6 +406,7 @@ void SettingsActivity::rebuildSettingsLists() {
       addSystemActionDirect(StrId::STR_LANGUAGE, SettingAction::Language);
       addSystemActionDirect(StrId::STR_IF_FOUND, SettingAction::IfFound);
       addSystemActionDirect(StrId::STR_FAVORITES, SettingAction::Favorites);
+      addSystemActionDirect(StrId::STR_READING_STATS_EXTENDED, SettingAction::ReadingStatsExtended);
 
 #if ENABLE_WIFI_CLOCK
       visibleSettings.push_back(SettingInfo::SectionHeader(StrId::STR_CAT_TIME));
@@ -797,6 +798,7 @@ void SettingsActivity::toggleCurrentSetting() {
         break;
       case SettingAction::IfFound:
       case SettingAction::Favorites:
+      case SettingAction::ReadingStatsExtended:
         if (Activity* act = core::SettingsActionRegistry::create(setting.action, renderer, mappedInput, nullptr,
                                                                  nullptr, nullptr)) {
           startActivityForResult(std::unique_ptr<Activity>(act), resultHandler);
