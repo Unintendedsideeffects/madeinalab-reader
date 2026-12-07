@@ -175,6 +175,16 @@ void drawChevronRight(const GfxRenderer& renderer, const int x, const int center
   }
 }
 
+void drawChevronLeft(const GfxRenderer& renderer, const int x, const int centerY, const bool fg) {
+  constexpr int half = 4;
+  for (int i = 0; i <= half; ++i) {
+    renderer.drawPixel(x + half - i, centerY - half + i, fg);
+    renderer.drawPixel(x + half - i + 1, centerY - half + i, fg);
+    renderer.drawPixel(x + half - i, centerY + half - i, fg);
+    renderer.drawPixel(x + half - i + 1, centerY + half - i, fg);
+  }
+}
+
 std::vector<std::string> wrapTextLines(const GfxRenderer& renderer, const int fontId, const EpdFontFamily::Style style,
                                        const std::string& text, const int maxWidth, const int maxLines) {
   std::vector<std::string> lines;
@@ -426,8 +436,11 @@ void MadeInALabTheme::fillBatteryIcon(const GfxRenderer& renderer, Rect rect, ui
   constexpr int kSegments = 4;
   constexpr int kGap = 1;
   const int segW = std::max(1, (innerW - kGap * (kSegments - 1)) / kSegments);
-  const int litSegments =
-      (percentage > 87) ? 4 : (percentage > 62) ? 3 : (percentage > 37) ? 2 : (percentage > 10) ? 1 : 0;
+  const int litSegments = (percentage > 87)   ? 4
+                          : (percentage > 62) ? 3
+                          : (percentage > 37) ? 2
+                          : (percentage > 10) ? 1
+                                              : 0;
   for (int i = 0; i < litSegments; ++i) {
     const int sx = innerX + i * (segW + kGap);
     const int drawW = (i == kSegments - 1) ? std::max(1, innerX + innerW - sx) : segW;
@@ -623,8 +636,7 @@ void MadeInALabTheme::drawTabBar(const GfxRenderer& renderer, Rect rect, const s
   int curX = barX + (overflowLeft ? 14 : 0);
 
   if (overflowLeft) {
-    renderer.drawText(SMALL_FONT_ID, barX, rect.y + (rect.height - renderer.getLineHeight(SMALL_FONT_ID)) / 2, "<", true,
-                      EpdFontFamily::BOLD);
+    drawChevronLeft(renderer, barX, rect.y + rect.height / 2, true);
   }
 
   for (int i = startIdx; i < endIdx; ++i) {
@@ -653,18 +665,15 @@ void MadeInALabTheme::drawTabBar(const GfxRenderer& renderer, Rect rect, const s
   }
 
   if (overflowRight) {
-    const int arrowW = renderer.getTextWidth(SMALL_FONT_ID, ">", EpdFontFamily::BOLD);
-    renderer.drawText(SMALL_FONT_ID, barX + barW - arrowW,
-                      rect.y + (rect.height - renderer.getLineHeight(SMALL_FONT_ID)) / 2, ">", true,
-                      EpdFontFamily::BOLD);
+    drawChevronRight(renderer, barX + barW - 7, rect.y + rect.height / 2, true);
   }
 
   renderer.drawLine(rect.x, rect.y + rect.height - 1, rect.x + rect.width - 1, rect.y + rect.height - 1, true);
 }
 
 int MadeInALabTheme::getListPageItems(const int contentHeight, const bool hasSubtitle) const {
-  const int rowH = hasSubtitle ? MadeInALabMetrics::values.listWithSubtitleRowHeight
-                               : MadeInALabMetrics::values.listRowHeight;
+  const int rowH =
+      hasSubtitle ? MadeInALabMetrics::values.listWithSubtitleRowHeight : MadeInALabMetrics::values.listRowHeight;
   return std::max(1, contentHeight / rowH);
 }
 
@@ -680,8 +689,8 @@ void MadeInALabTheme::drawList(const GfxRenderer& renderer, Rect rect, const int
   }
 
   const bool hasSubtitle = (rowSubtitle != nullptr);
-  const int rowH = hasSubtitle ? MadeInALabMetrics::values.listWithSubtitleRowHeight
-                               : MadeInALabMetrics::values.listRowHeight;
+  const int rowH =
+      hasSubtitle ? MadeInALabMetrics::values.listWithSubtitleRowHeight : MadeInALabMetrics::values.listRowHeight;
   const int pageItems = getListPageItems(rect.height, hasSubtitle);
   const int totalPages = (itemCount + pageItems - 1) / pageItems;
   const int safeSelected = (selectedIndex >= 0 && selectedIndex < itemCount) ? selectedIndex : 0;
@@ -690,9 +699,8 @@ void MadeInALabTheme::drawList(const GfxRenderer& renderer, Rect rect, const int
   const int pageEnd = std::min(itemCount, pageStart + pageItems);
 
   const int scrollReserve =
-      (totalPages > 1)
-          ? (MadeInALabMetrics::values.scrollBarWidth + MadeInALabMetrics::values.scrollBarRightOffset + 4)
-          : 0;
+      (totalPages > 1) ? (MadeInALabMetrics::values.scrollBarWidth + MadeInALabMetrics::values.scrollBarRightOffset + 4)
+                       : 0;
   const int rowX = rect.x + kPad;
   const int rowW = rect.width - kPad * 2 - scrollReserve;
 
@@ -777,8 +785,7 @@ void MadeInALabTheme::drawList(const GfxRenderer& renderer, Rect rect, const int
     }
 
     if (!valueText.empty()) {
-      const EpdFontFamily::Style valStyle =
-          (selected || highlightValue) ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
+      const EpdFontFamily::Style valStyle = (selected || highlightValue) ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
       const int maxValW = std::min(kMaxListValueWidth, std::max(40, (rightLimit - textX) / 2));
       const std::string truncVal = renderer.truncatedText(UI_10_FONT_ID, valueText.c_str(), maxValW, valStyle);
       const int valW = renderer.getTextWidth(UI_10_FONT_ID, truncVal.c_str(), valStyle);
@@ -1077,9 +1084,8 @@ void MadeInALabTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, const int
   const int pageEnd = std::min(buttonCount, pageStart + maxVisible);
 
   const int scrollReserve =
-      (totalPages > 1)
-          ? (MadeInALabMetrics::values.scrollBarWidth + MadeInALabMetrics::values.scrollBarRightOffset + 4)
-          : 0;
+      (totalPages > 1) ? (MadeInALabMetrics::values.scrollBarWidth + MadeInALabMetrics::values.scrollBarRightOffset + 4)
+                       : 0;
   const int menuX = rect.x + kPad;
   const int menuW = rect.width - kPad * 2 - scrollReserve;
 
@@ -1281,11 +1287,10 @@ void MadeInALabTheme::drawOptionPopup(const GfxRenderer& renderer, const char* t
   const int rowH = optH + MadeInALabMetrics::values.optionPopupSelectionVPadding * 2;
 
   const int titleW = (title != nullptr) ? renderer.getTextWidth(UI_12_FONT_ID, title, EpdFontFamily::BOLD) : 0;
-  const int maxTextW = std::accumulate(options.begin(), options.end(), titleW,
-                                       [&renderer](const int best, const std::string& opt) {
-                                         return std::max(
-                                             best, renderer.getTextWidth(UI_10_FONT_ID, opt.c_str(), EpdFontFamily::BOLD));
-                                       });
+  const int maxTextW =
+      std::accumulate(options.begin(), options.end(), titleW, [&renderer](const int best, const std::string& opt) {
+        return std::max(best, renderer.getTextWidth(UI_10_FONT_ID, opt.c_str(), EpdFontFamily::BOLD));
+      });
 
   const int maxDialogW = pageW - sideMargin * 2;
   const int dialogW = std::min(maxDialogW, std::max(220, maxTextW + innerPad * 2 + 44));
