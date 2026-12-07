@@ -11,6 +11,11 @@ class GfxRenderer;
 namespace PokemonPartyMetrics {
 constexpr ThemeMetrics values = [] {
   ThemeMetrics v = LyraMetrics::values;
+  // Values this theme inherited from the pre-2026-12 MadeInALab metrics; pinned so Pokemon Party keeps its look.
+  v.topPadding = 5;
+  v.homeContentTopOffset = 0;
+  v.keyboardKeyHeight = 50;
+  v.keyboardCenteredText = true;
   v.homeTopPadding = 56;
   v.homeCoverHeight = 120;
   v.homeMenuTopOffset = 16;
