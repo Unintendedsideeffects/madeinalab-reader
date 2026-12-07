@@ -51,11 +51,12 @@ const uint8_t* iconForName(UIIcon icon, int size) {
       return nullptr;
   }
 }
-// Cover layout — carousel geometry with Lyra Flow visual treatment
-constexpr int kCenterCoverMaxW = LyraCarouselTheme::kCenterCoverW;
-constexpr int kCenterCoverMaxH = LyraCarouselTheme::kCenterCoverH;
-constexpr int kSideCoverMaxW = LyraCarouselTheme::kSideCoverW;
-constexpr int kSideCoverMaxH = LyraCarouselTheme::kSideCoverH;
+// Cover layout — preserve exact visual carousel geometry while baking exact-size 1:1 thumbs.
+constexpr int kCenterCoverMaxW = 340;
+constexpr int kCenterCoverMaxH = LyraCarouselMetrics::values.homeCoverHeight - 60;  // 540
+constexpr int kCenterThumbW = LyraCarouselTheme::kCenterCoverW;                     // 296
+constexpr int kCenterThumbH = LyraCarouselTheme::kCenterCoverH;                     // 468
+constexpr int kSideThumbH = LyraCarouselTheme::kSideCoverH;                         // 226
 constexpr int kCoverTopPad = 18;
 constexpr int kCenterCoverVisualInset = 10;
 constexpr int kCarouselVerticalLift = 8;
@@ -303,9 +304,12 @@ void LyraCarouselTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect,
     outRect = shrinkCenterCoverRect(centerCoverSlotRect);
 
     if (!book.coverBmpPath.empty()) {
-      const std::string thumbPath = UITheme::getCoverThumbPath(book.coverBmpPath, kCenterCoverMaxW, kCenterCoverMaxH);
+      std::string thumbPath = UITheme::getCoverThumbPath(book.coverBmpPath, kCenterThumbW, kCenterThumbH);
+      if (thumbPath.empty() || !Storage.exists(thumbPath.c_str())) {
+        thumbPath = UITheme::getCoverThumbPath(book.coverBmpPath, kSideThumbH);
+      }
       HalFile file;
-      if (Storage.openFileForRead("HOME", thumbPath, file)) {
+      if (!thumbPath.empty() && Storage.openFileForRead("HOME", thumbPath, file)) {
         Bitmap bitmap(file);
         if (bitmap.parseHeaders() == BmpReaderError::Ok && bitmap.getWidth() > 0 && bitmap.getHeight() > 0) {
           const float srcW = static_cast<float>(bitmap.getWidth());
@@ -375,9 +379,12 @@ void LyraCarouselTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect,
     const RecentBook& book = recentBooks[bookIdx];
 
     if (!book.coverBmpPath.empty()) {
-      const std::string thumbPath = UITheme::getCoverThumbPath(book.coverBmpPath, kSideCoverMaxW, kSideCoverMaxH);
+      std::string thumbPath = UITheme::getCoverThumbPath(book.coverBmpPath, kSideThumbH);
+      if (thumbPath.empty() || !Storage.exists(thumbPath.c_str())) {
+        thumbPath = UITheme::getCoverThumbPath(book.coverBmpPath, kCenterThumbW, kCenterThumbH);
+      }
       HalFile file;
-      if (Storage.openFileForRead("HOME", thumbPath, file)) {
+      if (!thumbPath.empty() && Storage.openFileForRead("HOME", thumbPath, file)) {
         Bitmap bitmap(file);
         if (bitmap.parseHeaders() == BmpReaderError::Ok) {
           const int sideHeight = std::max(leftHeight, rightHeight);
@@ -486,6 +493,7 @@ void LyraCarouselTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int but
   (void)rect;
 
   const MenuLayoutMetrics metrics = computeMenuLayout(renderer, buttonCount);
+  renderer.fillRect(0, metrics.rowY, renderer.getScreenWidth(), metrics.tileH, false);
 
   for (int i = 0; i < buttonCount; ++i) {
     const int tileX = i * metrics.tileW;

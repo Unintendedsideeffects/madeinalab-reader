@@ -32,12 +32,12 @@ constexpr ThemeMetrics values = {.batteryWidth = 16,
                                  .homeCoverGridColumns = 1,
                                  .homeCoverGridRows = 1,
                                  .homeMenuColumns = 1,
-                                 .homeUsesCarouselCache = true,
+                                 .homeUsesCarouselCache = false,
                                  .homeUsesDualSizeCoverThumbs = true,
-                                 .homeCoverThumbCenterW = 340,
-                                 .homeCoverThumbCenterH = 540,
-                                 .homeCoverThumbSideW = 200,
-                                 .homeCoverThumbSideH = 390,
+                                 .homeCoverThumbCenterW = 296,
+                                 .homeCoverThumbCenterH = 468,
+                                 .homeCoverThumbSideW = 0,
+                                 .homeCoverThumbSideH = LyraMetrics::values.homeCoverHeight,
                                  .homeStartInMenuWhenEmpty = false,
                                  .buttonHintsHeight = 40,
                                  .sideButtonHintsWidth = 30,
@@ -60,11 +60,12 @@ constexpr ThemeMetrics values = {.batteryWidth = 16,
 
 class LyraCarouselTheme : public LyraTheme {
  public:
-  // Exact pixel dimensions for each carousel slot — used for exact-size thumbnail generation
-  static constexpr int kCenterCoverW = 340;
-  static constexpr int kCenterCoverH = LyraCarouselMetrics::values.homeCoverHeight - 60;  // 540
-  static constexpr int kSideCoverW = 200;
-  static constexpr int kSideCoverH = LyraCarouselMetrics::values.homeCoverHeight - 210;  // 390
+  // Exact 1:1 pixel dimensions for the displayed center cover (316-20 x 488-20).
+  // Side cards reuse the shared 226px Lyra thumbnail (thumb_226.bmp) to avoid a duplicate thumb file.
+  static constexpr int kCenterCoverW = 296;
+  static constexpr int kCenterCoverH = 468;
+  static constexpr int kSideCoverW = 0;
+  static constexpr int kSideCoverH = LyraMetrics::values.homeCoverHeight;
 
   static void setPreRenderIndex(int idx);
   void prepareCarouselFrame(int centerIdx) const override;

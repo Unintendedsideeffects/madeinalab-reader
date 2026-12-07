@@ -35,8 +35,8 @@ inline int all(Size out[], const int maxOut) {
 
   int count = 0;
   appendUnique(out, maxOut, count, Size{0, MadeInALabMetrics::values.homeCoverHeight});
+  appendUnique(out, maxOut, count, Size{0, LyraCarouselTheme::kSideCoverH});
   appendUnique(out, maxOut, count, Size{LyraCarouselTheme::kCenterCoverW, LyraCarouselTheme::kCenterCoverH});
-  appendUnique(out, maxOut, count, Size{LyraCarouselTheme::kSideCoverW, LyraCarouselTheme::kSideCoverH});
 #if ENABLE_POKEMON_PARTY
   appendUnique(out, maxOut, count, Size{PokemonPartyTheme::kCoverIconSize, PokemonPartyTheme::kCoverIconSize});
 #endif
