@@ -74,14 +74,13 @@ std::unique_ptr<PageLine> PageLine::deserialize(serialization::BufferedReader& f
 }
 
 void PageImage::render(GfxRenderer& renderer, const int fontId, const int xOffset, const int yOffset) {
-  (void)fontId;
   if (!imageBlock) {
     return;
   }
   if (renderer.getRenderMode() != GfxRenderer::BW) {
     return;
   }
-  imageBlock->render(renderer, xPos + xOffset, yPos + yOffset);
+  imageBlock->render(renderer, xPos + xOffset, yPos + yOffset, fontId);
 }
 
 bool PageImage::serialize(serialization::BufferedWriter& file) {

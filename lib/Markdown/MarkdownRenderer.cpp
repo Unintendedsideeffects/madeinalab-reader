@@ -967,7 +967,7 @@ void MarkdownRenderer::renderImage(const MdNode& node) {
   const int16_t displayWidth = static_cast<int16_t>(std::max(1, static_cast<int>(dims.width * scale)));
   const int16_t displayHeight = static_cast<int16_t>(std::max(1, static_cast<int>(dims.height * scale)));
 
-  auto imageBlock = std::make_shared<ImageBlock>(imagePath, displayWidth, displayHeight);
+  auto imageBlock = std::make_shared<ImageBlock>(imagePath, displayWidth, displayHeight, alt);
   auto pageImage = std::make_shared<PageImage>(imageBlock, 0, 0);
   addImageToPage(pageImage);
 #else

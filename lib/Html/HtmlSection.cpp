@@ -11,7 +11,7 @@
 #include "SpiBusMutex.h"
 
 namespace {
-constexpr uint8_t SECTION_FILE_VERSION = 6;  // v6: Focus Reading prefix length; blockquote inset; CSS image sizing
+constexpr uint8_t SECTION_FILE_VERSION = 7;  // v7: ImageBlock alt text for unavailable-image placeholder
 constexpr uint32_t HEADER_SIZE = sizeof(uint8_t) + sizeof(int) + sizeof(float) + sizeof(bool) + sizeof(bool) +
                                  sizeof(uint8_t) + sizeof(uint16_t) + sizeof(uint16_t) + sizeof(bool) +
                                  sizeof(uint32_t) + sizeof(bool) + sizeof(bool) + sizeof(uint16_t) + sizeof(uint32_t);

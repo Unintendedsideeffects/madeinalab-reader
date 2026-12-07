@@ -1,5 +1,6 @@
 #include "PngToFramebufferConverter.h"
 
+#include <Arduino.h>
 #include <FsHelpers.h>
 #include <GfxRenderer.h>
 #include <HalStorage.h>
@@ -17,12 +18,12 @@
 #include "PixelCache.h"
 #include "PngLineConversion.h"
 #include "PngRowExpansion.h"
+#include "PngStreamDecoder.h"
 
 namespace {
 
-// Context struct passed through PNGdec callbacks to avoid global mutable state.
-// The draw callback receives this via pDraw->pUser (set by png.decode()).
-// The file I/O callbacks receive the HalFile* via pFile->fHandle (set by pngOpen()).
+// Context struct shared by both the low-memory streaming decoder and the
+// interlaced PNGdec fallback.
 struct PngContext {
   GfxRenderer* renderer{nullptr};
   const RenderConfig* config{nullptr};
@@ -43,8 +44,22 @@ struct PngContext {
   uint8_t* grayLineBuffer{nullptr};
 };
 
-// File I/O callbacks use pFile->fHandle to access the HalFile*,
-// avoiding the need for global file state.
+// HalFile adapter for pngstream::ByteSource.
+int32_t halFileRead(void* ctx, uint8_t* dst, size_t len) {
+  auto* f = static_cast<HalFile*>(ctx);
+  if (!f || len == 0) return 0;
+  return f->read(dst, len);
+}
+
+bool halFileSkip(void* ctx, size_t delta) {
+  auto* f = static_cast<HalFile*>(ctx);
+  if (!f) return false;
+  if (delta == 0) return true;
+  if (delta > 0x7FFFFFFFu) return false;
+  return f->seekCur(static_cast<int32_t>(delta));
+}
+
+// File I/O callbacks for PNGdec (interlaced fallback).
 void* pngOpenWithHandle(const char* filename, int32_t* size) {
   HalFile* f = new (std::nothrow) HalFile();
   if (!f) {
@@ -79,10 +94,7 @@ int32_t pngSeekWithHandle(PNGFILE* pFile, int32_t pos) {
 }
 
 // PNGdec embeds its zlib dictionary, inflate state, scanline buffers, palette,
-// and file buffer directly in PNG. Use the compiled type size rather than a
-// hand-maintained estimate: PNG_MAX_BUFFERED_PIXELS changes this value, and a
-// stale estimate previously let preflight pass immediately before new PNG()
-// failed on a fragmented ESP32-C3 heap.
+// and file buffer directly in PNG. Used only as fallback for interlaced PNGs.
 constexpr size_t PNG_DECODER_ALLOCATION_SIZE = sizeof(PNG);
 constexpr size_t PNG_DECODER_HEADROOM = 16 * 1024;
 
@@ -96,65 +108,20 @@ bool hasPngDecoderHeap(const char* operation) {
   return false;
 }
 
-namespace {
-// The desktop simulator links a reduced PNGdec shim
-// (.pio/libdeps/simulator/simulator/src/PNGdec.h) whose PNGDRAW carries no
-// iBpp field -- it only ever emits PNG_PIXEL_TRUECOLOR_ALPHA, i.e. 8 bits per
-// sample. The device library has the real field. Reading it through this
-// helper keeps that libdep drift contained to one place instead of an #ifdef
-// wrapped around the call site. See scripts/patch_simulator_hal.py for the
-// other half of this drift problem.
 #ifdef SIMULATOR
 constexpr int pngDrawBitsPerSample(const PNGDRAW*) { return 8; }
 #else
 inline int pngDrawBitsPerSample(const PNGDRAW* pDraw) { return pDraw->iBpp; }
 #endif
-}  // namespace
 
-int pngDrawCallback(PNGDRAW* pDraw) {
-  PngContext* ctx = reinterpret_cast<PngContext*>(pDraw->pUser);
-  if (!ctx || !ctx->config || !ctx->renderer || !ctx->grayLineBuffer) return 0;
-
-  int srcWidth = ctx->srcWidth;
-
-  // computeDstRowRange (called inside prepareGrayLine) maps this source
-  // scanline onto every output row it must paint. A plain dstY = srcY *
-  // scale, paint-once-per-unique-value scheme (the previous logic here) is
-  // correct for downscaling but silently drops rows when upscaling:
-  // consecutive srcY values can jump over destination rows that no other
-  // srcY will ever visit, leaving them unpainted (black gaps in the pixel
-  // cache, since it starts zeroed). computeDstRowRange derives the exact
-  // [firstDstY, endDstY) span from the srcHeight:dstHeight ratio so upscaled
-  // rows repeat instead of leaving gaps, while downscaled rows still dedupe
-  // against ctx->lastDstY exactly as before.
-  //
-  // prepareGrayLine (PngLineConversion.h) is where the row-range math and the
-  // pixel-type/bit-depth grayscale conversion actually happen; it takes plain
-  // values instead of a PNGDRAW*/PngContext* specifically so a host test can
-  // drive it with hand-built stand-ins for pDraw and ctx. What that host test
-  // does NOT cover is this function itself: the field-unwrapping immediately
-  // below (pDraw->y/pPixels/iPixelType/iBpp/pPalette/iHasAlpha ->
-  // prepareGrayLine's parameters) and everything past it (DirectPixelWriter's
-  // framebuffer write). Both need PNGdec's real PNGDRAW type -- an ESP32-only
-  // Arduino library not on the host toolchain (see run_host_tests.sh's
-  // `lib_ignore = ... PNGdec` for the simulator env) -- and a live
-  // GfxRenderer, whose non-inline methods live in GfxRenderer.cpp and pull in
-  // HalGPIO/SdCardFont/FontDecompressor: disproportionate to vendor into a
-  // host PNG-wiring test. The unwrapping below is a direct 1:1 field
-  // passthrough with no arithmetic of its own, so the residual risk is small
-  // relative to what prepareGrayLine's test coverage now closes.
-  const pngrow::LineWriteRange range = pngrow::prepareGrayLine(
-      pDraw->y, srcWidth, ctx->srcHeight, ctx->dstHeight, ctx->lastDstY, pDraw->pPixels, pDraw->iPixelType,
-      pngDrawBitsPerSample(pDraw), pDraw->pPalette, pDraw->iHasAlpha, ctx->grayLineBuffer);
-  const int firstDstY = range.firstDstY;
-  const int endDstY = range.endDstY;
-  if (firstDstY >= endDstY) return 1;
-
-  // Render scaled row(s) using Bresenham-style integer stepping (no floating-point division)
-  int dstWidth = ctx->dstWidth;
-  int outXBase = ctx->config->x;
-  int screenWidth = ctx->screenWidth;
-  bool useDithering = ctx->config->useDithering;
+// Emit one expanded grayscale scanline across destination rows [firstDstY, endDstY)
+// into the framebuffer and optional 1-row streaming pixel cache.
+void blitGrayLineToOutput(PngContext& ctx, const int firstDstY, const int endDstY, const uint8_t* grayLine) {
+  const int srcWidth = ctx.srcWidth;
+  const int dstWidth = ctx.dstWidth;
+  const int outXBase = ctx.config->x;
+  const int screenWidth = ctx.screenWidth;
+  const bool useDithering = ctx.config->useDithering;
 
   int dstXStart = 0;
   if (outXBase < 0) {
@@ -165,35 +132,29 @@ int pngDrawCallback(PNGDRAW* pDraw) {
     dstXEnd = screenWidth - outXBase;
   }
   if (dstXStart >= dstXEnd) {
-    ctx->lastDstY = endDstY - 1;
-    return 1;
+    ctx.lastDstY = endDstY - 1;
+    return;
   }
 
-  // Pre-compute orientation and render-mode state once per callback; each
-  // repeated row below only needs a fresh beginRow() for its own outY.
   DirectPixelWriter pw;
-  pw.init(*ctx->renderer);
+  pw.init(*ctx.renderer);
 
   for (int dstY = firstDstY; dstY < endDstY; dstY++) {
-    ctx->lastDstY = dstY;
-    int outY = ctx->config->y + dstY;
-    if (outY >= ctx->screenHeight) continue;
+    ctx.lastDstY = dstY;
+    const int outY = ctx.config->y + dstY;
+    if (outY >= ctx.screenHeight) continue;
 
     pw.beginRow(outY);
 
-    // The cache streams to disk one row at a time. Flushing rows below this one
-    // (PNGdec delivers scanlines top to bottom) repositions the single-row band.
-    // A flush failure stops caching for the rest of the decode so we never write
-    // past the band buffer; finalize() then drops the partial file.
-    bool caching = ctx->caching;
+    bool caching = ctx.caching;
     DirectCacheWriter cw;
     if (caching) {
-      if (!ctx->cache.advanceTo(dstY)) {
+      if (!ctx.cache.advanceTo(dstY)) {
         caching = false;
-        ctx->caching = false;
+        ctx.caching = false;
       } else {
-        cw.init(ctx->cache.buffer, ctx->cache.bytesPerRow, ctx->cache.bandRows, ctx->cache.originX);
-        cw.beginRow(outY, ctx->config->y + ctx->cache.bandStart);
+        cw.init(ctx.cache.buffer, ctx.cache.bytesPerRow, ctx.cache.bandRows, ctx.cache.originX);
+        cw.beginRow(outY, ctx.config->y + ctx.cache.bandStart);
       }
     }
 
@@ -208,8 +169,8 @@ int pngDrawCallback(PNGDRAW* pDraw) {
     }
 
     for (int dstX = dstXStart; dstX < dstXEnd; dstX++) {
-      int outX = outXBase + dstX;
-      uint8_t gray = ctx->grayLineBuffer[srcX];
+      const int outX = outXBase + dstX;
+      const uint8_t gray = grayLine[srcX];
 
       uint8_t ditheredGray;
       if (useDithering) {
@@ -218,10 +179,10 @@ int pngDrawCallback(PNGDRAW* pDraw) {
         ditheredGray = gray / 85;
         if (ditheredGray > 3) ditheredGray = 3;
       }
+
       pw.writePixel(outX, ditheredGray);
       if (caching) cw.writePixel(outX, ditheredGray);
 
-      // Bresenham-style stepping: advance srcX based on ratio srcWidth/dstWidth
       error += srcWidth;
       while (error >= dstWidth) {
         error -= dstWidth;
@@ -229,52 +190,46 @@ int pngDrawCallback(PNGDRAW* pDraw) {
       }
     }
   }
+}
 
+void computeOutputDimensions(PngContext& ctx, const RenderConfig& config, const int srcWidth, const int srcHeight) {
+  ctx.srcWidth = srcWidth;
+  ctx.srcHeight = srcHeight;
+  if (config.useExactDimensions && config.maxWidth > 0 && config.maxHeight > 0) {
+    ctx.dstWidth = config.maxWidth;
+    ctx.dstHeight = config.maxHeight;
+    ctx.scale = static_cast<float>(ctx.dstWidth) / ctx.srcWidth;
+  } else {
+    const float scaleX = static_cast<float>(config.maxWidth) / ctx.srcWidth;
+    const float scaleY = static_cast<float>(config.maxHeight) / ctx.srcHeight;
+    ctx.scale = (scaleX < scaleY) ? scaleX : scaleY;
+    if (ctx.scale > 1.0f) ctx.scale = 1.0f;
+    ctx.dstWidth = static_cast<int>(ctx.srcWidth * ctx.scale);
+    ctx.dstHeight = static_cast<int>(ctx.srcHeight * ctx.scale);
+  }
+  ctx.lastDstY = -1;
+}
+
+int pngDrawCallback(PNGDRAW* pDraw) {
+  auto* ctx = static_cast<PngContext*>(pDraw->pUser);
+  if (!ctx || !ctx->renderer || !ctx->config || !ctx->grayLineBuffer) return 0;
+
+  const int srcWidth = pDraw->iWidth;
+  const pngrow::LineWriteRange range = pngrow::prepareGrayLine(
+      pDraw->y, srcWidth, ctx->srcHeight, ctx->dstHeight, ctx->lastDstY, pDraw->pPixels, pDraw->iPixelType,
+      pngDrawBitsPerSample(pDraw), pDraw->pPalette, pDraw->iHasAlpha, ctx->grayLineBuffer);
+  if (range.firstDstY >= range.endDstY) return 1;
+
+  blitGrayLineToOutput(*ctx, range.firstDstY, range.endDstY, ctx->grayLineBuffer);
   return 1;
 }
 
-}  // namespace
-
-bool PngToFramebufferConverter::getDimensionsStatic(const std::string& imagePath, ImageDimensions& out) {
-  if (!hasPngDecoderHeap("dimensions")) {
+bool decodeInterlacedWithPngdec(const std::string& imagePath, GfxRenderer& renderer, const RenderConfig& config,
+                                const int expectedWidth, const int expectedHeight) {
+  if (!hasPngDecoderHeap("interlaced decode")) {
     return false;
   }
 
-  std::unique_ptr<PNG> png(new (std::nothrow) PNG());
-  if (!png) {
-    LOG_ERR("PNG", "Failed to allocate PNG decoder for dimensions");
-    return false;
-  }
-
-  int rc = png->open(imagePath.c_str(), pngOpenWithHandle, pngCloseWithHandle, pngReadWithHandle, pngSeekWithHandle,
-                     nullptr);
-  const ScopedCleanup cleanup{[&png]() { png->close(); }};
-
-  if (rc != 0) {
-    LOG_ERR("PNG", "Failed to open PNG for dimensions: %d", rc);
-    return false;
-  }
-
-  int w = png->getWidth();
-  int h = png->getHeight();
-  if (!validateImageDimensions(w, h, "PNG")) {
-    return false;
-  }
-  out.width = static_cast<int16_t>(w);
-  out.height = static_cast<int16_t>(h);
-
-  return true;
-}
-
-bool PngToFramebufferConverter::decodeToFramebuffer(const std::string& imagePath, GfxRenderer& renderer,
-                                                    const RenderConfig& config) {
-  LOG_DBG("PNG", "Decoding PNG: %s", imagePath.c_str());
-
-  if (!hasPngDecoderHeap("decode")) {
-    return false;
-  }
-
-  // Heap-allocate PNG decoder (~42 KB) - freed at end of function
   std::unique_ptr<PNG> png(new (std::nothrow) PNG());
   if (!png) {
     LOG_ERR("PNG", "Failed to allocate PNG decoder");
@@ -295,65 +250,29 @@ bool PngToFramebufferConverter::decodeToFramebuffer(const std::string& imagePath
     return false;
   }
 
-  if (!validateImageDimensions(png->getWidth(), png->getHeight(), "PNG")) {
+  if (png->getWidth() != expectedWidth || png->getHeight() != expectedHeight) {
+    LOG_ERR("PNG", "Interlaced PNG dimensions changed between probe and decode");
     return false;
   }
 
-  // Calculate output dimensions
-  ctx.srcWidth = png->getWidth();
-  ctx.srcHeight = png->getHeight();
-
-  if (config.useExactDimensions && config.maxWidth > 0 && config.maxHeight > 0) {
-    // Use exact dimensions as specified (avoids rounding mismatches with pre-calculated sizes)
-    ctx.dstWidth = config.maxWidth;
-    ctx.dstHeight = config.maxHeight;
-    ctx.scale = (float)ctx.dstWidth / ctx.srcWidth;
-  } else {
-    // Calculate scale factor to fit within maxWidth/maxHeight
-    float scaleX = (float)config.maxWidth / ctx.srcWidth;
-    float scaleY = (float)config.maxHeight / ctx.srcHeight;
-    ctx.scale = (scaleX < scaleY) ? scaleX : scaleY;
-    if (ctx.scale > 1.0f) ctx.scale = 1.0f;  // Don't upscale
-
-    ctx.dstWidth = (int)(ctx.srcWidth * ctx.scale);
-    ctx.dstHeight = (int)(ctx.srcHeight * ctx.scale);
-  }
-  ctx.lastDstY = -1;  // Reset row tracking
-
-  LOG_DBG("PNG", "PNG %dx%d -> %dx%d (scale %.2f), bpp: %d", ctx.srcWidth, ctx.srcHeight, ctx.dstWidth, ctx.dstHeight,
-          ctx.scale, png->getBpp());
+  computeOutputDimensions(ctx, config, png->getWidth(), png->getHeight());
 
   const int pixelType = png->getPixelType();
   const int bitsPerSample = png->getBpp();
   const size_t requiredInternal = pngrow::requiredPngInternalBufferBytes(ctx.srcWidth, pixelType, bitsPerSample);
   if (requiredInternal > PNG_MAX_BUFFERED_PIXELS) {
     LOG_ERR("PNG",
-            "PNG row buffer too small: need %d bytes for width=%d type=%d bpp=%d, configured "
+            "PNG row buffer too small: need %u bytes for width=%d type=%d bpp=%d, configured "
             "PNG_MAX_BUFFERED_PIXELS=%d",
-            requiredInternal, ctx.srcWidth, pixelType, bitsPerSample, PNG_MAX_BUFFERED_PIXELS);
-    LOG_ERR("PNG", "Aborting decode to avoid PNGdec internal buffer overflow");
+            static_cast<unsigned>(requiredInternal), ctx.srcWidth, pixelType, bitsPerSample, PNG_MAX_BUFFERED_PIXELS);
     return false;
   }
 
-  // 1/2/4-bit grayscale/indexed are packed samples that convertLineToGray now
-  // expands correctly (see PngRowExpansion.h). Anything else PNGdec's own
-  // PNGParseInfo would already have rejected before this callback ever runs
-  // (16-bit depths return PNG_UNSUPPORTED_FEATURE at open()), so reaching
-  // here with an unsupported combination means a pixel type this converter's
-  // grayscale conversion does not know how to interpret at this bit depth.
   if (!pngrow::isSupportedBitDepth(pixelType, bitsPerSample)) {
-    warnUnsupportedFeature(
-        "bit depth (" + std::to_string(bitsPerSample) + "bpp) for pixel type " + std::to_string(pixelType), imagePath);
+    LOG_ERR("PNG", "Unsupported PNG bit depth %d for type %d", bitsPerSample, pixelType);
     return false;
   }
 
-  // Allocate a grayscale line buffer sized to the actual source width: it holds
-  // one expanded byte per source pixel regardless of how narrow the packed
-  // PNGdec row is (a 1-bit image's *packed* row can be tiny -- see
-  // requiredPngInternalBufferBytes above -- while its *expanded* row is one
-  // byte per pixel). A buffer fixed at PNG_MAX_BUFFERED_PIXELS/2 bytes would
-  // silently overflow on a narrow-bit-depth image wide enough to pass the
-  // PNGdec buffer check above but wider than that fixed size.
   constexpr size_t MAX_GRAY_LINE_BUFFER_BYTES = PNG_MAX_BUFFERED_PIXELS / 2;
   const size_t grayBufSize = static_cast<size_t>(ctx.srcWidth);
   if (grayBufSize > MAX_GRAY_LINE_BUFFER_BYTES) {
@@ -373,12 +292,6 @@ bool PngToFramebufferConverter::decodeToFramebuffer(const std::string& imagePath
   }
   ctx.grayLineBuffer = grayLineBuffer.get();
 
-  // Stream the pixel cache to disk. PNGdec delivers source scanlines top to
-  // bottom and we emit at most one (downscaled) output row per callback, so the
-  // band only needs a single row. Streaming keeps the working set tiny, so
-  // unlike the old full-image buffer it neither competes with the ~44KB decoder
-  // nor forces larger images to skip caching - which previously meant a full
-  // re-decode on every one of an image page's ~14 render passes.
   ctx.caching = !config.cachePath.empty();
   if (ctx.caching) {
     if (!ctx.cache.begin(config.cachePath, ctx.dstWidth, ctx.dstHeight, config.x, config.y, 1)) {
@@ -387,25 +300,139 @@ bool PngToFramebufferConverter::decodeToFramebuffer(const std::string& imagePath
     }
   }
 
-  unsigned long decodeStart = millis();
+  const unsigned long decodeStart = millis();
   rc = png->decode(&ctx, 0);
-  unsigned long decodeTime = millis() - decodeStart;
-
+  const unsigned long decodeTime = millis() - decodeStart;
   ctx.grayLineBuffer = nullptr;
 
   if (rc != PNG_SUCCESS) {
-    LOG_ERR("PNG", "Decode failed: %d", rc);
+    LOG_ERR("PNG", "Interlaced PNG decode failed: %d", rc);
     if (ctx.caching) ctx.cache.abort();
     return false;
   }
 
-  LOG_DBG("PNG", "PNG decoding complete - render time: %lu ms", decodeTime);
-
-  // Finalize the streamed cache (caching may have been cleared on a flush error).
+  LOG_DBG("PNG", "Interlaced PNG decoding complete - render time: %lu ms", decodeTime);
   if (ctx.caching) {
     ctx.cache.finalize();
   }
+  return true;
+}
 
+}  // namespace
+
+bool PngToFramebufferConverter::getDimensionsStatic(const std::string& imagePath, ImageDimensions& out) {
+  HalFile file;
+  if (!Storage.openFileForRead("PNG", imagePath, file)) {
+    return false;
+  }
+  const ScopedCleanup closeFile{[&file]() { file.close(); }};
+
+  pngstream::ByteSource src{&file, halFileRead, halFileSkip};
+  pngstream::PngHeader hdr{};
+  if (!pngstream::probePngHeader(src, hdr)) {
+    LOG_ERR("PNG", "Failed to probe PNG header: %s", imagePath.c_str());
+    return false;
+  }
+
+  if (!validateImageDimensions(static_cast<int>(hdr.width), static_cast<int>(hdr.height), "PNG")) {
+    return false;
+  }
+  out.width = static_cast<int16_t>(hdr.width);
+  out.height = static_cast<int16_t>(hdr.height);
+  return true;
+}
+
+bool PngToFramebufferConverter::decodeToFramebuffer(const std::string& imagePath, GfxRenderer& renderer,
+                                                    const RenderConfig& config) {
+  LOG_DBG("PNG", "Decoding PNG: %s", imagePath.c_str());
+
+  HalFile file;
+  if (!Storage.openFileForRead("PNG", imagePath, file)) {
+    LOG_ERR("PNG", "Failed to open PNG file: %s", imagePath.c_str());
+    return false;
+  }
+
+  pngstream::ByteSource src{&file, halFileRead, halFileSkip};
+  pngstream::PngHeader hdr{};
+  if (!pngstream::probePngHeader(src, hdr)) {
+    file.close();
+    LOG_ERR("PNG", "Invalid PNG header: %s", imagePath.c_str());
+    return false;
+  }
+
+  if (!validateImageDimensions(static_cast<int>(hdr.width), static_cast<int>(hdr.height), "PNG")) {
+    file.close();
+    return false;
+  }
+
+  // Interlaced (Adam7) PNGs require random-pass assembly; fall back to PNGdec
+  // only when the heap can accommodate its 59 KB struct.
+  if (hdr.interlace != 0) {
+    file.close();
+    LOG_DBG("PNG", "Interlaced PNG (%ux%u), attempting PNGdec fallback", static_cast<unsigned>(hdr.width),
+            static_cast<unsigned>(hdr.height));
+    return decodeInterlacedWithPngdec(imagePath, renderer, config, static_cast<int>(hdr.width),
+                                      static_cast<int>(hdr.height));
+  }
+
+  const ScopedCleanup closeFile{[&file]() { file.close(); }};
+
+  PngContext ctx;
+  ctx.renderer = &renderer;
+  ctx.config = &config;
+  ctx.screenWidth = renderer.getScreenWidth();
+  ctx.screenHeight = renderer.getScreenHeight();
+  computeOutputDimensions(ctx, config, static_cast<int>(hdr.width), static_cast<int>(hdr.height));
+
+  if (ctx.dstWidth <= 0 || ctx.dstHeight <= 0) {
+    LOG_ERR("PNG", "Invalid output dimensions: %dx%d", ctx.dstWidth, ctx.dstHeight);
+    return false;
+  }
+
+  const bool hasShared = InflateReader::hasSharedWindow();
+  const pngstream::StreamBudget budget = pngstream::computeStreamBudget(hdr, hasShared);
+  LOG_DBG("PNG", "Stream PNG %dx%d -> %dx%d (type=%u bpp=%u sharedWin=%u maxBlk=%u total=%u free=%u largest=%u)",
+          ctx.srcWidth, ctx.srcHeight, ctx.dstWidth, ctx.dstHeight, static_cast<unsigned>(hdr.colorType),
+          static_cast<unsigned>(hdr.bitDepth), hasShared ? 1u : 0u, static_cast<unsigned>(budget.largestSingleBlock),
+          static_cast<unsigned>(budget.totalBytes), static_cast<unsigned>(heapguard::freeBytes()),
+          static_cast<unsigned>(heapguard::largestBlock()));
+
+  if (!budget.fits(heapguard::freeBytes(), heapguard::largestBlock())) {
+    LOG_ERR("PNG", "Not enough heap for streaming PNG decode (free=%u largest=%u needMaxBlk=%u needTotal=%u + %u)",
+            static_cast<unsigned>(heapguard::freeBytes()), static_cast<unsigned>(heapguard::largestBlock()),
+            static_cast<unsigned>(budget.largestSingleBlock), static_cast<unsigned>(budget.totalBytes),
+            static_cast<unsigned>(pngstream::kStreamHeadroomBytes));
+    return false;
+  }
+
+  ctx.caching = !config.cachePath.empty();
+  if (ctx.caching) {
+    if (!ctx.cache.begin(config.cachePath, ctx.dstWidth, ctx.dstHeight, config.x, config.y, 1)) {
+      LOG_ERR("PNG", "Failed to start cache stream, continuing without caching");
+      ctx.caching = false;
+    }
+  }
+
+  const unsigned long decodeStart = millis();
+  const pngstream::StreamDecodeResult res = pngstream::decodePngStream(
+      src, ctx.dstHeight,
+      [&ctx](int /*srcY*/, int firstDstY, int endDstY, const uint8_t* grayRow) {
+        blitGrayLineToOutput(ctx, firstDstY, endDstY, grayRow);
+        return true;
+      },
+      []() { yield(); }, &hdr);
+  const unsigned long decodeTime = millis() - decodeStart;
+
+  if (!res.ok) {
+    LOG_ERR("PNG", "Streaming PNG decode failed (err=%u) for %s", static_cast<unsigned>(res.error), imagePath.c_str());
+    if (ctx.caching) ctx.cache.abort();
+    return false;
+  }
+
+  LOG_DBG("PNG", "Streaming PNG decode complete - render time: %lu ms", decodeTime);
+  if (ctx.caching) {
+    ctx.cache.finalize();
+  }
   return true;
 }
 

@@ -16,4 +16,4 @@ void GfxRenderer::drawText(int, int, int, const char*, bool, EpdFontFamily::Styl
 // pixel arithmetic against. Defining a return-0 placeholder as well is a duplicate
 // symbol at link time, and the persistence tests in this file never measure text.
 int GfxRenderer::getFontAscenderSize(int) const { return 0; }
-void ImageBlock::render(GfxRenderer&, int, int) {}
+void ImageBlock::render(GfxRenderer&, int, int, int) {}
