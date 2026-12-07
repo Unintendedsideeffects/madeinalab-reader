@@ -63,9 +63,6 @@ class HomeActivity final : public Activity {
   // Single ordered source of truth for the Home menu (see HomeMenuId). Rebuilt
   // for the current nav mode in buildMenuModel(); every consumer indexes it.
   std::vector<HomeMenuId> menuModel;
-  // Compact signature of menuModel's composition, refreshed by buildMenuModel().
-  // Folded into the carousel cache key so a menu change invalidates baked frames.
-  std::string carouselMenuSignature;
 #if ENABLE_BOOKMARKS
   bool hasBookmarks = false;
   void onBookmarksOpen();
@@ -80,19 +77,21 @@ class HomeActivity final : public Activity {
   bool hasContinueReading = false;
   bool updateRequired = false;
 
-  // Carousel state
+  // Carousel state (zero-heap direct blit + dirty-chrome menu redraw)
   int lastCarouselBookIndex = 0;
-  bool carouselFramesReady = false;
-  bool carouselWarmupPending = false;
+  int carouselFramebufferCenterIdx = -1;
+  bool carouselFramebufferInCarouselRow = false;
   bool coverDecodePending = false;
   bool bookProgressCached = false;
   std::array<float, kMaxCachedBooks> cachedBookProgress{};
 
-  // Static cover cache — reused while Home is active; freed on exit so other
-  // activities (reader, settings) are not starved of heap.
+  // Static PackBits-compressed cover cache for non-carousel themes — reused while
+  // Home is active; freed on exit or HeapReclaimRegistry pressure.
   static bool coverRendered;
   static bool coverBufferStored;
   static uint8_t* coverBuffer;
+  static size_t coverBufferCompressedSize;
+  static size_t coverBufferRawSize;
   static std::vector<std::string> coverCacheBookPaths;
   // Width of the classic-list book card, derived from the cover's aspect ratio
   // on first render. Static so it persists with the static cover buffer above:
@@ -140,13 +139,7 @@ class HomeActivity final : public Activity {
   // releaseCoverCache() reuse it with no Home instance alive.
   static void freeCoverBuffer();  // Free the stored cover buffer
   bool isCoverCacheValid(int coverHeight, bool usesDualSizeCoverThumbs) const;
-  void renderCarouselFrameToCurrentBuffer(int bookIdx, float* outProgressPercent);
-  void renderCarouselFrame(int bookIdx, int slotIdx);
-  void updateSlidingWindowCache(int centerIdx, int bookCount);
-  bool preRenderCarouselFrames(bool showProgressPopup = false);
   void loadBookProgress();
-  static void renderCarouselFrameCallback(void* context, int bookIdx);
-  static void releaseCoverBufferCallback(void* context);
 
  protected:
   bool storeCoverBuffer();    // Store frame buffer for cover image
@@ -155,7 +148,7 @@ class HomeActivity final : public Activity {
   void loadRecentCovers(int coverHeight);
   void openSelectedBook();
   void openCenteredBook();   // carousel: activate the centered book
-  void buildMenuModel();     // (re)build menuModel + refresh carouselMenuSignature
+  void buildMenuModel();     // (re)build menuModel
   void populateMenuModel();  // fills menuModel for the current nav mode (no signature)
   bool isPokemonPartyHomeMode() const;
   void activateMenuId(HomeMenuId id);

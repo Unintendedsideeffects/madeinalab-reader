@@ -124,6 +124,15 @@ Outcome bakeOutsideReader(const std::string& path, const char* why) {
     markFailed(epub, !ok);
     outcome = ok ? Outcome::Baked : Outcome::Failed;
     if (ok) {
+      // Remove legacy oversized carousel thumbs once replacement thumbs are on SD.
+      const std::string legacyCenter = epub.getThumbBmpPath(340, 540);
+      if (Storage.exists(legacyCenter.c_str())) Storage.remove(legacyCenter.c_str());
+      const std::string legacySide = epub.getThumbBmpPath(200, 390);
+      if (Storage.exists(legacySide.c_str())) Storage.remove(legacySide.c_str());
+      if (UITheme::getInstance().getMetrics().homeUsesDualSizeCoverThumbs) {
+        const std::string legacyUnused = epub.getThumbBmpPath(UITheme::getInstance().getMetrics().homeCoverHeight);
+        if (Storage.exists(legacyUnused.c_str())) Storage.remove(legacyUnused.c_str());
+      }
       LOG_INF("THUMB", "%s cover baked: %s", why, path.c_str());
     } else {
       LOG_ERR("THUMB", "%s cover failed, retry on first-page open: %s", why, path.c_str());
@@ -140,7 +149,10 @@ Outcome bakeOutsideReader(const std::string& path, const char* why) {
 
 int thumbSizes(coverthumbs::Size* out, const int maxOut) {
   int count = coverthumbs::all(out, maxOut);
-  coverthumbs::appendUnique(out, maxOut, count, {0, UITheme::getInstance().getMetrics().homeCoverHeight});
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  if (!metrics.homeUsesDualSizeCoverThumbs) {
+    coverthumbs::appendUnique(out, maxOut, count, {0, metrics.homeCoverHeight});
+  }
   return count;
 }
 

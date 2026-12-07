@@ -22,7 +22,10 @@ namespace {
 std::vector<std::string> coverThumbSuffixesLargestFirst() {
   coverthumbs::Size sizes[8] = {};
   int count = coverthumbs::all(sizes, 8);
-  coverthumbs::appendUnique(sizes, 8, count, {0, UITheme::getInstance().getMetrics().homeCoverHeight});
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  if (!metrics.homeUsesDualSizeCoverThumbs) {
+    coverthumbs::appendUnique(sizes, 8, count, {0, metrics.homeCoverHeight});
+  }
   std::sort(sizes, sizes + count,
             [](const coverthumbs::Size& a, const coverthumbs::Size& b) { return a.height > b.height; });
   std::vector<std::string> suffixes;

@@ -225,7 +225,6 @@ g++ -std=c++20 -O0 -g -Wno-narrowing \
   "$ROOT_DIR/src/activities/reader/SelectionModel.cpp" \
   "$ROOT_DIR/src/activities/reader/SelectionCapturePolicy.cpp" \
   "$ROOT_DIR/src/util/NotesStore.cpp" \
-  "$ROOT_DIR/src/activities/home/HomeCarouselCache.cpp" \
   "$ROOT_DIR/lib/Epub/Epub/ParsedText.cpp" \
   "$ROOT_DIR/lib/Epub/Epub/BookMetadataCache.cpp" \
   "$ROOT_DIR/lib/ZipFile/ZipFile.cpp" \

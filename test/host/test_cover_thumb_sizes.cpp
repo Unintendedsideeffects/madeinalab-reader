@@ -17,3 +17,19 @@ TEST_CASE("cover thumb size registry is non-empty and unique") {
     }
   }
 }
+
+TEST_CASE("cover thumb size registry uses exact carousel center and reuses shared 226px Lyra thumb for side cards") {
+  coverthumbs::Size sizes[8] = {};
+  const int count = coverthumbs::all(sizes, 8);
+  bool hasSharedSide = false;
+  bool hasExactCenter = false;
+  bool hasLegacySide = false;
+  for (int i = 0; i < count; ++i) {
+    if (sizes[i].width == 0 && sizes[i].height == LyraCarouselTheme::kSideCoverH) hasSharedSide = true;
+    if (sizes[i].width == 296 && sizes[i].height == 468) hasExactCenter = true;
+    if (sizes[i].width == 200 && sizes[i].height == 390) hasLegacySide = true;
+  }
+  CHECK(hasSharedSide);
+  CHECK(hasExactCenter);
+  CHECK_FALSE(hasLegacySide);
+}

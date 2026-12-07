@@ -68,6 +68,9 @@ class Bitmap {
   ~Bitmap();
   BmpReaderError parseHeaders();
   BmpReaderError readNextRow(uint8_t* data, uint8_t* rowBuffer) const;
+  BmpReaderError readRawRows(uint8_t* buffer, int rowCount) const;
+  BmpReaderError skipRawRows(int rowCount) const;
+  void get1BitPolarity(bool& zeroIsBlack, bool& oneIsBlack) const;
   BmpReaderError rewindToData() const;
   int getWidth() const { return width; }
   int getHeight() const { return height; }
