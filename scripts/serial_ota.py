@@ -137,8 +137,8 @@ def main():
     if not image or image[0] != 0xE9:
         parser.error("firmware is not an ESP application image")
     digest = hashlib.sha256(image).hexdigest()
-    port = serial.Serial()
-    port.port, port.baudrate, port.timeout, port.write_timeout = args.port, 115200, 0.25, 10
+    port = serial.Serial(baudrate=115200, timeout=0.25, write_timeout=10)
+    port.port = args.port
     port.dtr = port.rts = False
     try:
         with port:
