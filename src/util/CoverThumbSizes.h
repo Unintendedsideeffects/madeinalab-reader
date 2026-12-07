@@ -3,7 +3,7 @@
 #include <FeatureFlags.h>
 
 #include "components/themes/lyra/LyraCarouselTheme.h"
-#include "components/themes/lyra/MadeInALabTheme.h"
+#include "components/themes/madeinalab/MadeInALabTheme.h"
 #if ENABLE_POKEMON_PARTY
 #include "components/themes/pokemon/PokemonPartyTheme.h"
 #endif

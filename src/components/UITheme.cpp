@@ -12,7 +12,7 @@
 #include "components/themes/lyra/Lyra3CoversTheme.h"
 #include "components/themes/lyra/LyraCarouselTheme.h"
 #include "components/themes/lyra/LyraTheme.h"
-#include "components/themes/lyra/MadeInALabTheme.h"
+#include "components/themes/madeinalab/MadeInALabTheme.h"
 #include "components/themes/minimal/MinimalTheme.h"
 #include "components/themes/pokemon/PokemonPartyTheme.h"
 #include "components/themes/terminal/TerminalTheme.h"
