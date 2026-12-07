@@ -1074,6 +1074,24 @@ features:
     owner: ''
     category: ''
     user_selectable: true
+  favorites_app:
+    macro: ENABLE_FAVORITES_APP
+    origin: cpr-vcodex
+    label: Favorites App
+    description: Lazy-loaded favorite books list with reader launch and web API
+    estimated_size_kib: 8
+    implemented: true
+    stable: true
+    requires_all: []
+    requires_any: []
+    conflicts: []
+    recommends: []
+    default: 0
+    track_override: true
+    in_catalog: true
+    owner: ''
+    category: ''
+    user_selectable: true
 profiles:
   lean:
     description: Core reader only (~1.7MB, maximum flash headroom)
@@ -1163,6 +1181,7 @@ profiles:
       global_landscape: true
       dictionary_lookup: true
       if_found_screen: true
+      favorites_app: true
 compile:
   catalog_order:
     - bookerly_fonts
@@ -1216,6 +1235,7 @@ compile:
     - global_status_bar
     - global_landscape
     - if_found_screen
+    - favorites_app
     - wifi_clock
     - roman_clock_sleep
     - haiku_clock_sleep

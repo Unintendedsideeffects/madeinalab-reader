@@ -376,6 +376,11 @@ export const CATEGORIES = [
         desc: "Owner contact screen read from /if_found.txt with web API editor",
       },
       {
+        id: "favorites_app",
+        name: "Favorites App",
+        desc: "Lazy-loaded favorite books list with reader launch and web API",
+      },
+      {
         id: "ota_updates",
         name: "OTA Updates",
         desc: "Over-the-air firmware updates over Wi-Fi",

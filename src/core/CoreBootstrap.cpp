@@ -9,6 +9,7 @@
 #include "features/claude_bridge/Registration.h"
 #include "features/dark_mode/Registration.h"
 #include "features/epub/Registration.h"
+#include "features/favorites_app/Registration.h"
 #include "features/focus_reading/Registration.h"
 #include "features/if_found_screen/Registration.h"
 #include "features/koreader_sync/Registration.h"
@@ -70,6 +71,7 @@ void registerFeatureModules() {
   features::visual_cover_picker::registerFeature();
   features::status_overlay::registerFeature();
   features::if_found_screen::registerFeature();
+  features::favorites_app::registerFeature();
 
   gFeatureRegistrationsInitialized = true;
 }
