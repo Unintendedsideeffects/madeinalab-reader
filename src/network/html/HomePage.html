@@ -14,14 +14,6 @@
     .book-ph{padding:10px;text-align:center;font-size:var(--t-sm);font-weight:700;color:var(--gray-3);word-break:break-word}
     .book-title{font-size:var(--t-sm);font-weight:700;margin-top:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.3}
     .book-meta{font-size:var(--t-sm);color:var(--gray-4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
-    .nav-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid var(--gray-8)}
-    .nav-tile{display:block;padding:14px 12px;text-decoration:none;border-bottom:1px solid var(--gray-8);border-right:1px solid var(--gray-8);transition:background-color var(--ease),color var(--ease)}
-    .nav-tile:nth-child(2n){border-right:none}
-    .nav-tile:nth-last-child(-n+2){border-bottom:none}
-    .nav-tile:hover{background:var(--black);color:var(--white)}
-    .nav-tile:hover .tile-desc{color:var(--gray-8)}
-    .tile-title{font-weight:700;font-size:var(--t-body);text-transform:uppercase;letter-spacing:0.05em}
-    .tile-desc{font-size:var(--t-sm);color:var(--gray-3);margin-top:3px}
     .stat-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
     .stat-k{display:block;font-size:var(--t-sm);color:var(--gray-4);text-transform:uppercase;letter-spacing:0.06em}
     .stat-v{display:block;font-weight:700;font-size:var(--t-body);margin-top:2px;word-break:break-word}
@@ -31,9 +23,6 @@
     .tool-name{font-weight:700;font-size:var(--t-body)}
     .tool-desc{font-size:var(--t-sm);color:var(--gray-3);margin-top:2px}
     @media(max-width:600px){
-      .nav-grid{grid-template-columns:1fr}
-      .nav-tile{border-right:none}
-      .nav-tile:nth-last-child(2){border-bottom:1px solid var(--gray-8)}
       .stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
     }
   </style>
@@ -42,21 +31,19 @@
   <header class="masthead">
     <hr class="masthead-rule" />
     <div class="masthead-wordmark">MADEINALAB</div>
-    <div class="masthead-sub">Personal E-Reader &middot; Open Source</div>
   </header>
 
   <nav class="nav" aria-label="Primary">
     <a href="/" class="active">[Home]</a>
-    <a href="/files">[Files]</a>
-    <a href="/settings">[Settings]</a>
-    <a href="/fonts">[Fonts]</a>
-    <a href="/opds">[OPDS]</a>
+    <a href="/files" title="Browse SD storage, upload books, fonts, images, or firmware">[Files]</a>
+    <a href="/settings" title="Reading, looks, buttons, network, and system controls">[Settings]</a>
+    <a href="/fonts" title="Install and manage converted .cpfont families">[Fonts]</a>
+    <a href="/opds" title="Pair your library catalog and KOReader progress sync">[OPDS]</a>
   </nav>
 
   <div class="page-head">
     <div class="page-head-copy">
       <h1>Home</h1>
-      <p class="page-sub">Recent reading, device status, and quick links.</p>
     </div>
     <div class="page-head-act">
       <a class="btn btn-primary" href="/files">Upload Files</a>
@@ -82,28 +69,6 @@
         <div><span class="stat-k">Wi-Fi</span><span class="stat-v" id="st-wifi">--</span></div>
         <div><span class="stat-k">IP Address</span><span class="stat-v" id="st-ip">--</span></div>
         <div><span class="stat-k">Free Memory</span><span class="stat-v" id="st-heap">--</span></div>
-      </div>
-    </section>
-
-    <section class="sheet">
-      <h2>Workspace</h2>
-      <div class="nav-grid">
-        <a class="nav-tile" href="/files">
-          <div class="tile-title">Files</div>
-          <div class="tile-desc">Browse SD storage, upload books, fonts, or firmware.</div>
-        </a>
-        <a class="nav-tile" href="/settings">
-          <div class="tile-title">Settings</div>
-          <div class="tile-desc">Reading, looks, buttons, network, and system controls.</div>
-        </a>
-        <a class="nav-tile" href="/fonts">
-          <div class="tile-title">Fonts</div>
-          <div class="tile-desc">Install and manage converted .cpfont families.</div>
-        </a>
-        <a class="nav-tile" href="/opds">
-          <div class="tile-title">OPDS &amp; Sync</div>
-          <div class="tile-desc">Pair your library catalog and KOReader progress sync.</div>
-        </a>
       </div>
     </section>
 
@@ -142,7 +107,6 @@
     </section>
   </main>
 
-  <footer class="footer">MADEINALAB &middot; Open Source &middot; Built for Reading</footer>
 
   <script src="/ui.js"></script>
   <script>

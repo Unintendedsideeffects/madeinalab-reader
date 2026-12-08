@@ -210,15 +210,6 @@
   color: var(--paper);
 }
 
-.step-label {
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--ink-muted);
-  font-weight: 600;
-}
-
 .step-title {
   margin: 0;
   font-size: var(--text-xl);

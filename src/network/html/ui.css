@@ -58,15 +58,6 @@ code {
   line-height: 1;
   text-transform: none;
 }
-.masthead-sub {
-  font-family: var(--font-mono);
-  font-size: var(--t-sm);
-  color: var(--gray-3);
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  margin-top: 6px;
-}
-
 /* ── Primary Nav ── */
 .nav {
   display: grid;
@@ -129,7 +120,7 @@ code {
 }
 
 /* ── Main Content Container & Section Sheets ── */
-.main { padding: 14px 16px 8px; }
+.main { padding: 14px 16px 24px; }
 
 .card, .sheet {
   background: var(--white);
@@ -460,16 +451,6 @@ details.adv[open] > summary::before { content: '[-]'; }
 }
 @keyframes ui-spin { to { transform: rotate(360deg); } }
 
-/* ── Footer ── */
-.footer {
-  text-align: center;
-  padding: 14px 16px 24px;
-  margin: 8px 16px 0;
-  font-size: var(--t-sm);
-  color: var(--gray-4);
-  letter-spacing: 0.06em;
-}
-
 /* ── Shared Modal & Dialog ── */
 .web-dialog {
   width: min(440px, calc(100vw - 24px));
@@ -510,7 +491,6 @@ details.adv[open] > summary::before { content: '[-]'; }
 /* ── Responsive Phone Rules ── */
 @media (max-width: 600px) {
   .masthead { padding: 14px 12px 10px; }
-  .masthead-sub { letter-spacing: 0.1em; }
   .nav a {
     font-size: 0.8125rem;
     letter-spacing: 0;
@@ -532,7 +512,6 @@ details.adv[open] > summary::before { content: '[-]'; }
   .btn-sm { min-height: 44px; }
   .web-dialog-actions { flex-direction: column-reverse; }
   .web-dialog-actions .btn { width: 100%; }
-  .footer { margin: 8px 12px 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

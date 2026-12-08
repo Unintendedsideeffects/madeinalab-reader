@@ -796,7 +796,7 @@
             </div>
             <div class="search-live-name" id="pokemonResolvedName" hidden aria-live="polite"></div>
             <div class="search-suggestions" id="pokemonSuggestions" hidden></div>
-            <button class="btn" id="addToTeamBtn" type="button">★ Add this Pokemon to your Party</button>
+            <button class="btn" id="addToTeamBtn" type="button">Add this Pokemon to your Party</button>
           </div>
         </section>
 
@@ -942,7 +942,7 @@
       </div>
       <div class="status" id="statusBox">Enter a Pokemon and click Preview.</div>
       <p class="hint">
-        Credits: based on the excellent
+        Credits: based on
         <a class="inline-link" href="https://m86-tech.github.io/BOOX-Pokedex-Wallpaper-Generator/" target="_blank" rel="noopener noreferrer">BOOX Pokedex Wallpaper Generator</a>
         by m86-tech, adapted for CrossPoint Reader and XTEink X4.
       </p>
@@ -962,7 +962,7 @@
       </p>
       <div class="team-grid" id="teamGrid"></div>
       <div class="team-actions">
-        <button class="btn secondary" id="randomTeamBtn" type="button">🎲 Random team</button>
+        <button class="btn secondary" id="randomTeamBtn" type="button">Random team</button>
         <button class="btn" id="downloadTeamBtn" type="button" disabled>Download team bundle (.zip)</button>
         <button class="btn secondary" id="clearTeamBtn" type="button" disabled>Clear team</button>
       </div>
@@ -3205,7 +3205,7 @@
       addToTeamBtn.disabled = teamBusy || full;
       addToTeamBtn.textContent = full
         ? "Party full (6 / 6)"
-        : "★ Add this Pokemon to your Party";
+        : "Add this Pokemon to your Party";
       teamCountEl.textContent = team.length + " / " + MAX_TEAM;
     }
 

@@ -217,12 +217,12 @@ export const CATEGORIES = [
       {
         id: "home_media_picker",
         name: "Home UI",
-        desc: "Streamlined home UI with horizontal book shelf and vertical menu",
+        desc: "Home UI with horizontal book shelf and vertical menu",
         children: [
           {
             id: "lyra_theme",
             name: "Lyra Theme",
-            desc: "Alternative UI theme with refined spacing and layout",
+            desc: "Alternative UI theme with its own spacing and layout",
           },
           {
             id: "minimal_theme",

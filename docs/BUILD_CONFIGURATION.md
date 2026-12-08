@@ -412,7 +412,7 @@ Quarter-hourly sleep screen that shows syllable-accurate, time-mentioning haikus
 **Size Impact:** ~0KB
 **Default:** Enabled
 
-Replaces the classic Home list selector with a streamlined media-style layout:
+Replaces the classic Home list selector with a media-style layout:
 
 - Left/Right controls the horizontal recent-book shelf
 - Up/Down controls the vertical action menu
@@ -751,7 +751,7 @@ Dynamic Lua 5.4 scripting VM and plugin system loaded from SD card.
 **Default:** Enabled  
 **Depends on:** None  
 
-Alternative UI theme with refined spacing and layout.
+Alternative UI theme with its own spacing and layout.
 
 ---
 

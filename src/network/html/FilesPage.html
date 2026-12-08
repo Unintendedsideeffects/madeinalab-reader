@@ -117,21 +117,19 @@
   <header class="masthead">
     <hr class="masthead-rule" />
     <div class="masthead-wordmark">MADEINALAB</div>
-    <div class="masthead-sub">Personal E-Reader &middot; Open Source</div>
   </header>
 
   <nav class="nav" aria-label="Primary">
     <a href="/">[Home]</a>
-    <a href="/files" class="active">[Files]</a>
-    <a href="/settings">[Settings]</a>
-    <a href="/fonts">[Fonts]</a>
-    <a href="/opds">[OPDS]</a>
+    <a href="/files" class="active" title="Browse SD storage, upload books, fonts, images, or firmware">[Files]</a>
+    <a href="/settings" title="Reading, looks, buttons, network, and system controls">[Settings]</a>
+    <a href="/fonts" title="Install and manage converted .cpfont families">[Fonts]</a>
+    <a href="/opds" title="Pair your library catalog and KOReader progress sync">[OPDS]</a>
   </nav>
 
   <div class="page-head">
     <div class="page-head-copy">
       <h1>Files</h1>
-      <p class="page-sub">Browse SD storage and upload books, fonts, images, or firmware.</p>
     </div>
     <div class="page-head-act">
       <button type="button" class="btn btn-primary" onclick="openUploadModal()">Upload</button>
@@ -168,7 +166,6 @@
     </section>
   </main>
 
-  <footer class="footer">MADEINALAB &middot; Open Source &middot; Built for Reading</footer>
 
 <!-- Upload Modal -->
 <dialog class="modal-overlay" id="uploadModal">
@@ -200,16 +197,16 @@
           </div>
 
           <div class="convert-settings" id="convertSettings" style="display:block;">
-            <span>⚫ True-Grayscale</span>
-          <span>📏 Max 480×800px</span>
-          <span>📦 85% JPEG</span>
-          <span>🔧 Fix SVG</span>
+            <span>True-Grayscale</span>
+          <span>Max 480×800px</span>
+          <span>85% JPEG</span>
+          <span>Fix SVG</span>
         </div>
         <!-- Advanced Settings Content -->
         <div class="advanced-settings-content" id="advancedSettingsContent">
           <!-- JPEG Quality -->
           <div class="advanced-setting-row quality-row">
-            <div class="setting-title">📦 JPEG Quality</div>
+            <div class="setting-title">JPEG Quality</div>
             <div class="quality-presets">
               <button class="quality-preset" data-value="30" onclick="setQualityPreset(30)" title="Minimum quality">30%</button>
               <button class="quality-preset" data-value="45" onclick="setQualityPreset(45)" title="Low quality">45%</button>
@@ -226,7 +223,7 @@
           <div class="advanced-setting-row" style="display:none;">
             <div class="setting-toggle">
               <div>
-                <div class="setting-title">⚫ True-Grayscale</div>
+                <div class="setting-title">True-Grayscale</div>
                 <div class="setting-desc">BT.601 luminance formula (recommended for e-ink)</div>
               </div>
               <label class="toggle-switch">
@@ -239,7 +236,7 @@
           <!-- Auto-crop Margins -->
           <div class="advanced-setting-row">
             <div class="setting-label">
-              <div class="setting-title">✂ Auto-crop Margins</div>
+              <div class="setting-title">Auto-crop Margins</div>
               <div class="setting-desc">Trim uniform borders and scale image content to fit</div>
             </div>
             <div class="setting-controls">
@@ -251,7 +248,7 @@
           </div>
           <!-- Target Device -->
           <div class="advanced-setting-row" id="deviceSettingRow">
-            <div class="setting-title">📱 Target Device</div>
+            <div class="setting-title">Target Device</div>
             <div class="setting-controls">
               <div class="rotation-buttons">
                 <button class="rotation-btn device-btn active" data-value="auto" onclick="setDeviceTarget('auto')">
@@ -264,7 +261,7 @@
           </div>
           <!-- Rotation Direction -->
           <div class="advanced-setting-row" id="rotationSettingRow">
-            <div class="setting-title">↻ Rotation Direction</div>
+            <div class="setting-title">Rotation Direction</div>
             <div class="setting-controls">
               <div class="rotation-buttons">
                 <button class="rotation-btn" id="rotationCCW" onclick="setHandedness('left')">
@@ -278,7 +275,7 @@
           </div>
           <!-- Overlap Settings -->
           <div class="advanced-setting-row" id="overlapSettingRow">
-            <div class="setting-title">📐 Min Overlap</div>
+            <div class="setting-title">Min Overlap</div>
             <div class="setting-controls">
               <div class="overlap-selector">
                 <button class="overlap-btn active" data-value="5" onclick="setOverlap(5)">5%</button>
@@ -290,7 +287,7 @@
           <!-- Conversion Log Export -->
           <div class="advanced-setting-row">
             <div class="setting-label">
-              <div class="setting-title">📥 Auto-download Log</div>
+              <div class="setting-title">Auto-download Log</div>
               <div class="setting-desc">Export detailed log with statistics</div>
             </div>
             <div class="setting-controls">
@@ -305,7 +302,7 @@
       <!-- Image Picker Section - in picker-columns for two-column layout -->
       <div class="image-picker-section" id="imagePickerSection" style="display:none;">
         <div class="image-picker-header">
-          <span class="image-picker-title">🖼️ Image Processing Options</span>
+          <span class="image-picker-title">Image Processing Options</span>
           <span class="image-picker-count" id="imagePickerCount">0 images</span>
         </div>
         <div class="state-legend">
@@ -339,7 +336,7 @@
       </div><!-- end picker-columns -->
       <!-- Sync compatibility warning - outside picker-columns -->
       <div class="convert-warning" id="convertWarning" style="display:none;" role="alert" aria-live="polite">
-        ⚠️ Converting will modify files and can break hash‑based sync. ⚠️<br>
+        Converting will modify files and can break hash‑based sync.<br>
         Please back up or disable sync before proceeding.
       </div>
       <!-- Optimize & Upload button - shown when picker is visible, replaces Upload -->
@@ -929,7 +926,7 @@
     // Update displays (if element exists)
     const qualityDisplay = document.getElementById('qualityDisplaySimple');
     if (qualityDisplay) {
-      qualityDisplay.textContent = '📦 ' + quality + '% JPEG';
+      qualityDisplay.textContent = quality + '% JPEG';
     }
 
     // Update converter variables (used by processImage and applyGrayscale)
@@ -1702,7 +1699,7 @@
     items.forEach(it => {
       const div = document.createElement('div');
       div.style.marginBottom = '6px';
-      div.textContent = (it.isFolder ? '📁 ' : '📄 ') + it.path;
+      div.textContent = it.path + (it.isFolder ? '/' : '');
       listEl.appendChild(div);
     });
     openWebModal('deleteModal');
@@ -2070,7 +2067,7 @@ function renderTodoPlanner() {
     html += '<div class="todo-entry-controls">';
     html += `<button class="todo-icon-btn" title="Move up" onclick="todoPlannerMove(${index}, -1)">↑</button>`;
     html += `<button class="todo-icon-btn" title="Move down" onclick="todoPlannerMove(${index}, 1)">↓</button>`;
-    html += `<button class="todo-icon-btn" title="Delete" onclick="todoPlannerDelete(${index})">🗑️</button>`;
+    html += `<button class="todo-icon-btn" title="Delete" onclick="todoPlannerDelete(${index})">&times;</button>`;
     html += '</div>';
     html += '</div>';
   });
@@ -2355,7 +2352,7 @@ function logSummary(originalSize, newSize, timeElapsed) {
 
   const summaryHtml = `
     <div class="log-summary">
-      <div class="log-summary-title">📊 Conversion Summary</div>
+      <div class="log-summary-title">Conversion Summary</div>
       <table class="log-summary-table">
         <tr><td>Images found</td><td class="highlight">${totalImages}</td></tr>
         <tr><td>Images processed</td><td>${totalOutput}${conversionStats.splitParts > conversionStats.splits ? ` (+${conversionStats.splitParts - conversionStats.splits} from splits)` : ''}</td></tr>
@@ -2448,7 +2445,7 @@ function finalizeBatchLog() {
   // Add batch summary
   const batchSummaryHtml = `
     <div class="log-summary">
-      <div class="log-summary-title">📊 Batch Conversion Summary</div>
+      <div class="log-summary-title">Batch Conversion Summary</div>
       <table class="log-summary-table">
         <tr><td>Files processed</td><td class="highlight">${batchStats.filesProcessed}</td></tr>
         <tr><td>Successful</td><td style="color:#27ae60">${batchStats.filesSucceeded}</td></tr>
@@ -4361,7 +4358,7 @@ function showFailedUploadsBanner() {
     item.className = 'failed-file-item';
     item.innerHTML = `
       <div class="failed-file-info">
-        <div class="failed-file-name">📄 ${escapeHtml(failedFile.name)}</div>
+        <div class="failed-file-name">${escapeHtml(failedFile.name)}</div>
         <div class="failed-file-error">Error: ${escapeHtml(failedFile.error)}</div>
       </div>
       <button class="retry-btn" onclick="retrySingleUpload(${index})">Retry</button>
@@ -4463,7 +4460,7 @@ function retryAllFailedUploads() {
 
   // Rename functions
   function openRenameModal(name, path) {
-    document.getElementById('renameItemName').textContent = '📄 ' + name;
+    document.getElementById('renameItemName').textContent = name;
     document.getElementById('renameItemPath').value = path;
     document.getElementById('renameNewName').value = name;
     openWebModal('renameModal');
@@ -4578,7 +4575,7 @@ function retryAllFailedUploads() {
   }
 
   function openMoveModal(name, path) {
-    document.getElementById('moveItemName').textContent = '📄 ' + name;
+    document.getElementById('moveItemName').textContent = name;
     document.getElementById('moveItemPath').value = path;
     document.getElementById('moveDestPath').value = currentPath === '/' ? '/' : currentPath;
     openWebModal('moveModal');

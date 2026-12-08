@@ -310,7 +310,7 @@ features:
     macro: ENABLE_HOME_MEDIA_PICKER
     origin: madeinalab
     label: Home Media Picker
-    description: Streamlined home UI with horizontal book shelf + vertical menu
+    description: Home UI with horizontal book shelf + vertical menu
     estimated_size_kib: 0
     implemented: true
     stable: true
@@ -464,7 +464,7 @@ features:
     macro: ENABLE_LYRA_THEME
     origin: crosspoint
     label: Lyra Theme
-    description: Alternative UI theme with refined spacing and layout
+    description: Alternative UI theme with its own spacing and layout
     estimated_size_kib: 0
     implemented: true
     stable: true
