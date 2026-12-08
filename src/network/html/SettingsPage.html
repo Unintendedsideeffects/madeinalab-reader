@@ -6,7 +6,7 @@
   <title>Settings - MADEINALAB</title>
   <link rel="stylesheet" href="/ui.css" />
   <style>
-    .sticky-nav{position:sticky;top:0;z-index:20;background:var(--gray-10);padding:10px 16px 8px;border-bottom:1px solid var(--gray-7)}
+    .sticky-nav{position:sticky;top:0;z-index:20;background:var(--gray-10);padding:10px 16px 8px;}
     .filter-row{display:flex;gap:8px;margin-top:8px}
     .filter-row input{flex:1;min-width:0}
     .setting-row{padding-left:8px;border-left:3px solid transparent;transition:border-color var(--ease),background-color var(--ease)}
@@ -14,12 +14,11 @@
     .mod-flag{font-size:var(--t-sm);font-weight:700;color:var(--black);margin-left:6px}
     .field-ctl select,.field-ctl input[type="text"],.field-ctl input[type="password"]{width:220px}
     .field-ctl input[type="number"]{width:110px;text-align:right}
-    .save-bar{background:var(--white);border:2px solid var(--black);margin:0 16px 8px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.save-bar.is-dirty{position:sticky;bottom:0;z-index:20;margin:0;border-left:none;border-right:none;border-bottom:none}
+    .save-bar{background:var(--white);border-top:2px solid var(--black);margin:0 16px 8px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.save-bar.is-dirty{position:sticky;bottom:0;z-index:20;margin:0;border-left:none;border-right:none;border-bottom:none}
     .save-state{font-size:var(--t-sm);font-weight:700;color:var(--gray-3)}
     .save-state.dirty{color:var(--black)}
     .save-acts{display:flex;gap:8px;align-items:center}
-    .maint-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--gray-8)}
-    .maint-row:last-child{border-bottom:none}
+    .maint-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0}
     .cover-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;margin-top:12px}
     .cover-item{border:1px solid var(--gray-6);padding:8px;display:flex;flex-direction:column;gap:6px;background:var(--white)}
     .cover-item.pinned{border:2px solid var(--black)}
@@ -176,19 +175,38 @@
       { id: 'system', label: 'System', title: 'System & Time' }
     ];
 
-    const KEY_GROUP = {
-      backgroundServerMode: 'net', ankiConnectUrl: 'net', ankiConnectDeck: 'net',
-      koServerUrl: 'net', koUsername: 'net', koPassword: 'net', koMatchMethod: 'net',
-      sleepTimeout: 'system', timeMode: 'system', timeZoneOffset: 'system',
-      deviceName: 'system', developerMode: 'system', language: 'system'
-    };
+    // Settings arrive with coarse device categories. Cluster them by key so related
+    // settings sit together; anything not listed falls back to its category's tab.
+    const CLUSTERS = [
+      ['read', 'Type', 'fontFamily fontSize lineSpacing textAntiAliasing embeddedStyle'],
+      ['read', 'Page layout', 'screenMargin paragraphAlignment extraParagraphSpacing forceParagraphIndents hyphenationEnabled orientation'],
+      ['read', 'Reading aids', 'focusReadingEnabled guideReadingEnabled imageRendering'],
+      ['read', 'Reader status bar', 'statusBarChapterPageCount statusBarBookProgressPercentage statusBarProgressBar statusBarProgressBarThickness statusBarTitle statusBarBattery hideBatteryPercentage'],
+      ['looks', 'Interface', 'uiTheme recentBooksView darkModeScope uiOrientation globalStatusBarPosition showButtonHints'],
+      ['looks', 'Screen refresh', 'refreshFrequency fadingFix'],
+      ['looks', 'Sleep screen', 'sleepScreenSplit sleepScreen sleepScreenReader sleepScreenHome sleepScreenSource sleepScreenCoverMode sleepScreenCoverFilter sleepCycleMode sleepPinnedPath cleanSleepRefresh timedSleepRefreshInterval haikuClockLandscape'],
+      ['buttons', 'Front buttons', 'frontButtonOrientationAware longPressButtonBehavior longPressMenuAction'],
+      ['buttons', 'Side buttons', 'sideButtonLayout sideButtonOrientationAware sideButtonLongPress'],
+      ['buttons', 'Power button', 'shortPwrBtn longPwrBtn doubleTapPwrBtn'],
+      ['net', 'Web server', 'backgroundServerMode'],
+      ['net', 'KOReader sync', 'koServerUrl koUsername koPassword koMatchMethod'],
+      ['net', 'Anki', 'ankiConnectUrl ankiConnectDeck'],
+      ['net', 'Downloads', 'opdsFilenameFormat'],
+      ['system', 'Power', 'sleepTimeoutMinutes stayAwakeWhileCharging'],
+      ['system', 'Clock', 'timeMode timeZoneOffset autoSyncDayOnBackgroundPing'],
+      ['system', 'Library', 'showHiddenFiles hideFileExtension moveFinishedToReadFolder todoOpenDirectToToday'],
+      ['system', 'Device', 'deviceName language developerMode']
+    ];
+    const KEY_CLUSTER = {};
+    CLUSTERS.forEach(function (c, i) {
+      c[2].split(' ').forEach(function (k, j) { KEY_CLUSTER[k] = { tab: c[0], idx: i, pos: j }; });
+    });
 
     const HELPER_TEXT = {
       refreshFrequency: 'Pages between full black-and-white ghosting clears.',
       sleepScreen: 'Choose Custom to pin a specific sleep image or book cover.',
       backgroundServerMode: 'Runs the web server automatically without opening File Transfer.',
       shortPwrBtn: 'Action triggered by a brief tap on the power button.',
-      timeZoneOffset: 'Minutes offset from UTC (for example 60 for UTC+1, -300 for UTC-5).',
       developerMode: 'Writes verbose diagnostics to the SD card debug log.',
       koServerUrl: 'Custom KOReader sync endpoint. Leave blank for the default server.'
     };
@@ -206,7 +224,7 @@
     function showMessage(text, isError) { uiMsg('message', text, isError); }
 
     function groupForSetting(s) {
-      if (KEY_GROUP[s.key]) return KEY_GROUP[s.key];
+      if (KEY_CLUSTER[s.key]) return KEY_CLUSTER[s.key].tab;
       const cat = String(s.category || '').toLowerCase();
       if (cat.includes('read')) return 'read';
       if (cat.includes('display') || cat.includes('look')) return 'looks';
@@ -338,6 +356,11 @@
           r.style.display = match ? '' : 'none';
           if (match) visibleInGroup++;
         });
+        sec.querySelectorAll('.cluster').forEach(function (c) {
+          let any = false;
+          c.querySelectorAll('.setting-row').forEach(function (r) { if (r.style.display !== 'none') any = true; });
+          c.style.display = any ? '' : 'none';
+        });
         if (filtering) {
           sec.style.display = visibleInGroup > 0 ? '' : 'none';
           totalMatches += visibleInGroup;
@@ -459,17 +482,34 @@
           if (items.length === 0) {
             html += '<div class="empty-state">No settings in this section.</div>';
           } else {
+            const buckets = {};
+            const order = [];
             items.forEach(function (s) {
-              const name = displaySettingName(s);
-              const hint = HELPER_TEXT[s.key] || '';
-              const search = (name + ' ' + s.key + ' ' + (s.category || '') + ' ' + hint).toLowerCase();
-              html += '<div class="field-row setting-row" id="row-setting-' + uiEsc(s.key) + '" data-search="' + uiEsc(search) + '">' +
-                '<div class="field-label">' +
-                  '<span class="field-name">' + uiEsc(name) + '<span class="mod-flag" style="display:none">&middot; Modified</span></span>' +
-                  (hint ? '<span class="field-hint">' + uiEsc(hint) + '</span>' : '') +
-                '</div>' +
-                '<div class="field-ctl">' + renderControl(s) + '</div>' +
-              '</div>';
+              const c = KEY_CLUSTER[s.key];
+              const id = c && c.tab === g.id ? c.idx : 'more';
+              if (!buckets[id]) { buckets[id] = []; order.push(id); }
+              buckets[id].push(s);
+            });
+            order.sort(function (a, b) { return (a === 'more' ? 999 : a) - (b === 'more' ? 999 : b); });
+            order.forEach(function (id) {
+              const list = buckets[id];
+              list.sort(function (a, b) {
+                return (KEY_CLUSTER[a.key] ? KEY_CLUSTER[a.key].pos : 99) - (KEY_CLUSTER[b.key] ? KEY_CLUSTER[b.key].pos : 99);
+              });
+              html += '<div class="cluster"><h3 class="cluster-h">' + uiEsc(id === 'more' ? 'More' : CLUSTERS[id][1]) + '</h3>';
+              list.forEach(function (s) {
+                const name = displaySettingName(s);
+                const hint = HELPER_TEXT[s.key] || '';
+                const search = (name + ' ' + s.key + ' ' + (s.category || '') + ' ' + (id === 'more' ? '' : CLUSTERS[id][1]) + ' ' + hint).toLowerCase();
+                html += '<div class="field-row setting-row' + (s.type === 'string' ? ' wide' : '') + '" id="row-setting-' + uiEsc(s.key) + '" data-search="' + uiEsc(search) + '">' +
+                  '<div class="field-label">' +
+                    '<span class="field-name">' + uiEsc(name) + '<span class="mod-flag" style="display:none">&middot; Modified</span></span>' +
+                    (hint ? '<span class="field-hint">' + uiEsc(hint) + '</span>' : '') +
+                  '</div>' +
+                  '<div class="field-ctl">' + renderControl(s) + '</div>' +
+                '</div>';
+              });
+              html += '</div>';
             });
           }
           html += '</section>';

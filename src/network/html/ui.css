@@ -34,7 +34,6 @@ code {
   font-size: var(--t-sm);
   background: var(--gray-9);
   padding: 1px 4px;
-  border: 1px solid var(--gray-7);
 }
 
 /* ── Masthead ── */
@@ -88,11 +87,9 @@ code {
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  border-right: 1px solid var(--gray-7);
   white-space: nowrap;
   transition: background-color var(--ease), color var(--ease);
 }
-.nav a:last-child { border-right: none; }
 .nav a:hover, .nav a.active {
   background: var(--black);
   color: var(--white);
@@ -136,9 +133,9 @@ code {
 
 .card, .sheet {
   background: var(--white);
-  border: 2px solid var(--black);
-  padding: 16px;
-  margin: 0 0 14px;
+  border-top: 2px solid var(--black);
+  padding: 14px 16px 16px;
+  margin: 0 0 18px;
 }
 .card > h2, .sheet > h2, .sheet-head {
   font-family: var(--font-mono);
@@ -147,9 +144,7 @@ code {
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--black);
-  padding-bottom: 8px;
-  margin-bottom: 12px;
-  border-bottom: 1px solid var(--black);
+  margin-bottom: 10px;
 }
 .sheet-head {
   display: flex;
@@ -218,6 +213,7 @@ code {
 .btn-sm {
   min-height: 36px;
   padding: 6px 10px;
+  border-width: 1px;
 }
 .btn:disabled {
   background: var(--gray-9);
@@ -238,11 +234,18 @@ code {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  min-height: 52px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--gray-8);
+  min-height: 48px;
+  padding: 6px 0;
 }
-.field-row:last-child { border-bottom: none; }
+.cluster + .cluster { margin-top: 14px; }
+.cluster-h {
+  font-size: var(--t-sm);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--gray-4);
+  margin-bottom: 2px;
+}
 .field-label {
   flex: 1 1 180px;
   min-width: 0;
@@ -269,6 +272,9 @@ code {
   max-width: 52%;
 }
 
+.field-ctl select { border-bottom-color: transparent; }
+.field-ctl select:focus { border-bottom-color: var(--black); }
+
 .field-stack {
   display: flex;
   flex-direction: column;
@@ -292,10 +298,12 @@ textarea {
   font-family: var(--font-mono);
   font-size: var(--t-body);
   color: var(--black);
-  background: var(--white);
-  border: 1px solid var(--gray-5);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--gray-5);
+  border-radius: 0;
   min-height: 44px;
-  padding: 8px 10px;
+  padding: 8px 2px;
   max-width: 100%;
   transition: border-color var(--ease);
 }
@@ -306,9 +314,8 @@ input[type="search"]:focus,
 input[type="url"]:focus,
 select:focus,
 textarea:focus {
-  outline: 2px solid var(--black);
-  outline-offset: -1px;
-  border-color: var(--black);
+  outline: none;
+  border-bottom: 2px solid var(--black);
 }
 .field-stack input,
 .field-stack select,
@@ -317,7 +324,7 @@ textarea:focus {
 /* ── Connected Segmented Tabs ── */
 .tabs {
   display: flex;
-  border: 2px solid var(--black);
+  border-bottom: 2px solid var(--black);
   background: var(--white);
   overflow-x: auto;
   scrollbar-width: none;
@@ -328,7 +335,6 @@ textarea:focus {
   min-height: 44px;
   padding: 8px 12px;
   border: none;
-  border-right: 1px solid var(--gray-7);
   background: var(--white);
   color: var(--black);
   font-family: var(--font-mono);
@@ -340,7 +346,6 @@ textarea:focus {
   white-space: nowrap;
   transition: background-color var(--ease), color var(--ease);
 }
-.tab:last-child { border-right: none; }
 .tab:hover { background: var(--gray-9); }
 .tab.active, .tab[aria-selected="true"] {
   background: var(--black);
@@ -397,8 +402,6 @@ textarea:focus {
 /* ── Disclosure (Advanced) ── */
 details.adv {
   margin-top: 12px;
-  border-top: 1px solid var(--gray-7);
-  padding-top: 10px;
 }
 details.adv > summary {
   list-style: none;
@@ -462,7 +465,6 @@ details.adv[open] > summary::before { content: '[-]'; }
   text-align: center;
   padding: 14px 16px 24px;
   margin: 8px 16px 0;
-  border-top: 1px solid var(--gray-6);
   font-size: var(--t-sm);
   color: var(--gray-4);
   letter-spacing: 0.06em;
@@ -517,22 +519,16 @@ details.adv[open] > summary::before { content: '[-]'; }
   .page-head { margin: 0 12px; padding: 14px 0 10px; }
   .main { padding: 12px; }
   .card, .sheet { padding: 14px 12px; }
-  .field-row {
+  .field-ctl { max-width: 58%; }
+  .field-ctl select { text-align: right; text-align-last: right; }
+  .field-row.wide {
     flex-direction: column;
     align-items: stretch;
-    gap: 8px;
+    gap: 2px;
   }
-  .field-label {
-    flex: 0 0 auto;
-  }
-  .field-ctl {
-    max-width: 100%;
-    justify-content: flex-start;
-  }
-  .field-ctl input[type="text"],
-  .field-ctl input[type="password"],
-  .field-ctl input[type="number"],
-  .field-ctl select { width: 100%; }
+  .field-row.wide .field-label { flex: 0 0 auto; }
+  .field-row.wide .field-ctl { max-width: 100%; }
+  .field-row.wide input { width: 100%; }
   .btn-sm { min-height: 44px; }
   .web-dialog-actions { flex-direction: column-reverse; }
   .web-dialog-actions .btn { width: 100%; }
