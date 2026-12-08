@@ -240,6 +240,75 @@ class HostServerTest(unittest.TestCase):
         with open(uploaded_path, "rb") as f:
             self.assertEqual(f.read(), file_content)
 
+    def test_06b_upload_binary_roundtrip_and_size_verification(self):
+        """POST /upload preserves binary payloads (0xE9, CRLF, boundary-like bytes) and enforces declared size."""
+        boundary = "----WebKitFormBoundaryHostTest987654"
+        payload = (
+            b"\xe9\x06\x02\x4f"
+            + bytes(range(256))
+            + b"\r\n--\r\n----WebKitFormBoundary\r\r\n--\r\n-"
+        )
+
+        def build_multipart(filename: str, data: bytes) -> bytes:
+            return (
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+                f"Content-Type: application/octet-stream\r\n\r\n"
+            ).encode("utf-8") + data + f"\r\n--{boundary}--\r\n".encode("utf-8")
+
+        headers = {"Content-Type": f"multipart/form-data; boundary={boundary}"}
+
+        # 1. Exact size match round-trips byte-for-byte.
+        code, _, _ = self._request(
+            "POST",
+            f"/upload?path=/subdir&size={len(payload)}",
+            data=build_multipart("firmware.bin", payload),
+            headers=headers,
+        )
+        self.assertEqual(code, 200)
+        fw_path = os.path.join(self.temp_dir, "subdir", "firmware.bin")
+        with open(fw_path, "rb") as f:
+            stored = f.read()
+        self.assertEqual(stored[0], 0xE9)
+        self.assertEqual(stored, payload)
+
+        # 2. Declared size larger than received bytes is rejected and temp file removed.
+        code, _, _ = self._request(
+            "POST",
+            f"/upload?path=/subdir&size={len(payload) + 1}",
+            data=build_multipart("short.bin", payload),
+            headers=headers,
+        )
+        self.assertEqual(code, 400)
+        self.assertFalse(os.path.exists(os.path.join(self.temp_dir, "subdir", "short.bin")))
+        self.assertFalse(os.path.exists(os.path.join(self.temp_dir, "subdir", "short.bin.part")))
+
+        # 3. Declared size smaller than received bytes is rejected and temp file removed.
+        code, _, _ = self._request(
+            "POST",
+            f"/upload?path=/subdir&size={len(payload) - 1}",
+            data=build_multipart("oversize.bin", payload),
+            headers=headers,
+        )
+        self.assertEqual(code, 400)
+        self.assertFalse(os.path.exists(os.path.join(self.temp_dir, "subdir", "oversize.bin")))
+        self.assertFalse(os.path.exists(os.path.join(self.temp_dir, "subdir", "oversize.bin.part")))
+
+        # 4. Header X-Upload-Size mismatch preserves an existing file and leaves no .part/.bak.
+        mismatch_headers = dict(headers)
+        mismatch_headers["X-Upload-Size"] = str(len(payload) + 10)
+        code, _, _ = self._request(
+            "POST",
+            "/upload?path=/subdir",
+            data=build_multipart("firmware.bin", b"corrupt"),
+            headers=mismatch_headers,
+        )
+        self.assertEqual(code, 400)
+        with open(fw_path, "rb") as f:
+            self.assertEqual(f.read(), payload)
+        self.assertFalse(os.path.exists(fw_path + ".part"))
+        self.assertFalse(os.path.exists(fw_path + ".bak"))
+
     def test_07_delete(self):
         """POST /delete (JSON paths array)"""
         single_path = urllib.parse.urlencode({"path": "/subdir/subfile.txt"}).encode("utf-8")

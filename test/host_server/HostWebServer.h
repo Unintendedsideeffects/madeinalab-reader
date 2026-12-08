@@ -64,6 +64,9 @@ class WebServer {
 
   bool hasArg(const String& name) const;
   String arg(const String& name) const;
+  bool hasHeader(const String& name) const;
+  String header(const String& name) const;
+  long clientContentLength() const;
   String uri() const;
   HTTPMethod method() const;
   WiFiClient client() const;
@@ -99,6 +102,8 @@ class WebServer {
     HTTPMethod method = HTTP_ANY;
     String uri;
     std::map<std::string, String> args;
+    std::map<std::string, String> headers;
+    long contentLength = 0;
   };
 
   void ensureServer();

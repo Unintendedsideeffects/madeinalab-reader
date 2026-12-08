@@ -120,6 +120,26 @@ String WebServer::arg(const String& name) const {
   return it == request_.args.end() ? String() : it->second;
 }
 
+static std::string toLowerAscii(std::string value) {
+  for (char& ch : value) {
+    if (ch >= 'A' && ch <= 'Z') {
+      ch = static_cast<char>(ch - 'A' + 'a');
+    }
+  }
+  return value;
+}
+
+bool WebServer::hasHeader(const String& name) const {
+  return request_.headers.count(toLowerAscii(name.toStdString())) > 0;
+}
+
+String WebServer::header(const String& name) const {
+  const auto it = request_.headers.find(toLowerAscii(name.toStdString()));
+  return it == request_.headers.end() ? String() : it->second;
+}
+
+long WebServer::clientContentLength() const { return request_.contentLength; }
+
 String WebServer::uri() const { return request_.uri; }
 
 HTTPMethod WebServer::method() const { return request_.method; }
@@ -190,6 +210,11 @@ bool WebServer::dispatch(const httplib::Request& req, Response& out) {
   request_.method = toHttpMethod(req.method);
   request_.uri = String(req.path);
   for (const auto& [key, value] : req.params) request_.args[key] = String(value);
+  for (const auto& [key, value] : req.headers) request_.headers[toLowerAscii(key)] = String(value);
+  const std::string clHeader = req.get_header_value("Content-Length");
+  if (!clHeader.empty()) {
+    request_.contentLength = std::atol(clHeader.c_str());
+  }
 
   const std::string normalizedContentType = normalizeContentType(req.get_header_value("Content-Type"));
   if (!req.body.empty() && normalizedContentType != "multipart/form-data") {
