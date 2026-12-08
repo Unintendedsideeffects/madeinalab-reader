@@ -283,10 +283,12 @@ esp_err_t downloadEventHandler(esp_http_client_event_t* evt) {
   if (!ctx) return ESP_OK;
 
   switch (evt->event_id) {
+#ifndef SIMULATOR
     case HTTP_EVENT_ERROR:
     case HTTP_EVENT_DISCONNECTED:
       captureTlsEventError(evt, ctx->diag);
       return ESP_OK;
+#endif
 
     case HTTP_EVENT_ON_HEADER:
       // Only the final 2xx response's length counts, not an intermediate redirect's.
@@ -380,10 +382,12 @@ esp_err_t fetchEventHandler(esp_http_client_event_t* evt) {
   if (!ctx) return ESP_OK;
 
   switch (evt->event_id) {
+#ifndef SIMULATOR
     case HTTP_EVENT_ERROR:
     case HTTP_EVENT_DISCONNECTED:
       captureTlsEventError(evt, ctx->diag);
       return ESP_OK;
+#endif
 
     case HTTP_EVENT_ON_HEADER:
       // Only the final 2xx response's length counts, not an intermediate redirect's.
