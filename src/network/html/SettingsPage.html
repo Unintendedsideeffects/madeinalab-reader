@@ -9,13 +9,11 @@
     .sticky-nav{position:sticky;top:0;z-index:20;background:var(--gray-10);padding:10px 16px 8px;}
     .filter-row{display:flex;gap:8px;margin-top:8px}
     .filter-row input{flex:1;min-width:0}
-    .setting-row{display:grid;grid-template-columns:minmax(0,auto) minmax(12px,1fr) auto;align-items:center;min-height:36px;padding:2px 0 2px 8px;gap:0 10px;border-left:3px solid transparent;transition:border-color var(--ease),background-color var(--ease)}
+    .setting-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;min-height:36px;padding:2px 0 2px 8px;gap:0 10px;border-left:3px solid transparent;transition:border-color var(--ease),background-color var(--ease)}
     .setting-row .field-label{flex:0 1 auto}
     .setting-row .field-name{font-weight:400}
-    .lead{flex:1 1 16px;min-width:16px;height:2px;margin-top:8px;background:radial-gradient(circle,var(--gray-5) 0.8px,transparent 1px) 0 0/5px 2px repeat-x}
     .setting-row .field-ctl{max-width:none}
     .row-hint{grid-column:1/-1;margin:-4px 0 4px;font-size:0.75rem}
-    .lead{margin-top:6px}
     .setting-row .sw{min-height:32px}
     .setting-row .sw-track{min-width:46px;height:22px;border-width:1px;padding:0}
     .setting-row .sw-track::after{font-size:0.6875rem}
@@ -23,7 +21,6 @@
     .setting-row input[type="number"]{min-height:32px;padding:2px 0;font-weight:700;width:4em;border-bottom-color:transparent}
     .setting-row input[type="number"]:focus{border-bottom-color:var(--black)}
     .setting-row.wide{padding-top:6px}
-    .setting-row.wide .lead{display:none}
     .setting-row.wide .field-ctl{grid-column:1/-1}
     .setting-row.wide input{width:100%;min-height:36px}
     .cluster-h{font-family:var(--font-display);font-size:1.0625rem;font-weight:700;letter-spacing:0;text-transform:none;color:var(--black);display:flex;align-items:baseline;gap:8px;margin:0 0 2px}
@@ -539,7 +536,6 @@
                   '<div class="field-label">' +
                     '<span class="field-name">' + uiEsc(name) + '<span class="mod-flag" style="display:none">&middot; Modified</span></span>' +
                   '</div>' +
-                  '<span class="lead" aria-hidden="true"></span>' +
                   '<div class="field-ctl">' + renderControl(s) + '</div>' +
                   (hint ? '<span class="field-hint row-hint">' + uiEsc(hint) + '</span>' : '') +
                 '</div>';
