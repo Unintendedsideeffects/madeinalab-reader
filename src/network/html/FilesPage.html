@@ -27,9 +27,6 @@
     .type-tag{font-size:var(--t-sm);color:var(--gray-3);text-transform:uppercase;letter-spacing:0.04em;white-space:nowrap}
     .actions-col{text-align:right;white-space:nowrap}
     .action-icon-group{display:inline-flex;gap:4px;justify-content:flex-end}
-    .row-btn{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border:0;background:transparent;color:var(--black);cursor:pointer;transition:background-color var(--ease),color var(--ease)}
-    .row-btn:hover,.row-btn:focus-visible{background:var(--black);color:var(--white);outline:none}
-    .ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:square;stroke-linejoin:miter;flex:none}
     .folder-link .ic,.file-link .ic{width:16px;height:16px;margin-right:8px;vertical-align:-2px}
     .no-files{text-align:center;padding:32px 16px;color:var(--gray-3)}
     .failed-uploads-banner{display:none;background:var(--white);border:4px double var(--black);padding:14px;margin-bottom:14px}
@@ -96,12 +93,6 @@
     .image-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;max-height:280px;overflow-y:auto}
     .image-item{border:2px solid var(--gray-6);padding:4px;cursor:pointer;text-align:center;font-size:0.75rem}
     .image-item img{width:100%;height:72px;object-fit:contain;display:block}
-    .todo-planner-toolbar{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
-    .todo-planner-btn{min-height:38px;padding:6px 10px;border:2px solid var(--black);background:var(--black);color:var(--white);font-family:var(--font-mono);font-size:var(--t-sm);font-weight:700;cursor:pointer}
-    .todo-planner-btn.secondary,.todo-planner-btn.ghost{background:var(--white);color:var(--black)}
-    .todo-planner-item{display:flex;gap:6px;align-items:center;margin-bottom:8px}
-    .todo-planner-item input[type="text"]{flex:1;min-width:0}
-    .todo-planner-meta{font-size:var(--t-sm);color:var(--gray-3);margin:6px 0}
     .retry-all-btn,.retry-file-btn,.dismiss-btn{border:2px solid var(--black);background:var(--white);color:var(--black);font-family:var(--font-mono);font-size:var(--t-sm);font-weight:700;padding:6px 10px;cursor:pointer;min-height:36px}
     .retry-all-btn{margin-top:10px;width:100%;background:var(--black);color:var(--white)}
     .mobile-meta{display:none;font-size:var(--t-sm);color:var(--gray-4);margin-top:2px}
@@ -110,7 +101,6 @@
       .file-table .col-type,.file-table .col-size{display:none}
       .mobile-meta{display:block}
       .file-table td{padding:10px 6px}
-      .row-btn{min-height:40px;padding:4px 6px;font-size:0.75rem}
     }
   </style>
 </head>
@@ -141,10 +131,6 @@
     <div class="toolbar">
       <button type="button" class="btn btn-sm" onclick="openFolderModal()">New Folder</button>
       <button type="button" class="btn btn-sm btn-danger" onclick="openDeleteSelectedModal()">Delete Selected</button>
-      <button type="button" class="btn btn-sm" id="todoPlannerBtn" onclick="openTodoPlannerModal()" style="display:none">Planner</button>
-      <button type="button" class="btn btn-sm" id="todoEntryBtn" onclick="openTodoPrompt(false)" style="display:none">+ TODO</button>
-      <button type="button" class="btn btn-sm" id="agendaEntryBtn" onclick="openTodoPrompt(true)" style="display:none">+ Agenda</button>
-      <button type="button" class="btn btn-sm" id="pokedexPluginBtn" onclick="openPokedexPlugin()" style="display:none">Pokedex</button>
     </div>
 
     <div class="failed-uploads-banner" id="failedUploadsBanner">
@@ -418,34 +404,10 @@
   </div>
 </dialog>
 
-<!-- Todo Planner Modal -->
-<dialog class="modal-overlay" id="todoPlannerModal">
-  <div class="modal todo-planner-modal">
-    <button class="modal-close" onclick="closeTodoPlannerModal()">&times;</button>
-    <h3>Daily Todo Planner</h3>
-    <p class="todo-planner-meta" id="todoPlannerMeta">Loading...</p>
-    <div class="todo-planner-toolbar">
-      <button class="todo-planner-btn" onclick="todoPlannerAddTodo()">+ TODO</button>
-      <button class="todo-planner-btn secondary" onclick="todoPlannerAddAgenda()">+ Agenda</button>
-      <button class="todo-planner-btn ghost" onclick="loadTodoPlanner()">Reload</button>
-      <button class="todo-planner-btn" onclick="saveTodoPlanner()">Save</button>
-    </div>
-    <div class="todo-planner-list" id="todoPlannerList"></div>
-    <p class="todo-planner-meta">
-      Tip: TODO rows use checkboxes. Agenda rows are plain notes. Empty rows are removed on save.
-    </p>
-  </div>
-</dialog>
 
 <script>
-    const ICON_PATHS = {
-      folder: 'M3 6h6l2 2h10v11H3z',
-      file: 'M6 3h8l4 4v14H6zM14 3v4h4',
-      move: 'M3 12h13M12 7l5 5-5 5M20 4v16',
-      rename: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
-      del: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6'
-    };
-    function icon(name) { return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICON_PATHS[name] + '"/></svg>'; }
+    function icon(name) { return uiIcon(name); }
+    const BOOK_EXT = /\.(epub|xtch?|pdf|fb2|mobi|azw3?|cbz)$/i;
   // Get current path from query parameter; default safely on malformed encoding.
   const currentPath = (() => {
     try {
@@ -575,8 +537,7 @@
         folderModal: closeFolderModal,
         deleteModal: closeDeleteModal,
         renameModal: closeRenameModal,
-        moveModal: closeMoveModal,
-        todoPlannerModal: closeTodoPlannerModal
+        moveModal: closeMoveModal
       };
       document.querySelectorAll('dialog.modal-overlay').forEach(function(modal) {
         let clickTarget = null;
@@ -699,7 +660,7 @@
           fileTableContent += `<td><a href="/files?path=${encodeURIComponent(folderPath)}" class="folder-link">${icon('folder')}${escapeHtml(file.name)}</a></td>`;
           fileTableContent += '<td class="col-type"><span class="type-tag">Folder</span></td>';
           fileTableContent += '<td class="col-size">-</td>';
-          fileTableContent += `<td class="actions-col"><div class="action-icon-group"><button class="row-btn danger js-delete-btn" data-name="${escapeHtml(file.name)}" data-path="${escapeHtml(folderPath)}" data-folder="1" title="Delete folder" aria-label="Delete folder">${icon('del')}</button></div></td>`;
+          fileTableContent += `<td class="actions-col"><div class="action-icon-group"><button class="icon-btn danger js-delete-btn" data-name="${escapeHtml(file.name)}" data-path="${escapeHtml(folderPath)}" data-folder="1" title="Delete folder" aria-label="Delete folder">${icon('del')}</button></div></td>`;
           fileTableContent += '</tr>';
         } else {
           let filePath = currentPath;
@@ -711,15 +672,15 @@
           fileTableContent += `<td><input type="checkbox" class="select-item" data-path="${encodeURIComponent(filePath)}" data-name="${escapeHtml(file.name)}" data-type="file"></td>`;
           fileTableContent += `<td>`;
           const fileExt = file.isEpub ? 'EPUB' : file.name.split('.').pop().toUpperCase();
-          fileTableContent += `<a rel="noopener noreferrer" target="_blank" href="/download?path=${encodeURIComponent(filePath)}" class="file-link">${icon('file')}${escapeHtml(file.name)}</a>`;
+          fileTableContent += `<a rel="noopener noreferrer" target="_blank" href="/download?path=${encodeURIComponent(filePath)}" class="file-link">${icon(BOOK_EXT.test(file.name) ? 'book' : 'file')}${escapeHtml(file.name)}</a>`;
           fileTableContent += `<div class="mobile-meta">${formatFileSize(file.size)} &middot; ${escapeHtml(fileExt)}</div>`;
           fileTableContent += '</td>';
           fileTableContent += `<td class="col-type"><span class="type-tag">${escapeHtml(fileExt)}</span></td>`;
           fileTableContent += `<td class="col-size">${formatFileSize(file.size)}</td>`;
           fileTableContent += `<td class="actions-col"><div class="action-icon-group">`;
-          fileTableContent += `<button class="row-btn js-move-btn" data-name="${escapeHtml(file.name)}" data-path="${escapeHtml(filePath)}" title="Move file" aria-label="Move file">${icon('move')}</button>`;
-          fileTableContent += `<button class="row-btn js-rename-btn" data-name="${escapeHtml(file.name)}" data-path="${escapeHtml(filePath)}" title="Rename file" aria-label="Rename file">${icon('rename')}</button>`;
-          fileTableContent += `<button class="row-btn danger js-delete-btn" data-name="${escapeHtml(file.name)}" data-path="${escapeHtml(filePath)}" data-folder="0" title="Delete file" aria-label="Delete file">${icon('del')}</button>`;
+          fileTableContent += `<button class="icon-btn js-move-btn" data-name="${escapeHtml(file.name)}" data-path="${escapeHtml(filePath)}" title="Move file" aria-label="Move file">${icon('move')}</button>`;
+          fileTableContent += `<button class="icon-btn js-rename-btn" data-name="${escapeHtml(file.name)}" data-path="${escapeHtml(filePath)}" title="Rename file" aria-label="Rename file">${icon('rename')}</button>`;
+          fileTableContent += `<button class="icon-btn danger js-delete-btn" data-name="${escapeHtml(file.name)}" data-path="${escapeHtml(filePath)}" data-folder="0" title="Delete file" aria-label="Delete file">${icon('del')}</button>`;
           fileTableContent += `</div></td>`;
           fileTableContent += '</tr>';
         }
@@ -1942,8 +1903,6 @@
   }
 
 let failedUploadsGlobal = [];
-let pluginCapabilities = {};
-let todoPlannerState = { date: '', path: '', items: [] };
 let wsConnection = null;
 let isUploadInProgress = false; // Prevent modal close during upload/conversion
 let operationCancelled = false; // Set by Cancel to stop conversion loops and upload async handlers
@@ -1953,228 +1912,7 @@ let currentUploadXhr = null;    // Active XHR reference for external abort
 const WS_PORT = 81;
 const WS_CHUNK_SIZE = 4096; // 4KB chunks - smaller for ESP32 stability
 
-async function loadPluginCapabilities() {
-  try {
-    const response = await fetch('/api/plugins');
-    if (!response.ok) {
-      return;
-    }
-    pluginCapabilities = await response.json();
-    updatePluginButtons();
-  } catch (error) {
-    console.warn('Failed to load plugin capabilities:', error);
-  }
-}
 
-function updatePluginButtons() {
-  const pokedexButton = document.getElementById('pokedexPluginBtn');
-  const todoPlannerButton = document.getElementById('todoPlannerBtn');
-  const todoEntryButton = document.getElementById('todoEntryBtn');
-  const agendaEntryButton = document.getElementById('agendaEntryBtn');
-  if (!pokedexButton || !todoPlannerButton || !todoEntryButton || !agendaEntryButton) {
-    return;
-  }
-
-  if (pluginCapabilities.pokemon_wallpaper_plugin) {
-    pokedexButton.style.display = 'inline-flex';
-  } else {
-    pokedexButton.style.display = 'none';
-  }
-
-  if (pluginCapabilities.todo_planner) {
-    todoPlannerButton.style.display = 'inline-flex';
-    todoEntryButton.style.display = 'inline-flex';
-    agendaEntryButton.style.display = 'inline-flex';
-  } else {
-    todoPlannerButton.style.display = 'none';
-    todoEntryButton.style.display = 'none';
-    agendaEntryButton.style.display = 'none';
-  }
-}
-
-function openPokedexPlugin() {
-  window.location.href = '/plugins/pokemon-wallpaper';
-}
-
-async function openTodoPrompt(agendaEntry) {
-  const label = agendaEntry ? 'agenda' : 'TODO';
-  const text = await showWebPrompt(`Enter ${label} text`);
-  if (!text) {
-    return;
-  }
-
-  const payload = new URLSearchParams();
-  payload.append('type', agendaEntry ? 'agenda' : 'todo');
-  payload.append('text', text);
-
-  try {
-    const response = await fetch('/api/todo/entry', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-      body: payload.toString()
-    });
-    if (!response.ok) {
-      const message = await response.text();
-      showWebAlert(message || 'Failed to add entry');
-      return;
-    }
-    hydrate();
-  } catch (error) {
-    showWebAlert(`Failed to add entry: ${error.message}`);
-  }
-}
-
-function closeTodoPlannerModal() {
-  closeWebModal('todoPlannerModal');
-}
-
-async function openTodoPlannerModal() {
-  openWebModal('todoPlannerModal');
-  await loadTodoPlanner();
-}
-
-function escapeTodoValue(value) {
-  return (value || '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#039;');
-}
-
-function normalizeTodoValue(value) {
-  return (value || '').replaceAll('\r', ' ').replaceAll('\n', ' ').trim().slice(0, 300);
-}
-
-function renderTodoPlanner() {
-  const list = document.getElementById('todoPlannerList');
-  const meta = document.getElementById('todoPlannerMeta');
-  if (!list || !meta) return;
-
-  const dateLabel = todoPlannerState.date || 'unknown';
-  const pathLabel = todoPlannerState.path || '/daily/unknown.txt';
-  meta.textContent = `Date: ${dateLabel} | File: ${pathLabel}`;
-
-  if (!todoPlannerState.items.length) {
-    list.innerHTML = '<div class="todo-planner-empty">No entries yet. Add TODO or agenda notes.</div>';
-    return;
-  }
-
-  let html = '';
-  todoPlannerState.items.forEach((item, index) => {
-    const isHeader = !!item.isHeader;
-    const rowClass = isHeader ? 'todo-entry-row header' : 'todo-entry-row';
-    const checkedAttr = item.checked ? ' checked' : '';
-    const typeLabel = isHeader ? 'Agenda' : 'Todo';
-    html += `<div class="${rowClass}">`;
-    if (isHeader) {
-      html += `<span class="todo-entry-type">${typeLabel}</span>`;
-    } else {
-      html += `<label class="todo-entry-type"><input type="checkbox"${checkedAttr} onchange="todoPlannerSetChecked(${index}, this.checked)"> ${typeLabel}</label>`;
-    }
-    html += `<input class="todo-entry-text" value="${escapeTodoValue(item.text || '')}" oninput="todoPlannerSetText(${index}, this.value)">`;
-    html += '<div class="todo-entry-controls">';
-    html += `<button class="todo-icon-btn" title="Move up" onclick="todoPlannerMove(${index}, -1)">↑</button>`;
-    html += `<button class="todo-icon-btn" title="Move down" onclick="todoPlannerMove(${index}, 1)">↓</button>`;
-    html += `<button class="todo-icon-btn" title="Delete" onclick="todoPlannerDelete(${index})">&times;</button>`;
-    html += '</div>';
-    html += '</div>';
-  });
-
-  list.innerHTML = html;
-}
-
-async function loadTodoPlanner() {
-  const list = document.getElementById('todoPlannerList');
-  if (list) {
-    list.innerHTML = '<div class="todo-planner-empty">Loading...</div>';
-  }
-
-  try {
-    const response = await fetch('/api/todo/today');
-    if (!response.ok) {
-      const message = await response.text();
-      throw new Error(message || 'Failed to load planner');
-    }
-    const data = await response.json();
-    todoPlannerState = {
-      date: data.date || '',
-      path: data.path || '',
-      items: Array.isArray(data.items) ? data.items.map((item) => ({
-        text: typeof item.text === 'string' ? item.text : '',
-        checked: !!item.checked,
-        isHeader: !!item.isHeader
-      })) : []
-    };
-    renderTodoPlanner();
-  } catch (error) {
-    if (list) {
-      list.innerHTML = `<div class="todo-planner-empty">${escapeTodoValue(error.message || 'Failed to load planner')}</div>`;
-    }
-  }
-}
-
-function todoPlannerSetText(index, value) {
-  if (!todoPlannerState.items[index]) return;
-  todoPlannerState.items[index].text = value;
-}
-
-function todoPlannerSetChecked(index, checked) {
-  if (!todoPlannerState.items[index]) return;
-  todoPlannerState.items[index].checked = !!checked;
-}
-
-function todoPlannerAddTodo() {
-  todoPlannerState.items.push({ text: '', checked: false, isHeader: false });
-  renderTodoPlanner();
-}
-
-function todoPlannerAddAgenda() {
-  todoPlannerState.items.push({ text: '', checked: false, isHeader: true });
-  renderTodoPlanner();
-}
-
-function todoPlannerDelete(index) {
-  if (index < 0 || index >= todoPlannerState.items.length) return;
-  todoPlannerState.items.splice(index, 1);
-  renderTodoPlanner();
-}
-
-function todoPlannerMove(index, delta) {
-  const target = index + delta;
-  if (index < 0 || target < 0 || index >= todoPlannerState.items.length || target >= todoPlannerState.items.length) {
-    return;
-  }
-  const item = todoPlannerState.items[index];
-  todoPlannerState.items[index] = todoPlannerState.items[target];
-  todoPlannerState.items[target] = item;
-  renderTodoPlanner();
-}
-
-async function saveTodoPlanner() {
-  const items = todoPlannerState.items
-    .map((item) => ({
-      text: normalizeTodoValue(item.text),
-      checked: !!item.checked,
-      isHeader: !!item.isHeader
-    }))
-    .filter((item) => item.text.length > 0);
-
-  try {
-    const response = await fetch('/api/todo/today', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ items })
-    });
-    if (!response.ok) {
-      const message = await response.text();
-      throw new Error(message || 'Failed to save planner');
-    }
-    await loadTodoPlanner();
-  } catch (error) {
-    showWebAlert(`Failed to save planner: ${error.message}`);
-  }
-}
 
 // ============================================================================
 // EPUB Image Conversion Functions (from Baseline JPEG Converter)
@@ -4627,7 +4365,6 @@ function retryAllFailedUploads() {
 
     xhr.send(JSON.stringify({ from: path, to: destPath }));
   }
-  loadPluginCapabilities();
   hydrate();
 </script>
 <script src="/ui.js"></script>

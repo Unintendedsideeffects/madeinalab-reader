@@ -120,3 +120,18 @@
     });
   };
 })();
+
+var UI_ICONS = {
+  folder: 'M3 6h6l2 2h10v11H3z',
+  file: 'M6 3h8l4 4v14H6zM14 3v4h4',
+  book: 'M12 6C10 4.5 7 4 3 4v14c4 0 7 .5 9 2 2-1.5 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v14',
+  move: 'M3 12h13M12 7l5 5-5 5M20 4v16',
+  rename: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
+  del: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6',
+  up: 'M12 19V5M6 11l6-6 6 6',
+  down: 'M12 5v14M6 13l6 6 6-6',
+  plus: 'M12 5v14M5 12h14'
+};
+function uiIcon(name) {
+  return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="' + UI_ICONS[name] + '"/></svg>';
+}

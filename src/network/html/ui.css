@@ -488,6 +488,16 @@ details.adv[open] > summary::before { content: '[-]'; }
   margin-top: 18px;
 }
 
+/* ── Icons + icon buttons ── */
+.ic { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: square; stroke-linejoin: miter; flex: none; }
+.icon-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; padding: 0; border: 0;
+  background: transparent; color: var(--black); cursor: pointer;
+  transition: background-color var(--ease), color var(--ease);
+}
+.icon-btn:hover, .icon-btn:focus-visible { background: var(--black); color: var(--white); outline: none; }
+
 /* ── Responsive Phone Rules ── */
 @media (max-width: 600px) {
   .masthead { padding: 14px 12px 10px; }

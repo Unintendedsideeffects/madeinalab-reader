@@ -20,6 +20,16 @@
     .tool-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--gray-8);text-decoration:none;min-height:44px;transition:background-color var(--ease)}
     .tool-row:last-child{border-bottom:none}
     .tool-row:hover{background:var(--gray-10)}
+    .plan-row{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:6px;min-height:40px}
+    .plan-row.note{grid-template-columns:28px minmax(0,1fr) auto}
+    .plan-row.note .plan-text{font-weight:700}
+    .plan-row input[type="text"]{border-bottom-color:transparent;min-height:36px;padding:4px 0;width:100%}
+    .plan-row input[type="text"]:focus{border-bottom-color:var(--black)}
+    .plan-row input[type="checkbox"]{width:18px;height:18px;accent-color:var(--black)}
+    .plan-row.done .plan-text{text-decoration:line-through;color:var(--gray-4)}
+    .plan-mark{font-size:var(--t-sm);color:var(--gray-4);text-align:center}
+    .plan-ctl{display:flex}
+    .plan-empty{color:var(--gray-4);font-size:var(--t-sm);padding:6px 0}
     .tool-name{font-weight:700;font-size:var(--t-body)}
     .tool-desc{font-size:var(--t-sm);color:var(--gray-3);margin-top:2px}
     @media(max-width:600px){
@@ -60,6 +70,20 @@
         </div>
       </div>
       <div id="carousel-area"><div class="loader-wrap"><span class="loader"></span></div></div>
+    </section>
+
+    <section class="sheet" id="today-sheet" style="display:none">
+      <div class="sheet-head">
+        <h2>Today</h2>
+        <span class="plan-empty" id="plan-date"></span>
+      </div>
+      <div id="plan-list"><div class="plan-empty">Loading...</div></div>
+      <div class="actions">
+        <button type="button" class="btn btn-sm" onclick="planAdd(false)">+ Task</button>
+        <button type="button" class="btn btn-sm" onclick="planAdd(true)">+ Note</button>
+        <button type="button" class="btn btn-sm btn-primary" id="plan-save" onclick="planSave()" disabled>Save</button>
+      </div>
+      <div id="plan-msg" class="msg" role="status" aria-live="polite"></div>
     </section>
 
     <section class="sheet">
@@ -131,7 +155,67 @@
           var k = el.getAttribute('data-feat');
           if (k in f && !f[k]) el.style.display = 'none';
         });
+        if (f.todo_planner) { document.getElementById('today-sheet').style.display = ''; planLoad(); }
       } catch (e) { console.error(e); }
+    }
+
+    var plan = { items: [] };
+    function planDirty(d) { document.getElementById('plan-save').disabled = !d; }
+    function planRender() {
+      var el = document.getElementById('plan-list');
+      if (!plan.items.length) { el.innerHTML = '<div class="plan-empty">Nothing planned yet.</div>'; return; }
+      el.innerHTML = plan.items.map(function (it, i) {
+        var lead = it.isHeader ? '<span class="plan-mark">&para;</span>'
+          : '<input type="checkbox" aria-label="Done"' + (it.checked ? ' checked' : '') + ' onchange="planSet(' + i + ',\'checked\',this.checked)">';
+        return '<div class="plan-row' + (it.isHeader ? ' note' : '') + (it.checked ? ' done' : '') + '">' + lead +
+          '<input type="text" class="plan-text" maxlength="300" value="' + uiEsc(it.text) + '" placeholder="' + (it.isHeader ? 'Note' : 'Task') +
+          '" aria-label="' + (it.isHeader ? 'Note' : 'Task') + '" oninput="planSet(' + i + ',\'text\',this.value)">' +
+          '<div class="plan-ctl">' +
+            '<button type="button" class="icon-btn" title="Move up" aria-label="Move up" onclick="planMove(' + i + ',-1)">' + uiIcon('up') + '</button>' +
+            '<button type="button" class="icon-btn" title="Move down" aria-label="Move down" onclick="planMove(' + i + ',1)">' + uiIcon('down') + '</button>' +
+            '<button type="button" class="icon-btn" title="Remove" aria-label="Remove" onclick="planDel(' + i + ')">' + uiIcon('del') + '</button>' +
+          '</div></div>';
+      }).join('');
+    }
+    async function planLoad() {
+      try {
+        var r = await fetch('/api/todo/today');
+        if (!r.ok) throw new Error((await r.text()) || 'Failed to load planner');
+        var d = await r.json();
+        document.getElementById('plan-date').textContent = d.date || '';
+        plan.items = (Array.isArray(d.items) ? d.items : []).map(function (it) {
+          return { text: typeof it.text === 'string' ? it.text : '', checked: !!it.checked, isHeader: !!it.isHeader };
+        });
+        planRender(); planDirty(false);
+      } catch (e) {
+        document.getElementById('plan-list').innerHTML = '<div class="plan-empty">' + uiEsc(e.message) + '</div>';
+      }
+    }
+    function planSet(i, k, v) {
+      plan.items[i][k] = v; planDirty(true);
+      if (k === 'checked') planRender();
+    }
+    function planAdd(note) {
+      plan.items.push({ text: '', checked: false, isHeader: !!note }); planRender(); planDirty(true);
+      var inputs = document.querySelectorAll('#plan-list .plan-text');
+      if (inputs.length) inputs[inputs.length - 1].focus();
+    }
+    function planDel(i) { plan.items.splice(i, 1); planRender(); planDirty(true); }
+    function planMove(i, d) {
+      var j = i + d;
+      if (j < 0 || j >= plan.items.length) return;
+      var t = plan.items[i]; plan.items[i] = plan.items[j]; plan.items[j] = t; planRender(); planDirty(true);
+    }
+    async function planSave() {
+      var items = plan.items.map(function (it) {
+        return { text: String(it.text || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 300), checked: !!it.checked, isHeader: !!it.isHeader };
+      }).filter(function (it) { return it.text.length > 0; });
+      try {
+        var r = await fetch('/api/todo/today', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: items }) });
+        if (!r.ok) throw new Error((await r.text()) || 'Failed to save');
+        await planLoad();
+        uiMsg('plan-msg', 'Saved.', false);
+      } catch (e) { uiMsg('plan-msg', 'Could not save: ' + e.message, true); }
     }
 
     async function loadRecent() {
