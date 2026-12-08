@@ -3,7 +3,6 @@
 #include <ArduinoJson.h>
 #include <HalStorage.h>
 #include <OpdsParser.h>
-#include <OpdsStream.h>
 #include <esp_http_client.h>
 #include <strings.h>
 
@@ -45,23 +44,22 @@ esp_err_t onResponse(esp_http_client_event_t* event) {
 }
 
 void testOpds(const OpdsServer& server, Verification& result) {
-  constexpr size_t kMaxFeedBytes = 256 * 1024;
+  constexpr size_t kMaxFeedBytes = 512 * 1024;
   OpdsParser parser;
-  http_fetch::Result response;
-  {
-    OpdsParserStream stream(parser);
-    size_t received = 0;
-    response = HttpDownloader::fetchUrlResult(
-        server.url,
-        [&](const uint8_t* bytes, size_t count) {
-          if (count > kMaxFeedBytes - received) return false;
-          received += count;
-          return stream.write(bytes, count) == count;
-        },
-        server.username, server.password, false);
-  }
+  size_t received = 0;
+  const http_fetch::Result response = HttpDownloader::fetchUrlResult(
+      server.url,
+      [&](const uint8_t* bytes, const size_t count) {
+        if (count > kMaxFeedBytes - received) return false;
+        received += count;
+        parser.write(bytes, count);
+        return !parser.stopped();
+      },
+      server.username, server.password, false);
+  parser.flush();
+  const bool earlyStopOk = (response.reason == http_fetch::Reason::Aborted) && !parser.error() && parser.hasFeedRoot();
   result.opds.status = response.httpStatus;
-  if (!response.ok()) {
+  if (!response.ok() && !earlyStopOk) {
     result.opds.error = http_fetch::reasonName(response.reason);
   } else if (!parser || !parser.hasFeedRoot()) {
     result.opds.error = "Invalid OPDS feed";

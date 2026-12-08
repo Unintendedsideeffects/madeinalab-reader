@@ -8,7 +8,6 @@
 #include <HalStorage.h>
 #include <I18n.h>
 #include <Logging.h>
-#include <OpdsStream.h>
 #include <OpenSearchParser.h>
 #include <WiFi.h>
 
@@ -32,6 +31,7 @@
 #include "util/LibraryShelfStore.h"
 #include "util/OpdsDownloadFolder.h"
 #include "util/OpdsFilename.h"
+#include "util/OpdsPagination.h"
 #include "util/StringUtils.h"
 #include "util/UrlUtils.h"
 
@@ -313,17 +313,21 @@ void OpdsBookBrowserActivity::fetchFeed(const std::string& path) {
   catalogTruncated = false;
   OpdsParser parser;
   http_fetch::Result fetch;
-  {
-    OpdsParserStream stream{parser};
-    fetch = HttpDownloader::fetchUrlResult(url, stream, creds.username, creds.password, true,
-                                           server.customHeaders.data(), OpdsServer::MAX_CUSTOM_HEADERS);
-    if (!fetch.ok()) {
-      LOG_WRN("OPDS", "Catalog GET failed: %s", http_fetch::reasonName(fetch.reason));
-      state = BrowserState::ERROR;
-      errorMessage = I18N.get(messageForFetchReason(fetch.reason));
-      requestUpdate();
-      return;
-    }
+  fetch = HttpDownloader::fetchUrlResult(
+      url,
+      [&parser](const uint8_t* data, const size_t len) {
+        parser.write(data, len);
+        return !parser.stopped();
+      },
+      creds.username, creds.password, true, server.customHeaders.data(), OpdsServer::MAX_CUSTOM_HEADERS);
+  parser.flush();
+  const bool earlyStopOk = (fetch.reason == http_fetch::Reason::Aborted) && !parser.error() && parser.truncated();
+  if (!fetch.ok() && !earlyStopOk) {
+    LOG_WRN("OPDS", "Catalog GET failed: %s", http_fetch::reasonName(fetch.reason));
+    state = BrowserState::ERROR;
+    errorMessage = I18N.get(messageForFetchReason(fetch.reason));
+    requestUpdate();
+    return;
   }
 
   const http_fetch::Reason parseReason =
@@ -380,11 +384,13 @@ void OpdsBookBrowserActivity::fetchFeed(const std::string& path) {
     LIBRARY_SHELF.replaceEntries(server.name, std::move(shelfEntries));
   }
 
+  const std::string effectiveNextUrl =
+      catalogTruncated ? OpdsPagination::buildTruncationContinuationUrl(url, entries.size(), nextUrl) : nextUrl;
   if (!prevUrl.empty()) {
     entries.insert(entries.begin(), OpdsEntry{OpdsEntryType::NAVIGATION, tr(STR_PREV_PAGE), "", prevUrl, ""});
   }
-  if (!nextUrl.empty()) {
-    entries.push_back(OpdsEntry{OpdsEntryType::NAVIGATION, tr(STR_NEXT_PAGE), "", nextUrl, ""});
+  if (!effectiveNextUrl.empty()) {
+    entries.push_back(OpdsEntry{OpdsEntryType::NAVIGATION, tr(STR_NEXT_PAGE), "", effectiveNextUrl, ""});
   }
 
   selectorIndex = 0;

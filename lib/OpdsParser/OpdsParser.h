@@ -63,6 +63,7 @@ class OpdsParser final : public Print {
 
   bool error() const;
   bool truncated() const { return feedTruncated; }
+  bool stopped() const { return errorOccured || parser == nullptr; }
   bool hasFeedRoot() const { return feedRoot; }
 
   operator bool() { return !error(); }
@@ -125,9 +126,14 @@ class OpdsParser final : public Print {
   // in OpdsParser.cpp for why this must be enforced here rather than relying on
   // the per-field bounds below.
   size_t bytesFed = 0;
+  // Bytes fed to expat since the last startElement/endElement/characterData
+  // callback. Bounds expat's internal pending-token buffer (e.g. a hostile
+  // unterminated attribute) without truncating normal streaming feeds.
+  size_t bytesWithoutProgress = 0;
 
   bool errorOccured = false;
   bool rootSeen = false;
   bool feedRoot = false;
   bool feedTruncated = false;
+  bool stopRequested = false;
 };

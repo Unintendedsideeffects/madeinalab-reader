@@ -18,19 +18,19 @@ constexpr size_t MAX_HREF_CHARS = 768;
 constexpr size_t MAX_SEARCH_TEMPLATE_CHARS = 768;
 constexpr size_t MAX_PAGE_URL_CHARS = 768;
 
-// Total bytes accepted into expat across the whole feed. This is the one bound
-// that actually protects the heap: expat's XML_GetBuffer must hold a complete,
-// contiguous attribute value before startElement ever fires, so a hostile feed
-// with e.g. <link href="AAAA...(many MB, unterminated)..." keeps growing
-// expat's *own* internal buffer on every write() call, regardless of
-// MAX_HREF_CHARS below -- that cap only ever sees the value after expat has
-// already assembled the whole (potentially huge) thing. Bounding the feed body
-// itself is the only way to bound that upstream allocation on a 380KB,
-// no-PSRAM device. Reuses the 64KB "cap an HTTP body pulled fully into memory"
-// convention already established for the sibling OpenSearch description-doc
-// fetch (HttpDownloader.cpp's BoundedStringSink / kMaxBodyBytes) rather than
-// inventing a new number.
-constexpr size_t MAX_FEED_BODY_BYTES = 64u * 1024u;
+// Per-token pending-buffer guard: expat's XML_GetBuffer must hold an entire
+// attribute value or tag before startElement fires, so a hostile feed with an
+// unterminated <link href="AAAA..."> grows expat's internal buffer across
+// chunks without invoking any callback. Aborting after 16 KB without callback
+// progress caps expat's RAM tightly while normal streaming feeds (which emit
+// callbacks on every tag and every 1 KB <summary>/<content> chunk) reset the
+// counter continuously and keep expat's buffer at ~1-2 KB.
+constexpr size_t MAX_PENDING_TOKEN_BYTES = 16u * 1024u;
+
+// Total body safety cap for streaming OPDS feeds. Grimmory 50-book pages are
+// ~204 KB (mostly unbuffered <summary>/<content> text). 512 KB parses complete
+// pages with constant ~1-2 KB expat memory while still bounding runaway feeds.
+constexpr size_t MAX_FEED_BODY_BYTES = 512u * 1024u;
 }  // namespace
 
 OpdsParser::OpdsParser() {
@@ -61,8 +61,14 @@ size_t OpdsParser::write(const uint8_t* xmlData, const size_t length) {
     // Checked before every chunk (not just once) so a feed that crosses the
     // cap mid-attribute-value is stopped as soon as possible, rather than
     // after this whole write() call's data has already been handed to expat.
+    if (bytesWithoutProgress >= MAX_PENDING_TOKEN_BYTES) {
+      LOG_WRN("OPDS", "Feed XML token exceeded %zu-byte pending cap; aborting parse", MAX_PENDING_TOKEN_BYTES);
+      feedTruncated = true;
+      destroyXmlParser(parser);
+      return length;
+    }
     if (bytesFed >= MAX_FEED_BODY_BYTES) {
-      LOG_DBG("OPDS", "Feed body exceeded %zu-byte cap; aborting parse", MAX_FEED_BODY_BYTES);
+      LOG_WRN("OPDS", "Feed body exceeded %zu-byte cap; aborting parse", MAX_FEED_BODY_BYTES);
       feedTruncated = true;
       destroyXmlParser(parser);
       return length;
@@ -78,6 +84,7 @@ size_t OpdsParser::write(const uint8_t* xmlData, const size_t length) {
     }
 
     memcpy(buf, currentPos, toRead);
+    bytesWithoutProgress += toRead;
 
     if (XML_ParseBuffer(parser, static_cast<int>(toRead), 0) == XML_STATUS_ERROR) {
       errorOccured = true;
@@ -87,6 +94,10 @@ size_t OpdsParser::write(const uint8_t* xmlData, const size_t length) {
       return length;
     }
     bytesFed += toRead;
+    if (stopRequested) {
+      destroyXmlParser(parser);
+      return length;
+    }
     currentPos += toRead;
     remaining -= toRead;
   }
@@ -115,7 +126,9 @@ void OpdsParser::clear() {
   collectCurrentEntry = false;
   entriesSeen = 0;
   bytesFed = 0;
+  bytesWithoutProgress = 0;
   feedTruncated = false;
+  stopRequested = false;
   rootSeen = feedRoot = false;
 }
 
@@ -161,6 +174,7 @@ void OpdsParser::assignBoundedOrReject(std::string& target, const char* value, c
 
 void XMLCALL OpdsParser::startElement(void* userData, const XML_Char* name, const XML_Char** atts) {
   auto* self = static_cast<OpdsParser*>(userData);
+  self->bytesWithoutProgress = 0;
   if (!self->rootSeen) {
     self->rootSeen = true;
     self->feedRoot = xmlNameMatches(name, "feed");
@@ -180,6 +194,11 @@ void XMLCALL OpdsParser::startElement(void* userData, const XML_Char* name, cons
       LOG_DBG("OPDS", "Feed entries truncated at capacity %zu", MAX_ENTRIES);
     }
     self->feedTruncated = self->feedTruncated || !self->collectCurrentEntry;
+    if (!self->collectCurrentEntry && !self->nextPageUrl.empty()) {
+      // Entry cap already reached and rel="next" already parsed: signal early
+      // HTTP abort after XML_ParseBuffer returns instead of draining the rest.
+      self->stopRequested = true;
+    }
     self->currentEntry = OpdsEntry{};
     self->currentText.clear();
     self->inTitle = self->inAuthor = self->inAuthorName = self->inId = false;
@@ -257,6 +276,7 @@ void XMLCALL OpdsParser::startElement(void* userData, const XML_Char* name, cons
 
 void XMLCALL OpdsParser::endElement(void* userData, const XML_Char* name) {
   auto* self = static_cast<OpdsParser*>(userData);
+  self->bytesWithoutProgress = 0;
 
   if (xmlNameMatches(name, "entry")) {
     if (self->collectCurrentEntry && !self->currentEntry.title.empty() && !self->currentEntry.href.empty()) {
@@ -282,6 +302,7 @@ void XMLCALL OpdsParser::endElement(void* userData, const XML_Char* name) {
 
 void XMLCALL OpdsParser::characterData(void* userData, const XML_Char* s, const int len) {
   auto* self = static_cast<OpdsParser*>(userData);
+  self->bytesWithoutProgress = 0;
   if (!self->collectCurrentEntry) return;
   if (self->inTitle) {
     appendBounded(self->currentText, s, len, MAX_TITLE_CHARS);

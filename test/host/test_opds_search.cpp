@@ -428,3 +428,150 @@ TEST_CASE("OPDS verification distinguishes an empty feed from unrelated XML") {
   CHECK_FALSE(parser.error());
   CHECK_FALSE(parser.hasFeedRoot());
 }
+
+TEST_CASE("OpdsParser - 204 KB Grimmory-shaped 50-book feed parses completely without truncation") {
+  // Synthesise a realistic ~204 KB Grimmory OPDS page: 50 book entries with
+  // ~3.8 KB <summary> descriptions and thumbnail/acquisition links plus
+  // rel="next" pagination, streamed in 1024-byte HTTP chunks.
+  const std::string description(3700, 'd');
+  std::string xml =
+      "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+      "<feed xmlns=\"http://www.w3.org/2005/Atom\">\n"
+      "  <title>Synthetic Catalog</title>\n"
+      "  <link rel=\"self\" href=\"/api/v1/opds/catalog?page=1&amp;size=50\" type=\"application/atom+xml\"/>\n"
+      "  <link rel=\"next\" href=\"/api/v1/opds/catalog?page=2&amp;size=50\" type=\"application/atom+xml\"/>\n";
+  for (int i = 1; i <= 50; ++i) {
+    xml += "  <entry>\n";
+    xml += "    <title>Synthetic Volume " + std::to_string(i) + "</title>\n";
+    xml += "    <author><name>Author " + std::to_string(i) + "</name></author>\n";
+    xml += "    <id>urn:synthetic:" + std::to_string(i) + "</id>\n";
+    xml += "    <summary type=\"text\">" + description + "</summary>\n";
+    xml += "    <link rel=\"http://opds-spec.org/image\" href=\"/covers/" + std::to_string(i) +
+           ".jpg\" type=\"image/jpeg\"/>\n";
+    xml += "    <link rel=\"http://opds-spec.org/acquisition\" href=\"/books/" + std::to_string(i) +
+           ".epub\" type=\"application/epub+zip\"/>\n";
+    xml += "  </entry>\n";
+  }
+  xml += "</feed>\n";
+  REQUIRE(xml.size() > 195u * 1024u);
+
+  OpdsParser parser;
+  size_t bytesDelivered = 0;
+  constexpr size_t kChunk = 1024;
+  for (size_t off = 0; off < xml.size(); off += kChunk) {
+    const size_t n = std::min(kChunk, xml.size() - off);
+    parser.write(reinterpret_cast<const uint8_t*>(xml.data() + off), n);
+    bytesDelivered += n;
+    REQUIRE_FALSE(parser.stopped());
+  }
+  parser.flush();
+
+  CHECK_FALSE(parser.error());
+  CHECK_FALSE(parser.truncated());
+  CHECK(bytesDelivered == xml.size());
+  CHECK(parser.getEntries().size() == 50);
+  CHECK(parser.getEntries().front().title == "Synthetic Volume 1");
+  CHECK(parser.getEntries().back().title == "Synthetic Volume 50");
+  CHECK(parser.getNextPageUrl() == "/api/v1/opds/catalog?page=2&size=50");
+}
+
+TEST_CASE("OpdsParser - streaming callback aborts transfer immediately at body cap without draining") {
+  // Synthesise a ~700 KB feed (100 entries with 6.8 KB summaries) with no rel="next"
+  // so it runs into the 512 KB total body cap; verify stopped() trips at ~512 KB
+  // so the HTTP callback aborts instead of draining the remaining ~188 KB.
+  const std::string bigSummary(6800, 's');
+  std::string xml =
+      "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+      "<feed xmlns=\"http://www.w3.org/2005/Atom\">\n";
+  for (int i = 1; i <= 100; ++i) {
+    xml += "  <entry>\n";
+    xml += "    <title>Large Entry " + std::to_string(i) + "</title>\n";
+    xml += "    <summary>" + bigSummary + "</summary>\n";
+    xml += "    <link rel=\"http://opds-spec.org/acquisition\" href=\"/books/" + std::to_string(i) +
+           ".epub\" type=\"application/epub+zip\"/>\n";
+    xml += "  </entry>\n";
+  }
+  xml += "</feed>\n";
+  REQUIRE(xml.size() > 650u * 1024u);
+
+  OpdsParser parser;
+  size_t bytesTransferred = 0;
+  constexpr size_t kChunk = 1024;
+  for (size_t off = 0; off < xml.size(); off += kChunk) {
+    const size_t n = std::min(kChunk, xml.size() - off);
+    parser.write(reinterpret_cast<const uint8_t*>(xml.data() + off), n);
+    bytesTransferred += n;
+    if (parser.stopped()) {
+      break;
+    }
+  }
+  parser.flush();
+
+  CHECK_FALSE(parser.error());
+  CHECK(parser.truncated());
+  CHECK(parser.stopped());
+  CHECK(bytesTransferred <= 513u * 1024u);
+  CHECK(bytesTransferred < xml.size() - 100u * 1024u);
+  CHECK(parser.getEntries().size() == 62);
+}
+
+TEST_CASE("OpdsParser - entry cap with rel=next already parsed triggers immediate early stop") {
+  const std::string desc(2000, 'x');
+  std::string xml =
+      "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+      "<feed xmlns=\"http://www.w3.org/2005/Atom\">\n"
+      "  <link rel=\"next\" href=\"/api/v1/opds/catalog?page=2&amp;size=100\" type=\"application/atom+xml\"/>\n";
+  for (int i = 1; i <= 100; ++i) {
+    xml += "  <entry><title>Book " + std::to_string(i) + "</title><summary>" + desc +
+           "</summary><link rel=\"http://opds-spec.org/acquisition\" href=\"/b/" + std::to_string(i) +
+           ".epub\" type=\"application/epub+zip\"/></entry>\n";
+  }
+  xml += "</feed>\n";
+
+  OpdsParser parser;
+  size_t bytesTransferred = 0;
+  constexpr size_t kChunk = 1024;
+  for (size_t off = 0; off < xml.size(); off += kChunk) {
+    const size_t n = std::min(kChunk, xml.size() - off);
+    parser.write(reinterpret_cast<const uint8_t*>(xml.data() + off), n);
+    bytesTransferred += n;
+    if (parser.stopped()) {
+      break;
+    }
+  }
+  parser.flush();
+
+  CHECK_FALSE(parser.error());
+  CHECK(parser.truncated());
+  CHECK(parser.stopped());
+  CHECK(parser.getEntries().size() == 62);
+  CHECK(parser.getNextPageUrl() == "/api/v1/opds/catalog?page=2&size=100");
+  // Stopped right after entry 63 opened rather than draining entries 63..100
+  CHECK(bytesTransferred < xml.size() - 60u * 1024u);
+}
+
+TEST_CASE("OpdsParser - hostile unterminated attribute aborts at 16 KB pending-token cap") {
+  std::string xml =
+      "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+      "<feed xmlns=\"http://www.w3.org/2005/Atom\"><entry><link rel=\"http://opds-spec.org/acquisition\" "
+      "href=\"https://example.invalid/" +
+      std::string(80000, 'a') + ".epub\" type=\"application/epub+zip\"/></entry></feed>";
+
+  OpdsParser parser;
+  size_t bytesTransferred = 0;
+  constexpr size_t kChunk = 1024;
+  for (size_t off = 0; off < xml.size(); off += kChunk) {
+    const size_t n = std::min(kChunk, xml.size() - off);
+    parser.write(reinterpret_cast<const uint8_t*>(xml.data() + off), n);
+    bytesTransferred += n;
+    if (parser.stopped()) {
+      break;
+    }
+  }
+  parser.flush();
+
+  CHECK(parser.truncated());
+  CHECK(parser.stopped());
+  CHECK(parser.getEntries().empty());
+  CHECK(bytesTransferred <= 18u * 1024u);
+}

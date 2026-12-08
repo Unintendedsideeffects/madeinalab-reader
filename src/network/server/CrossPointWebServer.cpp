@@ -10,7 +10,6 @@
 #include <Logging.h>
 #include <Memory.h>
 #include <OpdsParser.h>
-#include <OpdsStream.h>
 #include <WiFi.h>
 #ifndef SIMULATOR
 #include <ESPmDNS.h>
@@ -1141,13 +1140,16 @@ void CrossPointWebServer::handleTestOpdsServer() {
 
   JsonDocument resp;
   OpdsParser parser;
-  bool fetched = false;
-  {
-    OpdsParserStream stream{parser};
-    fetched = HttpDownloader::fetchUrl(url, stream, username, password, nullptr, true, extraHeaders.data(),
-                                       OpdsServer::MAX_CUSTOM_HEADERS);
-  }
-  if (fetched && parser) {
+  const http_fetch::Result fetch = HttpDownloader::fetchUrlResult(
+      url,
+      [&parser](const uint8_t* data, const size_t len) {
+        parser.write(data, len);
+        return !parser.stopped();
+      },
+      username, password, true, extraHeaders.data(), OpdsServer::MAX_CUSTOM_HEADERS);
+  parser.flush();
+  const bool earlyStopOk = (fetch.reason == http_fetch::Reason::Aborted) && !parser.error() && parser.truncated();
+  if ((fetch.ok() || earlyStopOk) && parser) {
     resp["ok"] = true;
     resp["status"] = 200;
     resp["entries"] = parser.getEntries().size();
