@@ -9,10 +9,30 @@
     .sticky-nav{position:sticky;top:0;z-index:20;background:var(--gray-10);padding:10px 16px 8px;}
     .filter-row{display:flex;gap:8px;margin-top:8px}
     .filter-row input{flex:1;min-width:0}
-    .setting-row{padding-left:8px;border-left:3px solid transparent;transition:border-color var(--ease),background-color var(--ease)}
+    .setting-row{display:grid;grid-template-columns:minmax(0,auto) minmax(12px,1fr) auto;align-items:center;min-height:36px;padding:2px 0 2px 8px;gap:0 10px;border-left:3px solid transparent;transition:border-color var(--ease),background-color var(--ease)}
+    .setting-row .field-label{flex:0 1 auto}
+    .setting-row .field-name{font-weight:400}
+    .lead{flex:1 1 16px;min-width:16px;height:2px;margin-top:8px;background:radial-gradient(circle,var(--gray-5) 0.8px,transparent 1px) 0 0/5px 2px repeat-x}
+    .setting-row .field-ctl{max-width:none}
+    .row-hint{grid-column:1/-1;margin:-4px 0 4px;font-size:0.75rem}
+    .lead{margin-top:6px}
+    .setting-row .sw{min-height:32px}
+    .setting-row .sw-track{min-width:46px;height:22px;border-width:1px;padding:0}
+    .setting-row .sw-track::after{font-size:0.6875rem}
+    .setting-row select{min-height:32px;padding:2px 0;font-weight:700}
+    .setting-row input[type="number"]{min-height:32px;padding:2px 0;font-weight:700;width:4em;border-bottom-color:transparent}
+    .setting-row input[type="number"]:focus{border-bottom-color:var(--black)}
+    .setting-row.wide{padding-top:6px}
+    .setting-row.wide .lead{display:none}
+    .setting-row.wide .field-ctl{grid-column:1/-1}
+    .setting-row.wide input{width:100%;min-height:36px}
+    .cluster-h{font-family:var(--font-display);font-size:1.0625rem;font-weight:700;letter-spacing:0;text-transform:none;color:var(--black);display:flex;align-items:baseline;gap:8px;margin:0 0 2px}
+    .cluster-h .cn{font-family:var(--font-mono);font-size:0.75rem;color:var(--gray-4);min-width:2.2em}
+    .cluster + .cluster{margin-top:12px}
+    @media(min-width:760px){.clusters{columns:2;column-gap:36px}.cluster{break-inside:avoid;padding-bottom:12px}.cluster + .cluster{margin-top:0}}
     .setting-row.dirty{border-left-color:var(--black);background:var(--gray-10)}
     .mod-flag{font-size:var(--t-sm);font-weight:700;color:var(--black);margin-left:6px}
-    .field-ctl select,.field-ctl input[type="text"],.field-ctl input[type="password"]{width:220px}
+    .field-ctl select{width:auto;text-align:right;text-align-last:right}.field-ctl input[type="text"],.field-ctl input[type="password"]{width:220px}
     .field-ctl input[type="number"]{width:110px;text-align:right}
     .save-bar{background:var(--white);border-top:2px solid var(--black);margin:0 16px 8px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.save-bar.is-dirty{position:sticky;bottom:0;z-index:20;margin:0;border-left:none;border-right:none;border-bottom:none}
     .save-state{font-size:var(--t-sm);font-weight:700;color:var(--gray-3)}
@@ -27,7 +47,8 @@
     .pin-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 12px;background:var(--gray-10);border:1px solid var(--gray-7);margin-bottom:12px;font-size:var(--t-sm)}
     @media(max-width:600px){
       .sticky-nav{padding:8px 12px}
-      .field-ctl select,.field-ctl input[type="text"],.field-ctl input[type="password"],.field-ctl input[type="number"]{width:100%;text-align:left}
+      .tab{flex:1 1 auto;padding:8px 5px;letter-spacing:0.02em}
+      .setting-row.wide input{width:100%;text-align:left}
       .maint-row{flex-direction:column;align-items:stretch}
       .maint-row .btn{width:100%}
       .save-bar{padding:10px 12px}
@@ -54,7 +75,7 @@
   <div class="page-head">
     <div class="page-head-copy">
       <h1>Settings</h1>
-      <p class="page-sub">Grouped to match the device tabs. Edit any group and save once.</p>
+      <p class="page-sub">Every setting on the device, grouped by what it changes. Edit what you need, then save once.</p>
     </div>
   </div>
 
@@ -62,6 +83,7 @@
     <div class="tabs" role="tablist" aria-label="Setting groups" id="tab-bar">
       <button type="button" class="tab active" role="tab" aria-selected="true" data-tab="read">Read</button>
       <button type="button" class="tab" role="tab" aria-selected="false" data-tab="looks">Looks</button>
+      <button type="button" class="tab" role="tab" aria-selected="false" data-tab="sleep">Sleep</button>
       <button type="button" class="tab" role="tab" aria-selected="false" data-tab="buttons">Buttons</button>
       <button type="button" class="tab" role="tab" aria-selected="false" data-tab="net">Net</button>
       <button type="button" class="tab" role="tab" aria-selected="false" data-tab="system">System</button>
@@ -79,7 +101,7 @@
       <div class="sheet"><div class="loader-wrap"><span class="loader"></span></div></div>
     </div>
 
-    <section class="sheet" id="sleep-cover-card" data-group="looks" style="display:none">
+    <section class="sheet" id="sleep-cover-card" data-group="sleep" style="display:none">
       <h2>Pinned Sleep Cover</h2>
       <div class="pin-bar">
         <span id="sleep-pin-status">Loading...</span>
@@ -93,7 +115,7 @@
       <div id="sleep-books-grid" class="cover-grid" style="display:none"></div>
     </section>
 
-    <section class="sheet" id="pokedex-container" data-group="looks" style="display:none">
+    <section class="sheet" id="pokedex-container" data-group="sleep" style="display:none">
       <h2 id="pokedex-title">Pokedex</h2>
       <p id="pokedex-description" class="sheet-desc">Generate Pokedex sleep wallpapers and upload them to <code>/sleep/pokedex</code>.</p>
       <div class="actions"><a class="btn btn-primary" id="pokedex-link" href="/plugins/pokemon-wallpaper">Open Pokedex</a></div>
@@ -170,6 +192,7 @@
     const GROUPS = [
       { id: 'read', label: 'Read', title: 'Reading' },
       { id: 'looks', label: 'Looks', title: 'Display & Looks' },
+      { id: 'sleep', label: 'Sleep', title: 'Sleep & Power' },
       { id: 'buttons', label: 'Buttons', title: 'Buttons & Controls' },
       { id: 'net', label: 'Net', title: 'Network & Sync' },
       { id: 'system', label: 'System', title: 'System & Time' }
@@ -181,20 +204,22 @@
       ['read', 'Type', 'fontFamily fontSize lineSpacing textAntiAliasing embeddedStyle'],
       ['read', 'Page layout', 'screenMargin paragraphAlignment extraParagraphSpacing forceParagraphIndents hyphenationEnabled orientation'],
       ['read', 'Reading aids', 'focusReadingEnabled guideReadingEnabled imageRendering'],
-      ['read', 'Reader status bar', 'statusBarChapterPageCount statusBarBookProgressPercentage statusBarProgressBar statusBarProgressBarThickness statusBarTitle statusBarBattery hideBatteryPercentage'],
-      ['looks', 'Interface', 'uiTheme recentBooksView darkModeScope uiOrientation globalStatusBarPosition showButtonHints'],
-      ['looks', 'Screen refresh', 'refreshFrequency fadingFix'],
-      ['looks', 'Sleep screen', 'sleepScreenSplit sleepScreen sleepScreenReader sleepScreenHome sleepScreenSource sleepScreenCoverMode sleepScreenCoverFilter sleepCycleMode sleepPinnedPath cleanSleepRefresh timedSleepRefreshInterval haikuClockLandscape'],
+      ['read', 'Status bar in books', 'statusBarChapterPageCount statusBarBookProgressPercentage statusBarProgressBar statusBarProgressBarThickness statusBarTitle statusBarBattery hideBatteryPercentage'],
+      ['looks', 'Interface', 'uiTheme darkModeScope uiOrientation globalStatusBarPosition showButtonHints'],
+      ['looks', 'Library view', 'recentBooksView'],
+      ['looks', 'E-ink refresh', 'refreshFrequency fadingFix'],
+      ['sleep', 'Sleep screen', 'sleepScreenSplit sleepScreen sleepScreenReader sleepScreenHome sleepScreenSource sleepScreenCoverMode sleepScreenCoverFilter sleepCycleMode sleepPinnedPath haikuClockLandscape'],
+      ['sleep', 'Going to sleep', 'sleepTimeoutMinutes cleanSleepRefresh'],
+      ['sleep', 'While charging', 'stayAwakeWhileCharging timedSleepRefreshInterval'],
       ['buttons', 'Front buttons', 'frontButtonOrientationAware longPressButtonBehavior longPressMenuAction'],
       ['buttons', 'Side buttons', 'sideButtonLayout sideButtonOrientationAware sideButtonLongPress'],
       ['buttons', 'Power button', 'shortPwrBtn longPwrBtn doubleTapPwrBtn'],
       ['net', 'Web server', 'backgroundServerMode'],
       ['net', 'KOReader sync', 'koServerUrl koUsername koPassword koMatchMethod'],
-      ['net', 'Anki', 'ankiConnectUrl ankiConnectDeck'],
       ['net', 'Downloads', 'opdsFilenameFormat'],
-      ['system', 'Power', 'sleepTimeoutMinutes stayAwakeWhileCharging'],
+      ['net', 'Anki', 'ankiConnectUrl ankiConnectDeck'],
       ['system', 'Clock', 'timeMode timeZoneOffset autoSyncDayOnBackgroundPing'],
-      ['system', 'Library', 'showHiddenFiles hideFileExtension moveFinishedToReadFolder todoOpenDirectToToday'],
+      ['system', 'Files & library', 'showHiddenFiles hideFileExtension moveFinishedToReadFolder todoOpenDirectToToday'],
       ['system', 'Device', 'deviceName language developerMode']
     ];
     const KEY_CLUSTER = {};
@@ -211,7 +236,15 @@
       koServerUrl: 'Custom KOReader sync endpoint. Leave blank for the default server.'
     };
 
-    const SETTING_DISPLAY_NAMES = {};
+    const SETTING_DISPLAY_NAMES = {
+      fontFamily: 'Font Family', fontSize: 'Font Size', lineSpacing: 'Line Spacing', screenMargin: 'Margins',
+      paragraphAlignment: 'Alignment', orientation: 'Orientation', uiOrientation: 'Orientation',
+      sleepScreenSplit: 'Style', sleepScreen: 'Mode', sleepScreenReader: 'In a Book', sleepScreenSource: 'Image Source',
+      sleepScreenCoverMode: 'Cover Fit', sleepScreenCoverFilter: 'Cover Filter', sleepCycleMode: 'Image Cycle',
+      sleepPinnedPath: 'Pinned Image', timedSleepRefreshInterval: 'Sleep Refresh', stayAwakeWhileCharging: 'Stay Awake',
+      longPressButtonBehavior: 'Long-press Behavior', moveFinishedToReadFolder: 'Move Finished to /Read',
+      statusBarChapterPageCount: 'Chapter Pages', statusBarBookProgressPercentage: 'Book Progress %'
+    };
     const POKEMON_WALLPAPER_PATH = '/plugins/pokemon-wallpaper';
 
     let allSettings = [];
@@ -469,14 +502,14 @@
         allSettings = await resp.json();
         originalValues = {};
         touchedFields = {};
-        const byGroup = { read: [], looks: [], buttons: [], net: [], system: [] };
+        const byGroup = { read: [], looks: [], sleep: [], buttons: [], net: [], system: [] };
         allSettings.forEach(function (s) {
           originalValues[s.key] = s.value;
           byGroup[groupForSetting(s)].push(s);
         });
 
         let html = '';
-        GROUPS.forEach(function (g) {
+        GROUPS.forEach(function (g, gi) {
           const items = byGroup[g.id] || [];
           html += '<section class="sheet" id="sec-' + g.id + '"><h2>' + uiEsc(g.title) + '</h2>';
           if (items.length === 0) {
@@ -491,26 +524,29 @@
               buckets[id].push(s);
             });
             order.sort(function (a, b) { return (a === 'more' ? 999 : a) - (b === 'more' ? 999 : b); });
-            order.forEach(function (id) {
+            html += '<div class="clusters">';
+            order.forEach(function (id, ci) {
               const list = buckets[id];
               list.sort(function (a, b) {
                 return (KEY_CLUSTER[a.key] ? KEY_CLUSTER[a.key].pos : 99) - (KEY_CLUSTER[b.key] ? KEY_CLUSTER[b.key].pos : 99);
               });
-              html += '<div class="cluster"><h3 class="cluster-h">' + uiEsc(id === 'more' ? 'More' : CLUSTERS[id][1]) + '</h3>';
+              html += '<div class="cluster"><h3 class="cluster-h"><span class="cn">' + (gi + 1) + '.' + (ci + 1) + '</span>' + uiEsc(id === 'more' ? 'More' : CLUSTERS[id][1]) + '</h3>';
               list.forEach(function (s) {
                 const name = displaySettingName(s);
                 const hint = HELPER_TEXT[s.key] || '';
-                const search = (name + ' ' + s.key + ' ' + (s.category || '') + ' ' + (id === 'more' ? '' : CLUSTERS[id][1]) + ' ' + hint).toLowerCase();
+                const search = (name + ' ' + s.name + ' ' + s.key + ' ' + (s.category || '') + ' ' + (id === 'more' ? '' : CLUSTERS[id][1]) + ' ' + hint).toLowerCase();
                 html += '<div class="field-row setting-row' + (s.type === 'string' ? ' wide' : '') + '" id="row-setting-' + uiEsc(s.key) + '" data-search="' + uiEsc(search) + '">' +
                   '<div class="field-label">' +
                     '<span class="field-name">' + uiEsc(name) + '<span class="mod-flag" style="display:none">&middot; Modified</span></span>' +
-                    (hint ? '<span class="field-hint">' + uiEsc(hint) + '</span>' : '') +
                   '</div>' +
+                  '<span class="lead" aria-hidden="true"></span>' +
                   '<div class="field-ctl">' + renderControl(s) + '</div>' +
+                  (hint ? '<span class="field-hint row-hint">' + uiEsc(hint) + '</span>' : '') +
                 '</div>';
               });
               html += '</div>';
             });
+            html += '</div>';
           }
           html += '</section>';
         });
