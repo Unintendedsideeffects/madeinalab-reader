@@ -9,6 +9,8 @@
 #include "network/html/OpdsPageHtml.generated.h"
 #include "network/html/SettingsPageHtml.generated.h"
 #include "network/html/js/jszip_minJs.generated.h"
+#include "network/html/uiCss.generated.h"
+#include "network/html/uiJs.generated.h"
 #include "network/server/CrossPointWebServer.h"
 #include "network/server/WebUtils.h"
 
@@ -16,6 +18,8 @@ static_assert(HomePageHtmlCompressedSize == sizeof(HomePageHtml), "Home page com
 static_assert(FilesPageHtmlCompressedSize == sizeof(FilesPageHtml), "Files page compressed size mismatch");
 static_assert(SettingsPageHtmlCompressedSize == sizeof(SettingsPageHtml), "Settings page compressed size mismatch");
 static_assert(OpdsPageHtmlCompressedSize == sizeof(OpdsPageHtml), "OPDS page compressed size mismatch");
+static_assert(uiCssCompressedSize == sizeof(uiCss), "UI CSS compressed size mismatch");
+static_assert(uiJsCompressedSize == sizeof(uiJs), "UI JS compressed size mismatch");
 
 namespace {
 
@@ -52,6 +56,20 @@ void CrossPointWebServer::handleJszip() const {
   server->sendHeader("Content-Encoding", "gzip");
   server->send_P(200, "application/javascript", jszip_minJs, jszip_minJsCompressedSize);
   LOG_DBG("WEB", "Served jszip.min.js");
+}
+
+void CrossPointWebServer::handleUiCss() const {
+  server->sendHeader("Content-Encoding", "gzip");
+  server->sendHeader("Cache-Control", "public, max-age=3600");
+  server->send_P(200, "text/css; charset=utf-8", uiCss, uiCssCompressedSize);
+  LOG_DBG("WEB", "Served ui.css");
+}
+
+void CrossPointWebServer::handleUiJs() const {
+  server->sendHeader("Content-Encoding", "gzip");
+  server->sendHeader("Cache-Control", "public, max-age=3600");
+  server->send_P(200, "application/javascript; charset=utf-8", uiJs, uiJsCompressedSize);
+  LOG_DBG("WEB", "Served ui.js");
 }
 
 void CrossPointWebServer::handleNotFound() const {

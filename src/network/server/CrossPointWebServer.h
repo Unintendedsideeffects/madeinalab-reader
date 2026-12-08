@@ -140,6 +140,8 @@ class CrossPointWebServer {
   // Request handlers
   void handleRoot() const;
   void handleJszip() const;
+  void handleUiCss() const;
+  void handleUiJs() const;
   void handleNotFound() const;
   void handleStatus() const;
   void handleTransferMode() const;

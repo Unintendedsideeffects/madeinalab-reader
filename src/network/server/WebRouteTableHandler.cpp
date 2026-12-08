@@ -124,6 +124,8 @@ const WebRouteTableHandler::CoreRoute WebRouteTableHandler::kCore[] = {
     {"/", HTTP_GET, &WebRouteTableHandler::invoke<&CrossPointWebServer::handleRoot>, nullptr},
     {"/files", HTTP_GET, &WebRouteTableHandler::invoke<&CrossPointWebServer::handleFileList>, nullptr},
     {"/js/jszip.min.js", HTTP_GET, &WebRouteTableHandler::invoke<&CrossPointWebServer::handleJszip>, nullptr},
+    {"/ui.css", HTTP_GET, &WebRouteTableHandler::invoke<&CrossPointWebServer::handleUiCss>, nullptr},
+    {"/ui.js", HTTP_GET, &WebRouteTableHandler::invoke<&CrossPointWebServer::handleUiJs>, nullptr},
     {"/api/status", HTTP_GET, &WebRouteTableHandler::invoke<&CrossPointWebServer::handleStatus>, nullptr},
     {"/api/plugins", HTTP_GET, &WebRouteTableHandler::invoke<&CrossPointWebServer::handlePlugins>, nullptr},
     {"/api/todo/entry", HTTP_POST, &WebRouteTableHandler::invoke<&CrossPointWebServer::handleTodoEntry>, nullptr},

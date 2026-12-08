@@ -153,19 +153,28 @@ SCRIPT_DIR = resolve_script_dir()
 REPO_ROOT = os.path.dirname(SCRIPT_DIR)
 theme_tokens = load_theme_tokens(SCRIPT_DIR)
 
+def minify_css(css: str) -> str:
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
+    css = re.sub(r"\s+", " ", css)
+    css = re.sub(r"\s*([{}:;,>+~])\s*", r"\1", css)
+    return css.replace(";}", "}").strip()
+
+
 for root, _, files in os.walk(SRC_DIR):
     for file in files:
-        if file.endswith(".html") or file.endswith(".js"):
+        if file.endswith(".html") or file.endswith(".js") or file.endswith(".css"):
             file_path = os.path.join(root, file)
             with open(file_path, "r", encoding="utf-8") as f:
                 content = f.read()
 
-            # Only minify and inject for HTML files; JS files are typically pre-minified (e.g., jszip.min.js)
             if file.endswith(".html"):
                 content = inject_pokemon_cache(file_path, content)
                 content = inject_theme_tokens(content, theme_tokens)
                 content = resolve_includes(content, root)
                 processed = minify_html(content)
+            elif file.endswith(".css"):
+                content = inject_theme_tokens(content, theme_tokens)
+                processed = minify_css(content)
             else:
                 processed = content
 
@@ -179,7 +188,7 @@ for root, _, files in os.walk(SRC_DIR):
 
             # Create valid C identifier from filename
             # Use appropriate suffix based on file type
-            suffix = "Html" if file.endswith(".html") else "Js"
+            suffix = "Html" if file.endswith(".html") else ("Css" if file.endswith(".css") else "Js")
             base_name = sanitize_identifier(f"{os.path.splitext(file)[0]}{suffix}")
             header_path = os.path.join(root, f"{base_name}.generated.h")
 
