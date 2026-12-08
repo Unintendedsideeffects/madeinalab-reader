@@ -1,295 +1,69 @@
 <!DOCTYPE html>
-<html>
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>MADEINALAB - Fonts</title>
-    <style>
-      :root {
-        --theme-token-placeholder: 0;
-        /* THEME_TOKENS_START */
-        /* THEME_TOKENS_END */
-      }
-      * { margin: 0; padding: 0; box-sizing: border-box; }
-      body {
-        font-family: var(--font-mono);
-        max-width: 800px;
-        margin: 0 auto;
-        background-color: var(--gray-10);
-        color: var(--black);
-        background-image: radial-gradient(circle, var(--gray-8) 1px, transparent 1px);
-        background-size: 4px 4px;
-      }
-      .masthead {
-        text-align: center;
-        padding: 24px 16px 16px;
-        border-bottom: 4px double var(--black);
-      }
-      .masthead-rule {
-        display: block;
-        border: none;
-        border-top: 1px solid var(--black);
-        margin: 0 auto 8px;
-        width: 60%;
-      }
-      .masthead h1 {
-        font-family: var(--font-display);
-        font-weight: 900;
-        font-size: 2.2em;
-        letter-spacing: 0.04em;
-        line-height: 1;
-      }
-      .masthead-sub {
-        font-family: var(--font-mono);
-        font-size: 0.7em;
-        color: var(--gray-4);
-        letter-spacing: 0.25em;
-        text-transform: uppercase;
-        margin-top: 4px;
-      }
-      .nav {
-        display: flex;
-        border-bottom: 2px solid var(--black);
-        background: var(--white);
-      }
-      .nav a {
-        flex: 1;
-        text-align: center;
-        padding: 10px 0;
-        text-decoration: none;
-        color: var(--black);
-        font-family: var(--font-mono);
-        font-size: 0.8em;
-        font-weight: 600;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-        border-right: 1px solid var(--gray-7);
-        transition: background 0.1s;
-      }
-      .nav a:last-child { border-right: none; }
-      .nav a:hover, .nav a.active {
-        background: var(--black);
-        color: var(--white);
-      }
-      .page-title {
-        font-family: var(--font-display);
-        font-weight: 700;
-        color: var(--black);
-        font-size: 1.55em;
-        line-height: 1;
-        padding: 18px 16px 8px;
-      }
-      .header-rule {
-        height: 2px;
-        background: var(--black);
-        margin: 0 16px 16px;
-      }
-      .card {
-        background: var(--white);
-        border: 2px solid var(--black);
-        padding: 16px;
-        margin: 12px 16px;
-      }
-      h2 {
-        color: var(--gray-2);
-        margin-bottom: 10px;
-        font-size: 0.95em;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.08em;
-      }
-      h3 {
-        margin: 0 0 6px 0;
-        color: var(--black);
-        font-size: 1em;
-      }
-      .body-copy {
-        font-size: 0.8em;
-        color: var(--gray-4);
-        line-height: 1.5;
-        margin-bottom: 14px;
-      }
-      .body-copy code {
-        background: var(--gray-9);
-        color: var(--black);
-        padding: 0 3px;
-      }
-      .family {
-        border-bottom: 1px solid var(--gray-7);
-        padding: 12px 0;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 12px;
-      }
-      .family:last-child { border-bottom: none; }
-      .family-info { flex: 1; }
-      .family-meta {
-        color: var(--gray-4);
-        font-size: 0.8em;
-        line-height: 1.4;
-      }
-      .btn {
-        padding: 8px 14px;
-        border: 2px solid var(--black);
-        cursor: pointer;
-        font-family: var(--font-mono);
-        font-size: 0.8em;
-        font-weight: 700;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-        transition: background 0.1s, color 0.1s;
-      }
-      .btn-danger {
-        background: var(--white);
-        color: var(--black);
-      }
-      .btn-danger:hover { background: var(--gray-9); }
-      .btn-primary {
-        background: var(--black);
-        color: var(--white);
-      }
-      .btn-primary:hover {
-        background: var(--white);
-        color: var(--black);
-      }
-      .upload-form {
-        display: flex;
-        gap: 10px;
-        align-items: center;
-        flex-wrap: wrap;
-      }
-      .upload-form input[type="file"] {
-        flex: 1;
-        min-width: 220px;
-        font-family: var(--font-mono);
-        font-size: 0.8em;
-        color: var(--black);
-      }
-      .picked-info { margin-top: 10px; }
-      #fontFeedback {
-        position: fixed;
-        top: 16px;
-        right: 16px;
-        z-index: 10000;
-        box-sizing: border-box;
-        width: max-content;
-        max-width: min(420px, calc(100vw - 32px));
-        max-height: calc(100vh - 32px);
-        overflow: auto;
-        overflow-wrap: anywhere;
-        background: var(--white);
-        color: var(--black);
-        border: 2px solid var(--black);
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-        padding: 12px 44px 12px 12px;
-        font-size: 0.85em;
-      }
-      #status.status-ok {
-        background: var(--gray-9);
-        color: var(--black);
-        display: block !important;
-      }
-      #status.status-err {
-        background: var(--white);
-        color: var(--black);
-        border-style: double;
-        display: block !important;
-      }
-      .feedback-close {
-        position: absolute;
-        top: 0;
-        right: 0;
-        width: 44px;
-        height: 44px;
-        border: 0;
-        background: transparent;
-        color: inherit;
-        cursor: pointer;
-        font-size: 24px;
-      }
-      .empty {
-        color: var(--gray-5);
-        text-align: center;
-        padding: 20px;
-        border: 1px dashed var(--gray-7);
-      }
-      .footer {
-        text-align: center;
-        padding: 12px 16px 20px;
-        font-size: 0.65em;
-        color: var(--gray-5);
-        border-top: 1px solid var(--gray-7);
-        margin: 0 16px;
-        letter-spacing: 0.06em;
-      }
-      @media (max-width: 560px) {
-        .masthead h1 { font-size: 1.7em; }
-        .nav { flex-wrap: wrap; }
-        .nav a {
-          flex: 1 1 50%;
-          border-bottom: 1px solid var(--gray-7);
-        }
-        .nav a:nth-child(2n) { border-right: none; }
-        .page-title { font-size: 1.35em; }
-        .family {
-          flex-direction: column;
-          align-items: flex-start;
-        }
-        .btn { width: 100%; }
-        .upload-form {
-          flex-direction: column;
-          align-items: stretch;
-        }
-        .upload-form input[type="file"] { min-width: 0; }
-      }
-    </style>
-  </head>
-  <body>
-    <header class="masthead">
-      <hr class="masthead-rule">
-      <h1>MADEINALAB</h1>
-      <div class="masthead-sub">Personal E-Reader &middot; Open Source</div>
-    </header>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fonts - MADEINALAB</title>
+  <link rel="stylesheet" href="/ui.css" />
+  <style>
+    .family{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--gray-8);flex-wrap:wrap}
+    .family:last-child{border-bottom:none}
+    .family-info h3{font-size:var(--t-body);font-weight:700;margin:0}
+    .family-meta{font-size:var(--t-sm);color:var(--gray-4)}
+    .upload-form{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+    .upload-form input[type="file"]{flex:1;min-width:0;border:1px solid var(--gray-5);padding:8px;background:var(--white);font-family:var(--font-mono);font-size:var(--t-sm)}
+    .picked-info{margin-top:8px}
+    #fontFeedback{border:2px solid var(--black);background:var(--white);padding:12px 36px 12px 14px;margin-bottom:14px;position:relative;font-size:var(--t-sm);font-weight:700}
+    .feedback-close{position:absolute;top:6px;right:8px;border:none;background:none;font-size:1.2rem;font-weight:700;cursor:pointer;padding:4px 8px}
+    .empty{text-align:center;padding:24px 12px;color:var(--gray-3)}
+  </style>
+</head>
+<body>
+  <header class="masthead">
+    <hr class="masthead-rule" />
+    <div class="masthead-wordmark">MADEINALAB</div>
+    <div class="masthead-sub">Personal E-Reader &middot; Open Source</div>
+  </header>
 
-    <nav class="nav">
-      <a href="/">[Home]</a>
-      <a href="/files">[Files]</a>
-      <a href="/settings">[Settings]</a>
-      <a href="/fonts" class="active">[Fonts]</a>
-      <a href="/opds">[OPDS]</a>
-    </nav>
+  <nav class="nav" aria-label="Primary">
+    <a href="/">[Home]</a>
+    <a href="/files">[Files]</a>
+    <a href="/settings">[Settings]</a>
+    <a href="/fonts" class="active">[Fonts]</a>
+    <a href="/opds">[OPDS]</a>
+  </nav>
 
-    <h1 class="page-title">Fonts</h1>
-    <div class="header-rule"></div>
+  <div class="page-head">
+    <div class="page-head-copy">
+      <h1>Fonts</h1>
+      <p class="page-sub">Install and manage converted .cpfont families stored on the SD card.</p>
+    </div>
+  </div>
 
-    <div class="card">
-      <h2>Installed Fonts</h2>
-      <p class="body-copy">
-        Manage converted <code>.cpfont</code> families stored on the SD card.
-      </p>
-      <div id="families"><p class="empty">Loading...</p></div>
+  <main class="main">
+    <div id="fontFeedback" hidden>
+      <button type="button" class="feedback-close" aria-label="Dismiss font notification" onclick="document.getElementById('fontFeedback').hidden = true;">&times;</button>
+      <div id="status" role="status" aria-live="polite" aria-atomic="true"></div>
     </div>
 
-    <div class="card">
+    <section class="sheet">
+      <h2>Installed Fonts</h2>
+      <div id="families"><p class="empty">Loading...</p></div>
+    </section>
+
+    <section class="sheet">
       <h2>Install Font Family</h2>
-      <p class="body-copy">
-        Select one folder containing the converted files for a single font family.
-      </p>
+      <p class="sheet-desc">Choose one folder containing the converted <code>.cpfont</code> files for a single family.</p>
       <form class="upload-form" id="uploadForm">
         <input type="file" id="fontFiles" webkitdirectory directory multiple required />
-        <button type="submit" class="btn btn-primary">Upload</button>
+        <button type="submit" class="btn btn-primary">Upload Family</button>
       </form>
       <p id="pickedInfo" class="family-meta picked-info"></p>
-    </div>
+    </section>
+  </main>
 
-<div id="fontFeedback" hidden>
-  <button type="button" class="feedback-close" aria-label="Dismiss font notification" onclick="document.getElementById('fontFeedback').hidden = true;">&times;</button>
-  <div id="status" role="status" aria-live="polite" aria-atomic="true"></div>
-</div>
-
-    <div class="footer">CrossPoint &middot; Open Source &middot; Built for Reading</div>
-
+  <footer class="footer">MADEINALAB &middot; Open Source &middot; Built for Reading</footer>
+  <script src="/ui.js"></script>
   <script>
     function showFontStatus(status, text) {
       document.getElementById('fontFeedback').hidden = false;
@@ -337,7 +111,7 @@
           info.appendChild(meta);
 
           const btn = document.createElement('button');
-          btn.className = 'btn btn-danger';
+          btn.className = 'btn btn-sm btn-danger';
           btn.textContent = 'Delete';
           // Capture name in the closure rather than interpolating into onclick.
           const familyName = f.name;
@@ -402,7 +176,10 @@
       const info = document.getElementById('pickedInfo');
       const files = cpfontFilesOnly(this.files);
       if (files.length === 0) {
-        info.textContent = 'No .cpfont files found in the selected folder.';
+        const rawFonts = Array.from(this.files || []).filter(f => /\.(ttf|otf)$/i.test(f.name));
+        info.textContent = rawFonts.length > 0
+          ? 'Found ' + rawFonts.length + ' raw TTF/OTF file(s), but the reader requires converted .cpfont files.'
+          : 'No .cpfont files found in the selected folder.';
         return;
       }
       const family = sanitizeFamily(familyFromFilename(files[0].name));
@@ -465,6 +242,6 @@
 
     loadFonts();
   </script>
-<!--#include file="shared/web-dialog.inc" -->
+
   </body>
 </html>

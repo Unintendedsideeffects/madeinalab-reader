@@ -1,40 +1,49 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>MADEINALAB - SD Plugins</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SD Plugins - MADEINALAB</title>
+  <link rel="stylesheet" href="/ui.css" />
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; max-width: 800px; margin: 20px auto; padding: 20px; line-height: 1.6; color: #333; }
-    h1 { margin-top: 0; }
-    .card { border: 1px solid #ddd; padding: 24px; border-radius: 12px; background: #f9f9f9; box-shadow: 0 2px 4px rgba(0,0,0,0.05); margin-bottom: 20px; }
-    .hint { color: #666; font-size: 0.85rem; margin-top: 4px; }
-    .hosts { font-size: 0.8rem; color: #555; margin-top: 6px; }
-    .hosts code { background: #fff; padding: 2px 5px; border-radius: 3px; border: 1px solid #ccc; }
-    .hosts.none { color: #856404; }
-    .err { background: #f8d7da; color: #721c24; padding: 10px 14px; border-radius: 6px; }
-    code { font-size: 0.85rem; }
+    .hosts{font-size:var(--t-sm);color:var(--gray-3);margin-bottom:10px}
+    .err{font-weight:700}
   </style>
 </head>
 <body>
-  <h1>SD Plugins</h1>
+  <header class="masthead">
+    <hr class="masthead-rule" />
+    <div class="masthead-wordmark">MADEINALAB</div>
+    <div class="masthead-sub">Personal E-Reader &middot; Open Source</div>
+  </header>
 
-  <div class="card" id="intro">
-    <p>Plugins loaded from <code>/.crosspoint/webplugins/</code> on the SD card. Each
-      plugin is a folder containing <code>plugin.js</code> and an optional
-      <code>manifest.json</code>. Adding one needs no firmware change.</p>
-    <p class="hint">A plugin can only reach hosts it lists in its manifest. A plugin
-      with no listed hosts gets no network access.</p>
+  <nav class="nav" aria-label="Primary">
+    <a href="/">[Home]</a>
+    <a href="/files">[Files]</a>
+    <a href="/settings">[Settings]</a>
+    <a href="/fonts">[Fonts]</a>
+    <a href="/opds">[OPDS]</a>
+  </nav>
+
+  <div class="page-head">
+    <div class="page-head-copy">
+      <h1>SD Web Plugins</h1>
+      <p class="page-sub">Browser tools stored under <code>/webplugins/&lt;name&gt;/</code> on the SD card.</p>
+    </div>
   </div>
 
-  <div id="plugin-container"></div>
-  <div class="card" id="empty" style="display:none">
-    <p>No plugins found.</p>
-    <p class="hint">Create <code>/.crosspoint/webplugins/&lt;name&gt;/plugin.js</code> on the
-      SD card, then reload this page.</p>
-  </div>
+  <main class="main">
+    <div id="plugin-container"></div>
+    <section class="sheet" id="empty" style="display:none">
+      <div class="empty-state">
+        No SD web plugins found. Place plugin folders with <code>manifest.json</code> and <code>plugin.js</code> in <code>/webplugins/</code>.
+      </div>
+    </section>
+  </main>
 
-  <script>
+  <footer class="footer">MADEINALAB &middot; Open Source &middot; Built for Reading</footer>
+  <script src="/ui.js"></script>
+<script>
   // Browser-side host for SD-resident plugins. Discovers plugins via
   // /api/webplugins, loads each plugin.js, and hands its registered render
   // function a container plus a small api. The api is the only route a plugin

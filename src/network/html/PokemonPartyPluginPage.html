@@ -4,455 +4,83 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MADEINALAB - Pokemon Party</title>
+  <link rel="stylesheet" href="/ui.css" />
   <style>
-    :root {
-      --theme-token-placeholder: 0;
-      /* THEME_TOKENS_START */
-      /* THEME_TOKENS_END */
-    }
-
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-
-    body {
-      font-family: var(--font-mono);
-      max-width: 900px;
-      margin: 0 auto;
-      background-color: var(--gray-10);
-      color: var(--black);
-      background-image: radial-gradient(circle, var(--gray-8) 1px, transparent 1px);
-      background-size: 4px 4px;
-      padding-bottom: 20px;
-    }
-
-    .nav {
-      display: flex;
-      border-bottom: 2px solid var(--black);
-      background: var(--white);
-    }
-
-    .nav a {
-      flex: 1;
-      text-align: center;
-      padding: 10px 0;
-      text-decoration: none;
-      color: var(--black);
-      font-size: 0.8em;
-      font-weight: 600;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      border-right: 1px solid var(--gray-8);
-    }
-
-    .nav a:last-child { border-right: none; }
-    .nav a:hover, .nav a.active { background: var(--black); color: var(--white); }
-
-    .card {
-      background: var(--white);
-      border: 2px solid var(--black);
-      margin: 12px 16px;
-      padding: 16px;
-    }
-
-    h1 {
-      font-family: var(--font-display);
-      margin-bottom: 6px;
-      font-size: 1.8em;
-    }
-
-    .subtitle {
-      color: var(--gray-4);
-      font-size: 0.9em;
-      line-height: 1.45;
-    }
-
-    .status {
-      padding: 10px;
-      border: 1px solid var(--gray-8);
-      background: var(--gray-10);
-      font-size: 0.82em;
-      min-height: 40px;
-      margin-top: 12px;
-    }
-
-    .party-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-      gap: 12px;
-    }
-
-    .party-slot {
-      border: 2px solid var(--black);
-      background: var(--white);
-      padding: 12px;
-      display: grid;
-      gap: 12px;
-    }
-
-    .slot-label {
-      font-size: 0.78em;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-    }
-
-    .party-book {
-      display: grid;
-      grid-template-columns: 72px 1fr;
-      gap: 10px;
-      align-items: start;
-    }
-
-    .party-cover {
-      width: 72px;
-      aspect-ratio: 3 / 4;
-      border: 2px solid var(--black);
-      background: var(--gray-10);
-      overflow: hidden;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      font-size: 0.72em;
-      padding: 6px;
-    }
-
-    .party-cover img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-    }
-
-    .party-meta {
-      min-width: 0;
-      display: grid;
-      gap: 4px;
-    }
-
-    .party-book-title {
-      font-size: 0.9em;
-      font-weight: 700;
-      line-height: 1.25;
-      word-break: break-word;
-    }
-
-    .party-book-author,
-    .party-book-path,
-    .party-assigned-line,
-    .party-empty {
-      font-size: 0.76em;
-      color: var(--gray-4);
-      line-height: 1.35;
-      word-break: break-word;
-    }
-
-    .party-pokemon-name {
-      font-size: 0.82em;
-      font-weight: 700;
-      line-height: 1.3;
-    }
-
-    .assign-row {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      align-items: flex-start;
-    }
-
-    .pokemon-picker {
-      position: relative;
-      flex: 1 1 180px;
-      min-width: 0;
-    }
-
-    .pokemon-picker input {
-      width: 100%;
-      min-width: 0;
-      padding: 8px;
-      border: 2px solid var(--black);
-      font-family: var(--font-mono);
-      font-size: 0.9em;
-      background: var(--white);
-    }
-
-    .pokemon-picker-results {
-      display: none;
-      position: absolute;
-      top: calc(100% + 4px);
-      left: 0;
-      right: 0;
-      border: 2px solid var(--black);
-      background: var(--white);
-      max-height: 220px;
-      overflow-y: auto;
-      z-index: 10;
-    }
-
-    .pokemon-picker-results.is-open {
-      display: block;
-    }
-
-    .pokemon-picker-option,
-    .pokemon-picker-empty {
-      display: block;
-      width: 100%;
-      padding: 8px 10px;
-      border: 0;
-      border-bottom: 1px solid var(--gray-8);
-      background: var(--white);
-      color: var(--black);
-      text-align: left;
-      font-family: var(--font-mono);
-      font-size: 0.76em;
-      line-height: 1.35;
-    }
-
-    .pokemon-picker-option {
-      cursor: pointer;
-    }
-
-    .pokemon-picker-option:hover,
-    .pokemon-picker-option.is-active {
-      background: var(--black);
-      color: var(--white);
-    }
-
-    .pokemon-picker-option:last-child,
-    .pokemon-picker-empty:last-child {
-      border-bottom: 0;
-    }
-
-    .pokemon-picker-option-name {
-      font-weight: 700;
-    }
-
-    .pokemon-picker-option-meta,
-    .pokemon-picker-empty {
-      color: var(--gray-4);
-    }
-
-    .pokemon-picker-option:hover .pokemon-picker-option-meta,
-    .pokemon-picker-option.is-active .pokemon-picker-option-meta {
-      color: var(--white);
-    }
-
-    .btn {
-      border: 2px solid var(--black);
-      background: var(--black);
-      color: var(--white);
-      padding: 10px 12px;
-      cursor: pointer;
-      font-family: var(--font-mono);
-      font-size: 0.8em;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-    }
-
-    .btn:hover {
-      background: var(--white);
-      color: var(--black);
-    }
-
-    .btn.secondary {
-      background: var(--gray-2);
-      border-color: var(--gray-2);
-    }
-
-    .btn.secondary:hover {
-      color: var(--gray-2);
-      background: var(--white);
-    }
-
-    .btn:disabled {
-      background: var(--gray-6);
-      border-color: var(--gray-6);
-      color: var(--white);
-      cursor: not-allowed;
-    }
-
-    .party-actions {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .party-actions .btn {
-      flex: 1 1 120px;
-    }
-
-    .team-search {
-      position: relative;
-      margin-bottom: 12px;
-    }
-
-    .team-actions {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin: 0 0 12px;
-    }
-
-    .team-actions .btn {
-      flex: 1 1 140px;
-    }
-
-    .team-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-      gap: 12px;
-    }
-
-    .team-slot {
-      border: 2px solid var(--black);
-      background: var(--white);
-      padding: 10px;
-      display: grid;
-      gap: 8px;
-      justify-items: center;
-      text-align: center;
-    }
-
-    .team-slot.is-empty {
-      border-style: dashed;
-      color: var(--gray-4);
-      align-content: center;
-      min-height: 150px;
-    }
-
-    .team-sprite {
-      width: 96px;
-      height: 96px;
-      border: 2px solid var(--black);
-      background: var(--white);
-      image-rendering: pixelated;
-      object-fit: contain;
-    }
-
-    .team-name {
-      font-size: 0.9em;
-      font-weight: 700;
-      line-height: 1.2;
-      word-break: break-word;
-    }
-
-    .team-evos {
-      font-size: 0.72em;
-      color: var(--gray-4);
-      line-height: 1.3;
-      word-break: break-word;
-    }
-
-    .team-pick-row {
-      display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-
-    .team-pick-row .btn {
-      flex: 1 1 auto;
-      padding: 6px 8px;
-      font-size: 0.8em;
-    }
-
-    @media (max-width: 640px) {
-      .party-book {
-        grid-template-columns: 60px 1fr;
-      }
-
-      .party-cover {
-        width: 60px;
-      }
-    }
-
-    .evo-picker-overlay {
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.55);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      z-index: 1000;
-    }
-
-    .evo-picker-modal {
-      background: var(--white);
-      border: 2px solid var(--black);
-      padding: 20px;
-      max-width: 520px;
-      width: 92%;
-      max-height: 80vh;
-      overflow-y: auto;
-    }
-
-    .evo-picker-title {
-      font-size: 1rem;
-      font-weight: bold;
-      margin-bottom: 4px;
-    }
-
-    .evo-picker-subtitle {
-      font-size: 0.75rem;
-      color: var(--gray-4);
-      margin-bottom: 16px;
-    }
-
-    .evo-picker-options {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 16px;
-    }
-
-    .evo-picker-option {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 4px;
-      padding: 8px 12px;
-      min-width: 72px;
-      font-size: 0.75rem;
-    }
-
-    .evo-picker-sprite {
-      width: 48px;
-      height: 48px;
-      image-rendering: pixelated;
-    }
+    .status{padding:10px 12px;border:1px solid var(--black);background:var(--gray-10);font-size:var(--t-sm);font-weight:700}
+    .status.ok{background:var(--gray-9)}
+    .status.err{border-style:double;border-width:4px;background:var(--white)}
+    .team-search{position:relative;margin-bottom:10px}
+    .team-search input,.book-picker input{width:100%}
+    .pokemon-picker{position:relative}
+    .pokemon-picker-results{position:absolute;left:0;right:0;top:100%;z-index:30;background:var(--white);border:2px solid var(--black);border-top:none;max-height:240px;overflow-y:auto;display:none}
+    .pokemon-picker-results.open{display:block}
+    .pokemon-picker-option{width:100%;text-align:left;padding:8px 10px;border:none;border-bottom:1px solid var(--gray-8);background:var(--white);color:var(--black);font-family:var(--font-mono);font-size:var(--t-sm);cursor:pointer;display:flex;justify-content:space-between;align-items:center;min-height:40px}
+    .pokemon-picker-option:hover,.pokemon-picker-option.active{background:var(--black);color:var(--white)}
+    .team-actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+    .team-grid,.party-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+    .team-card,.party-slot{border:2px solid var(--black);padding:12px;background:var(--white);display:flex;flex-direction:column;gap:8px}
+    .team-card-head,.slot-head{display:flex;align-items:center;gap:10px}
+    .team-sprite,.slot-sprite,.evo-picker-sprite{width:48px;height:48px;image-rendering:pixelated;border:1px solid var(--gray-7);background:var(--gray-10);flex-shrink:0}
+    .team-name,.slot-title{font-weight:700;font-size:var(--t-body);word-break:break-word}
+    .team-meta,.slot-meta{font-size:var(--t-sm);color:var(--gray-4)}
+    .team-card-actions,.slot-actions{display:flex;gap:6px;flex-wrap:wrap}
+    .evo-picker-backdrop{position:fixed;inset:0;background:rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:1000}
+    .evo-picker-dialog{background:var(--white);border:2px solid var(--black);padding:18px;width:min(420px,100%)}
+    .evo-picker-options{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+    .evo-picker-option{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 10px;min-width:76px;border:2px solid var(--black);background:var(--white);cursor:pointer;font-family:var(--font-mono);font-size:var(--t-sm);font-weight:700}
+    .evo-picker-option:hover{background:var(--black);color:var(--white)}
   </style>
 </head>
 <body>
-<nav class="nav">
-  <a href="/">[Home]</a>
-  <a href="/files">[Files]</a>
-  <a href="/settings">[Settings]</a>
-</nav>
+  <header class="masthead">
+    <hr class="masthead-rule" />
+    <div class="masthead-wordmark">MADEINALAB</div>
+    <div class="masthead-sub">Personal E-Reader &middot; Open Source</div>
+  </header>
 
-<div class="card">
-  <h1>Pokemon Party</h1>
-  <p class="subtitle">Build a team of up to six Pokemon here, then assign them to books. Sprites and evolutions are downloaded and baked onto the device now, so the party screen works fully offline afterward.</p>
-  <div class="status" id="statusBox">Loading...</div>
-</div>
+  <nav class="nav" aria-label="Primary">
+    <a href="/">[Home]</a>
+    <a href="/files">[Files]</a>
+    <a href="/settings">[Settings]</a>
+    <a href="/fonts">[Fonts]</a>
+    <a href="/opds">[OPDS]</a>
+  </nav>
 
-<div class="card">
-  <h1>Your Team</h1>
-  <p class="subtitle">Search to add a Pokemon to your team (max 6). Each one is prebaked: its data and every evolution-stage sprite are stored on the device.</p>
-  <div class="team-search pokemon-picker">
-    <input type="text" id="teamSearchInput" placeholder="Search Pokemon by name or #id to add to team" autocomplete="off" spellcheck="false" />
-    <div class="pokemon-picker-results" id="teamSearchResults"></div>
+  <div class="page-head">
+    <div class="page-head-copy">
+      <h1>Pokemon Party</h1>
+      <p class="page-sub">Build a 6-Pokemon team, assign them to recent books, and bake sprites offline.</p>
+    </div>
   </div>
-  <div class="team-actions">
-    <button class="btn secondary" id="randomTeamBtn" type="button">Random team</button>
-  </div>
-  <div class="team-grid" id="teamGrid"></div>
-</div>
 
-<div class="card">
-  <h1>Assign To Books</h1>
-  <p class="subtitle">The six most recent books are the active party. Assign a team member to each, search a Pokemon directly, or clear the slot.</p>
-  <div class="party-grid" id="partyGrid"></div>
-</div>
+  <main class="main">
+    <section class="sheet">
+      <h2>Status</h2>
+      <div class="status" id="statusBox" role="status">Loading...</div>
+    </section>
 
+    <section class="sheet">
+      <div class="sheet-head">
+        <h2>Your Team</h2>
+        <button class="btn btn-sm" id="randomTeamBtn" type="button">Random Team</button>
+      </div>
+      <p class="sheet-desc">Search to add up to 6 Pokemon. Evolution data and sprites are prebaked onto the device.</p>
+      <div class="team-search pokemon-picker">
+        <input type="text" id="teamSearchInput" placeholder="Search Pokemon by name or #id" autocomplete="off" spellcheck="false" />
+        <div class="pokemon-picker-results" id="teamSearchResults"></div>
+      </div>
+      <div class="team-grid" id="teamGrid"></div>
+    </section>
+
+    <section class="sheet">
+      <h2>Assign to Recent Books</h2>
+      <p class="sheet-desc">The six most recent books form the active party. Assign a team member, search directly, or clear a slot.</p>
+      <div class="party-grid" id="partyGrid"></div>
+    </section>
+  </main>
+
+  <footer class="footer">MADEINALAB &middot; Open Source &middot; Built for Reading</footer>
+  <script src="/ui.js"></script>
 <script>
   const POKEMON_CACHE = /* POKEMON_CACHE_INJECT_START */ {} /* POKEMON_CACHE_INJECT_END */;
   const MAX_POKEMON_ID = 1025;

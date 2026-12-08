@@ -1,154 +1,62 @@
 <!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>CrossPoint Remote Keyboard</title>
-    <style>
-      :root {
-        color-scheme: light;
-        --ink: #111111;
-        --paper: #f4f1e8;
-        --panel: #fffdf7;
-        --line: #2f2a24;
-        --muted: #6d6458;
-        --accent: #274c77;
-      }
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Remote Keyboard - MADEINALAB</title>
+  <link rel="stylesheet" href="/ui.css" />
+  <style>
+    .status{min-height:22px;margin-bottom:12px;color:var(--gray-3);font-size:var(--t-sm);font-weight:700}
+    .field-label{display:block;font-size:var(--t-sm);font-weight:700;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:6px;color:var(--gray-2)}
+    .kb-sheet input[hidden],.kb-sheet textarea[hidden]{display:none}
+    .kb-sheet input{width:100%;min-height:48px}
+    .kb-sheet textarea{width:100%;min-height:160px;resize:vertical}
+    .small{margin-top:12px;font-size:var(--t-sm);color:var(--gray-4)}
+  </style>
+</head>
+<body>
+  <header class="masthead">
+    <hr class="masthead-rule" />
+    <div class="masthead-wordmark">MADEINALAB</div>
+    <div class="masthead-sub">Personal E-Reader &middot; Open Source</div>
+  </header>
 
-      * {
-        box-sizing: border-box;
-      }
+  <nav class="nav" aria-label="Primary">
+    <a href="/">[Home]</a>
+    <a href="/files">[Files]</a>
+    <a href="/settings">[Settings]</a>
+    <a href="/fonts">[Fonts]</a>
+    <a href="/opds">[OPDS]</a>
+  </nav>
 
-      body {
-        margin: 0;
-        min-height: 100vh;
-        font-family: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
-        background:
-          radial-gradient(circle at top, rgba(39, 76, 119, 0.08), transparent 38%),
-          linear-gradient(180deg, #f8f5ee 0%, var(--paper) 100%);
-        color: var(--ink);
-        display: grid;
-        place-items: center;
-        padding: 24px;
-      }
+  <div class="page-head">
+    <div class="page-head-copy">
+      <h1>Remote Keyboard</h1>
+      <p class="page-sub">Type on your phone or computer and send text straight to the active X4 input.</p>
+    </div>
+  </div>
 
-      .shell {
-        width: min(100%, 640px);
-        background: var(--panel);
-        border: 2px solid var(--line);
-        box-shadow: 8px 8px 0 rgba(17, 17, 17, 0.12);
-        padding: 24px;
-      }
-
-      .eyebrow {
-        font-size: 12px;
-        letter-spacing: 0.24em;
-        text-transform: uppercase;
-        color: var(--muted);
-        margin-bottom: 8px;
-      }
-
-      h1 {
-        margin: 0 0 16px;
-        font-size: clamp(28px, 5vw, 40px);
-        line-height: 1;
-      }
-
-      .status {
-        min-height: 20px;
-        margin-bottom: 16px;
-        color: var(--muted);
-        font-size: 14px;
-      }
-
-      .field-label {
-        display: block;
-        font-size: 13px;
-        margin-bottom: 8px;
-        color: var(--muted);
-        text-transform: uppercase;
-        letter-spacing: 0.14em;
-      }
-
-      input,
-      textarea,
-      button {
-        font: inherit;
-      }
-
-      input,
-      textarea {
-        width: 100%;
-        padding: 16px;
-        border: 2px solid var(--line);
-        border-radius: 0;
-        background: #ffffff;
-        color: var(--ink);
-      }
-
-      input[hidden],
-      textarea[hidden] {
-        display: none;
-      }
-
-      input {
-        height: 56px;
-      }
-
-      textarea {
-        resize: vertical;
-        min-height: 180px;
-      }
-
-      .actions {
-        display: flex;
-        gap: 12px;
-        margin-top: 16px;
-        flex-wrap: wrap;
-      }
-
-      button {
-        border: 2px solid var(--line);
-        background: var(--accent);
-        color: #ffffff;
-        padding: 14px 18px;
-        cursor: pointer;
-        min-width: 160px;
-      }
-
-      button.secondary {
-        background: transparent;
-        color: var(--ink);
-      }
-
-      button:disabled {
-        cursor: not-allowed;
-        opacity: 0.55;
-      }
-
-      .small {
-        margin-top: 16px;
-        font-size: 13px;
-        color: var(--muted);
-        line-height: 1.5;
-      }
-    </style>
-  </head>
-  <body>
-    <main class="shell">
-      <div class="eyebrow">CrossPoint Remote Keyboard</div>
-      <h1 id="title">Waiting for device input</h1>
+  <main class="main">
+    <section class="sheet kb-sheet">
+      <h2 id="title">Waiting for device input</h2>
       <div class="status" id="status">Connecting...</div>
       <label class="field-label" for="textInput">Text</label>
       <input id="textInput" hidden disabled />
       <textarea id="textArea" placeholder="Waiting for an active text session..." disabled></textarea>
       <div class="actions">
-        <button id="submitBtn" disabled>Send To Device</button>
-        <button id="refreshBtn" class="secondary" type="button">Refresh</button>
+        <button id="submitBtn" class="btn btn-primary" disabled>Send To Device</button>
+        <button id="refreshBtn" class="btn" type="button">Refresh</button>
       </div>
       <div class="small" id="meta">Keep this page open while the device waits for text.</div>
-    </main>
-    <script>
+    
+    
+  
+    </section>
+  </main>
+
+  <footer class="footer">MADEINALAB &middot; Open Source &middot; Built for Reading</footer>
+  <script src="/ui.js"></script>
+<script>
       let activeSession = null;
       let activeField = null;
 
@@ -312,5 +220,5 @@
       window.setInterval(refreshSession, 1000);
       refreshSession();
     </script>
-  </body>
+</body>
 </html>

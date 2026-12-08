@@ -1,87 +1,79 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>MADEINALAB - Anki Plugin</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Anki Flashcards - MADEINALAB</title>
+  <link rel="stylesheet" href="/ui.css" />
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; max-width: 800px; margin: 20px auto; padding: 20px; line-height: 1.6; color: #333; }
-    .card { border: 1px solid #ddd; padding: 24px; border-radius: 12px; background: #f9f9f9; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
-    h1 { color: #000; margin-top: 0; }
-    .stats { font-size: 1.2rem; font-weight: bold; margin-bottom: 20px; color: #007bff; }
-    .btn { display: inline-block; padding: 10px 20px; background: #007bff; color: #fff; text-decoration: none; border-radius: 6px; border: none; cursor: pointer; font-size: 1rem; margin-right: 10px; }
-    .btn:hover { background: #0056b3; }
-    .btn-sm { padding: 6px 12px; font-size: 0.85rem; margin-right: 6px; }
-    .btn-danger { background: #dc3545; }
-    .btn-danger:hover { background: #a71d2a; }
-    .btn-outline { background: transparent; color: #007bff; border: 1px solid #007bff; }
-    .btn-outline:hover { background: #007bff; color: #fff; }
-    .btn-save { background: #28a745; }
-    .btn-save:hover { background: #1e7e34; }
-    .actions { margin-top: 20px; }
-    code { background: #eee; padding: 2px 4px; border-radius: 4px; }
-    .card-list { margin-top: 24px; }
-    .anki-card { border: 1px solid #ddd; border-radius: 8px; padding: 16px; margin-bottom: 12px; background: #fff; }
-    .anki-card .front { font-weight: bold; font-size: 1.05rem; margin-bottom: 8px; }
-    .anki-card .back-label { color: #666; font-size: 0.85rem; margin-bottom: 4px; }
-    .anki-card .back { color: #333; margin-bottom: 8px; }
-    .anki-card .back.empty { color: #999; font-style: italic; }
-    .anki-card .context { color: #888; font-size: 0.85rem; margin-bottom: 10px; }
-    .anki-card .card-actions { display: flex; gap: 8px; align-items: center; }
-    .back-input { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 6px; font-size: 0.95rem; margin-bottom: 8px; box-sizing: border-box; }
-    .empty-state { text-align: center; color: #999; padding: 40px 20px; }
-    .sync-section { margin-top: 20px; padding-top: 20px; border-top: 1px solid #eee; }
-    .sync-result { margin-top: 10px; padding: 10px 14px; border-radius: 6px; display: none; }
-    .sync-result.ok { background: #d4edda; color: #155724; }
-    .sync-result.err { background: #f8d7da; color: #721c24; }
-    .btn-success { background: #28a745; }
-    .btn-success:hover { background: #1e7e34; }
-    .deck-item { border: 1px solid #ddd; border-radius: 8px; padding: 12px; margin-bottom: 8px; background: #fff; }
-    .deck-title { font-weight: bold; font-size: 1.05rem; color: #333; margin-bottom: 4px; }
-    .deck-path { font-size: 0.8rem; color: #666; margin-bottom: 8px; font-family: monospace; }
-    .deck-stats { display: flex; gap: 8px; font-size: 0.85rem; }
-    .deck-stat-badge { padding: 4px 8px; border-radius: 4px; font-weight: bold; }
-    .badge-total { background: #e2e3e5; color: #383d41; }
-    .badge-new { background: #cce5ff; color: #004085; }
-    .badge-due { background: #d4edda; color: #155724; }
-    .badge-failed { background: #f8d7da; color: #721c24; }
-    .deck-error { color: #dc3545; font-weight: bold; }
+    .stats{font-size:var(--t-body);font-weight:700;margin-bottom:10px}
+    .anki-card{padding:12px 0;border-bottom:1px solid var(--gray-8)}
+    .anki-card:last-child{border-bottom:none}
+    .front{font-weight:700;font-size:var(--t-body)}
+    .context,.back-label{font-size:var(--t-sm);color:var(--gray-4);margin-top:4px}
+    .back{font-size:var(--t-body);margin-top:4px;cursor:pointer}
+    .back.empty{color:var(--gray-4);font-style:italic}
+    .back-input{width:100%;margin:6px 0}
+    .card-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+    .deck-item{padding:10px 0;border-bottom:1px solid var(--gray-8)}
+    .deck-item:last-child{border-bottom:none}
+    .deck-path{font-weight:700;font-size:var(--t-body);word-break:break-all}
+    .deck-badges{display:flex;gap:12px;flex-wrap:wrap;font-size:var(--t-sm);color:var(--gray-3);margin-top:4px}
+    .sync-result{margin-top:10px;font-size:var(--t-sm);font-weight:700;white-space:pre-line}
   </style>
 </head>
 <body>
-  <h1>Anki Support</h1>
+  <header class="masthead">
+    <hr class="masthead-rule" />
+    <div class="masthead-wordmark">MADEINALAB</div>
+    <div class="masthead-sub">Personal E-Reader &middot; Open Source</div>
+  </header>
 
-  <div class="card">
-    <div id="status" class="stats">Checking cards...</div>
+  <nav class="nav" aria-label="Primary">
+    <a href="/">[Home]</a>
+    <a href="/files">[Files]</a>
+    <a href="/settings">[Settings]</a>
+    <a href="/fonts">[Fonts]</a>
+    <a href="/opds">[OPDS]</a>
+  </nav>
 
-    <p>Add cards while reading via the reader menu. The first 10 words of the current page become the card front. You can edit card backs below or in Anki Desktop after export.</p>
-
-    <div class="actions">
-      <a href="/api/anki/cards" class="btn" download="anki_cards.json">Export JSON</a>
-      <button onclick="clearCards()" class="btn btn-danger">Clear All Cards</button>
+  <div class="page-head">
+    <div class="page-head-copy">
+      <h1>Anki Flashcards</h1>
+      <p class="page-sub">Review saved reading cards, inspect CSV decks, or sync to Anki Desktop.</p>
     </div>
   </div>
 
-  <div class="card-list" id="card-list"></div>
+  <main class="main">
+    <section class="sheet">
+      <h2>Saved Cards</h2>
+      <div id="status" class="stats">Checking cards...</div>
+      <p class="sheet-desc">Add cards from the reader menu while reading. Edit card backs below or export JSON for Anki Desktop.</p>
+      <div class="actions">
+        <a href="/api/anki/cards" class="btn btn-primary" download="anki_cards.json">Export JSON</a>
+        <button type="button" onclick="clearCards()" class="btn btn-danger">Clear All Cards</button>
+      </div>
+      <div class="card-list" id="card-list" style="margin-top:12px"></div>
+    </section>
 
-  <div class="card" style="margin-top: 20px;">
-    <h3 style="margin-top:0">CSV Decks</h3>
-    <div id="csv-decks-status" style="margin-bottom: 15px; font-weight: bold; color: #555;">Loading CSV decks...</div>
-    <div id="csv-decks-list"></div>
-  </div>
+    <section class="sheet">
+      <h2>CSV Decks</h2>
+      <div id="csv-decks-status" class="sheet-desc">Loading CSV decks...</div>
+      <div id="csv-decks-list"></div>
+    </section>
 
-  <div class="card" style="margin-top: 20px;">
-    <h3 style="margin-top:0">Sync via AnkiConnect</h3>
-    <p>Push all cards directly to Anki Desktop. Requires the
-      <a href="https://ankiweb.net/shared/info/2055492159" target="_blank">AnkiConnect</a> add-on running
-      on your computer, and the AnkiConnect URL + deck configured in CrossPoint settings.
-    </p>
-    <div class="sync-section">
-      <button onclick="syncToAnki()" class="btn btn-success" id="sync-btn">Sync to Anki Desktop</button>
-      <div class="sync-result" id="sync-result"></div>
-    </div>
-  </div>
+    <section class="sheet">
+      <h2>Sync via AnkiConnect</h2>
+      <p class="sheet-desc">Push cards directly to Anki Desktop. Requires the AnkiConnect add-on running and your AnkiConnect URL configured in <a href="/settings">Settings</a>.</p>
+      <div class="actions">
+        <button type="button" onclick="syncToAnki()" class="btn btn-primary" id="sync-btn">Sync to Anki Desktop</button>
+      </div>
+      <div class="sync-result" id="sync-result" role="status"></div>
+    </section>
+  </main>
 
+  <footer class="footer">MADEINALAB &middot; Open Source &middot; Built for Reading</footer>
+  <script src="/ui.js"></script>
   <script>
     let cards = [];
 
@@ -113,11 +105,11 @@
             <input class="back-input" id="back-input-${i}" value="${esc(card.back || '')}"
                    placeholder="Type the definition or answer..."
                    onkeydown="if(event.key==='Enter')saveBack(${i});if(event.key==='Escape')cancelEdit(${i})" />
-            <button class="btn btn-sm btn-save" onclick="saveBack(${i})">Save</button>
-            <button class="btn btn-sm btn-outline" onclick="cancelEdit(${i})">Cancel</button>
+            <button class="btn btn-sm btn-primary" onclick="saveBack(${i})">Save</button>
+            <button class="btn btn-sm" onclick="cancelEdit(${i})">Cancel</button>
           </div>
           <div class="card-actions">
-            <button class="btn btn-sm btn-outline" onclick="startEdit(${i})">Edit Back</button>
+            <button class="btn btn-sm" onclick="startEdit(${i})">Edit Back</button>
             <button class="btn btn-sm btn-danger" onclick="deleteCard(${i})">Delete</button>
           </div>
         </div>

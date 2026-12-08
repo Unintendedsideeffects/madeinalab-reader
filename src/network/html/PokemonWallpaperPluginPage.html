@@ -7,363 +7,63 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/ui.css" />
   <style>
-    :root {
-      --theme-token-placeholder: 0;
-      /* THEME_TOKENS_START */
-      /* THEME_TOKENS_END */
-    }
-
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-
-    body {
-      font-family: var(--font-mono);
-      max-width: 900px;
-      margin: 0 auto;
-      background-color: var(--gray-10);
-      color: var(--black);
-      background-image: radial-gradient(circle, var(--gray-8) 1px, transparent 1px);
-      background-size: 4px 4px;
-      padding-bottom: 20px;
-    }
-
-    .nav {
-      display: flex;
-      border-bottom: 2px solid var(--black);
-      background: var(--white);
-    }
-
-    .nav a {
-      flex: 1;
-      text-align: center;
-      padding: 10px 0;
-      text-decoration: none;
-      color: var(--black);
-      font-size: 0.8em;
-      font-weight: 600;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      border-right: 1px solid var(--gray-8);
-    }
-
-    .nav a:last-child { border-right: none; }
-    .nav a:hover, .nav a.active { background: var(--black); color: var(--white); }
-
-    .card {
-      background: var(--white);
-      border: 2px solid var(--black);
-      margin: 12px 16px;
-      padding: 16px;
-    }
-
-    h1 {
-      font-family: var(--font-display);
-      margin-bottom: 6px;
-      font-size: 1.8em;
-    }
-
-    h2 {
-      font-size: 0.95em;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      margin-bottom: 8px;
-    }
-
-    .subtitle {
-      color: var(--gray-4);
-      font-size: 0.9em;
-      line-height: 1.45;
-    }
-
-    .layout {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) 320px;
-      gap: 16px;
-      align-items: start;
-    }
-
-    .controls {
-      display: grid;
-      gap: 12px;
-    }
-
-    .stack {
-      display: grid;
-      gap: 10px;
-    }
-
-    .row {
-      display: flex;
-      gap: 8px;
-      align-items: center;
-      flex-wrap: wrap;
-    }
-
-    .row > * {
-      flex: 1 1 0;
-    }
-
-    .input-stack {
-      position: relative;
-    }
-
-    label {
-      font-size: 0.8em;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-    }
-
-    .check-row label {
-      text-transform: none;
-      letter-spacing: 0;
-      font-size: 0.82em;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-weight: 600;
-    }
-
-    input[type="text"] {
-      width: 100%;
-      padding: 10px;
-      border: 2px solid var(--black);
-      font-family: var(--font-mono);
-      font-size: 0.95em;
-      background: var(--white);
-    }
-
-    select, input[type="number"] {
-      width: 100%;
-      padding: 8px;
-      border: 2px solid var(--black);
-      font-family: var(--font-mono);
-      font-size: 0.9em;
-      background: var(--white);
-    }
-
-    input[type="range"] {
-      width: 100%;
-    }
-
-    .btn {
-      border: 2px solid var(--black);
-      background: var(--black);
-      color: var(--white);
-      padding: 10px 12px;
-      cursor: pointer;
-      font-family: var(--font-mono);
-      font-size: 0.8em;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-    }
-
-    .btn:hover {
-      background: var(--white);
-      color: var(--black);
-    }
-
-    .btn.secondary {
-      background: var(--gray-2);
-      border-color: var(--gray-2);
-    }
-
-    .btn.secondary:hover {
-      color: var(--gray-2);
-      background: var(--white);
-    }
-
-    .btn:disabled {
-      background: var(--gray-6);
-      border-color: var(--gray-6);
-      color: var(--white);
-      cursor: not-allowed;
-    }
-
-    .status {
-      padding: 10px;
-      border: 1px solid var(--gray-8);
-      background: var(--gray-10);
-      font-size: 0.82em;
-      min-height: 40px;
-    }
-
-    .canvas-wrap {
-      border: 2px solid var(--black);
-      background: var(--white);
-      padding: 10px;
-    }
-
-    canvas {
-      width: 100%;
-      max-width: 300px;
-      border: 1px solid var(--gray-8);
-      image-rendering: pixelated;
-      display: block;
-      margin: 0 auto;
-      background: var(--white);
-    }
-
-    .hint {
-      font-size: 0.78em;
-      color: var(--gray-4);
-      line-height: 1.45;
-    }
-
-    .hint code {
-      background: var(--gray-10);
-      border: 1px solid var(--gray-8);
-      padding: 1px 4px;
-    }
-
-    .search-meta {
-      font-size: 0.74em;
-      color: var(--gray-4);
-      line-height: 1.45;
-    }
-
-    .search-live-name {
-      min-height: 1em;
-      font-size: 0.8em;
-      color: var(--gray-4);
-      line-height: 1.2;
-      opacity: 0.55;
-    }
-
-    .search-live-name[hidden] {
-      display: none;
-    }
-
-    .search-suggestions {
-      display: grid;
-      gap: 6px;
-    }
-
-    .search-suggestions[hidden] {
-      display: none;
-    }
-
-    .search-suggestion {
-      width: 100%;
-      border: 2px solid var(--black);
-      background: var(--white);
-      color: var(--black);
-      padding: 8px 10px;
-      cursor: pointer;
-      text-align: left;
-      font-family: var(--font-mono);
-    }
-
-    .search-suggestion:hover,
-    .search-suggestion:focus {
-      background: var(--gray-10);
-      outline: none;
-    }
-
-    .search-suggestion-label {
-      display: block;
-      font-size: 0.92em;
-      font-weight: 700;
-    }
-
-    .search-suggestion small {
-      display: block;
-      margin-top: 2px;
-      font-size: 0.72em;
-      color: var(--gray-4);
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
-    }
-
-    .search-empty {
-      padding: 8px 10px;
-      border: 1px dashed var(--gray-8);
-      background: var(--gray-10);
-      font-size: 0.78em;
-      color: var(--gray-4);
-    }
-
-    details.advanced {
-      border: 2px solid var(--black);
-      padding: 10px 12px 12px;
-      background: var(--gray-10);
-    }
-
-    details.advanced > summary {
-      cursor: pointer;
-      font-size: 0.82em;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      list-style: none;
-    }
-
-    details.advanced > summary::-webkit-details-marker {
-      display: none;
-    }
-
-    details.advanced > summary::before {
-      content: "[+] ";
-    }
-
-    details.advanced[open] > summary::before {
-      content: "[-] ";
-    }
-
-    .advanced-grid {
-      display: grid;
-      gap: 12px;
-      margin-top: 12px;
-    }
-
-    .advanced-section {
-      display: grid;
-      gap: 8px;
-    }
-
-    .advanced-section-title {
-      font-size: 0.78em;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-    }
-
-    .credits {
-      border-style: dashed;
-      background: var(--gray-10);
-    }
-
-    .locked-by-hp {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-
-    @media (max-width: 780px) {
-      .layout {
-        grid-template-columns: 1fr;
-      }
-
-      canvas {
-        max-width: 360px;
-      }
-    }
+    .stack{display:flex;flex-direction:column;gap:12px}
+    .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+    .row > input{flex:1 1 140px;min-width:0;width:0}
+    .canvas-wrap{display:flex;justify-content:center;width:100%;max-width:100%}
+    .canvas-wrap canvas{width:100%;max-width:280px;height:auto;border:2px solid var(--black);background:var(--white);display:block}
+    .status{padding:10px 12px;border:1px solid var(--black);background:var(--gray-10);font-size:var(--t-sm);font-weight:700}
+    .status.ok{background:var(--gray-9)}
+    .status.err{border-style:double;border-width:4px;background:var(--white)}
+    .layout{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:16px;align-items:start}
+    .controls{display:flex;flex-direction:column;gap:12px;min-width:0}
+    .controls label{display:block;font-size:var(--t-sm);font-weight:700;margin-bottom:4px}
+    .controls select,.controls input[type="text"],.controls input[type="number"]{width:100%}
+    .preview-panel{display:flex;flex-direction:column;align-items:center;gap:8px}
+    .preview-panel canvas{width:100%;max-width:260px;height:auto;border:2px solid var(--black);background:var(--white);display:block}
+    .search-live-name{font-size:var(--t-sm);font-weight:700}
+    .search-meta,.hint{font-size:var(--t-sm);color:var(--gray-4)}
+    .search-suggestions{border:2px solid var(--black);background:var(--white);max-height:220px;overflow-y:auto}
+    .search-suggestion{width:100%;text-align:left;padding:8px 10px;border:none;border-bottom:1px solid var(--gray-8);background:var(--white);color:var(--black);font-family:var(--font-mono);font-size:var(--t-sm);cursor:pointer;display:flex;justify-content:space-between;min-height:40px}
+    .search-suggestion:hover,.search-suggestion.active{background:var(--black);color:var(--white)}
+    details.advanced{border-top:1px solid var(--gray-7);padding-top:10px;margin-top:4px}
+    details.advanced > summary{cursor:pointer;font-size:var(--t-sm);font-weight:700;text-transform:uppercase;letter-spacing:0.06em;min-height:36px;display:flex;align-items:center}
+    .advanced-grid{display:flex;flex-direction:column;gap:12px;padding-top:10px}
+    .advanced-section{border-top:1px solid var(--gray-8);padding-top:10px;display:flex;flex-direction:column;gap:8px}
+    .advanced-section-title{font-size:var(--t-sm);font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--gray-3)}
+    .checkbox-row{display:flex;align-items:center;gap:8px;min-height:36px;font-size:var(--t-sm);cursor:pointer}
+    .checkbox-row input{width:18px;height:18px;accent-color:var(--black)}
+    .batch-progress{font-size:var(--t-sm);color:var(--gray-3)}
+    @media(max-width:720px){.layout{grid-template-columns:1fr}.preview-panel canvas{max-width:320px}}
   </style>
 </head>
 <body>
-<nav class="nav">
-  <a href="/">[Home]</a>
-  <a href="/files">[Files]</a>
-  <a href="/settings">[Settings]</a>
-</nav>
+  <header class="masthead">
+    <hr class="masthead-rule" />
+    <div class="masthead-wordmark">MADEINALAB</div>
+    <div class="masthead-sub">Personal E-Reader &middot; Open Source</div>
+  </header>
 
-<div class="card">
-  <h1>Pokemon Wallpaper</h1>
-  <p class="subtitle">Pick a Pokemon, preview the 480x800 sleep screen, then download or upload it to <code>/sleep/pokedex</code>. Advanced styling, overlays, and batch tools stay out of the primary flow.</p>
-</div>
+  <nav class="nav" aria-label="Primary">
+    <a href="/">[Home]</a>
+    <a href="/files">[Files]</a>
+    <a href="/settings">[Settings]</a>
+    <a href="/fonts">[Fonts]</a>
+    <a href="/opds">[OPDS]</a>
+  </nav>
 
-<div class="card">
-  <div class="stack">
+  <div class="page-head">
+    <div class="page-head-copy">
+      <h1>Pokemon Wallpaper</h1>
+      <p class="page-sub">Generate 480x800 grayscale Pokedex sleep screens and upload to /sleep/pokedex.</p>
+    </div>
+  </div>
+
+  <main class="main">
+    <section class="sheet">
+      <div class="stack">
     <div class="status" id="statusBox">Enter a Pokemon and click Preview.</div>
 
     <div class="layout">
@@ -382,9 +82,9 @@
         </div>
 
         <div class="row">
-          <button class="btn" id="previewBtn" type="button">Preview</button>
+          <button class="btn btn-primary" id="previewBtn" type="button">Preview</button>
           <button class="btn secondary" id="downloadBtn" type="button">Download BMP</button>
-          <button class="btn" id="uploadBtn" type="button">Upload to Device</button>
+          <button class="btn btn-primary" id="uploadBtn" type="button">Upload to Device</button>
         </div>
 
         <details class="advanced">
@@ -527,8 +227,11 @@
 <div class="card credits">
   <p class="hint" style="font-weight: bold; color: var(--black);">Credits &amp; Acknowledgments:</p>
   <p class="hint">Based on the excellent <a href="https://m86-tech.github.io/BOOX-Pokedex-Wallpaper-Generator/" target="_blank" rel="noopener noreferrer">BOOX Pokedex Wallpaper Generator</a> by m86-tech. Adapted for CrossPoint Reader and XTEink X4.</p>
-</div>
+    </section>
+  </main>
 
+  <footer class="footer">MADEINALAB &middot; Open Source &middot; Built for Reading</footer>
+  <script src="/ui.js"></script>
 <script>
   // Pre-fetched PokeAPI data keyed by URL. Populated by scripts/inject_pokemon_cache.py.
   // When present, fetchJson() returns this data without making a network request.
