@@ -139,6 +139,8 @@ jobs:
         run: |
           uv run vulture scripts
           BASE="${{ github.event.pull_request.base.sha || github.event.before }}"
+          # After a force-push the previous head may no longer exist; compare against the parent instead.
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then BASE="$(git rev-parse HEAD~1)"; fi
           bash scripts/check_feature_boundaries.sh "$BASE"
           uv run pio check -e default --fail-on-defect low --fail-on-defect medium --fail-on-defect high
 
