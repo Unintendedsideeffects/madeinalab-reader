@@ -8,6 +8,10 @@ namespace InputValidation {
 // The first offending byte index is written to outIndex.
 bool findAsciiControlChar(const char* data, size_t length, size_t& outIndex);
 
+// Parses a non-negative decimal integer constrained by maxValue.
+// Rejects empty strings, non-digits, overflow, and values > maxValue.
+bool parseStrictNonNegativeSize(const char* token, size_t length, size_t maxValue, size_t& outValue);
+
 // Parses a strictly positive decimal integer constrained by maxValue.
 // Rejects empty strings, non-digits, overflow, zero, and values > maxValue.
 bool parseStrictPositiveSize(const char* token, size_t length, size_t maxValue, size_t& outValue);

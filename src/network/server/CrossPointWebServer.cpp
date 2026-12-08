@@ -304,9 +304,10 @@ void CrossPointWebServer::begin(const ServerRole role) {
   // Never add a second call elsewhere: Origin and Host must be collected here in
   // all build configurations so the cross-site / rebinding gate can inspect them.
 #if CROSSPOINT_HAS_NETWORKUDP
-  const char* collected[] = {"Origin", "Host", "Depth", "Destination", "Overwrite", "If", "Lock-Token", "Timeout"};
+  const char* collected[] = {"Origin",    "Host", "X-Upload-Size", "Depth",  "Destination",
+                             "Overwrite", "If",   "Lock-Token",    "Timeout"};
 #else
-  const char* collected[] = {"Origin", "Host"};
+  const char* collected[] = {"Origin", "Host", "X-Upload-Size"};
 #endif
   server->collectHeaders(collected, sizeof(collected) / sizeof(collected[0]));
 

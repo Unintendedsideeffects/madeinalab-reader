@@ -9,6 +9,7 @@
 
 #include "Memory.h"
 #include "SpiBusMutex.h"
+#include "util/InputValidation.h"
 
 namespace network {
 
@@ -30,6 +31,72 @@ void cleanupUploadArtifact(const char* path) {
 
   SpiBusMutex::Guard guard;
   Storage.remove(path);
+}
+
+bool verifyTempFileSize(const char* storageTag, const char* tempPath, const size_t expectedBytes) {
+  if (tempPath == nullptr || tempPath[0] == '\0') {
+    return false;
+  }
+
+  SpiBusMutex::Guard guard;
+  HalFile verifyFile;
+  if (!Storage.openFileForRead(storageTag, tempPath, verifyFile) || !verifyFile) {
+    return false;
+  }
+  const size_t actualSize = verifyFile.fileSize();
+  verifyFile.close();
+  return actualSize == expectedBytes;
+}
+
+bool resolveDeclaredUploadSize(WebServer* server, const size_t maxBytes, bool& outHasExpected, size_t& outExpected,
+                               char* error, size_t errorSize) {
+  outHasExpected = false;
+  outExpected = 0;
+  if (server == nullptr) {
+    return true;
+  }
+
+  bool hasQuerySize = false;
+  size_t querySize = 0;
+  if (server->hasArg("size")) {
+    const String raw = server->arg("size");
+    if (!InputValidation::parseStrictNonNegativeSize(raw.c_str(), raw.length(), maxBytes, querySize)) {
+      snprintf(error, errorSize, "Invalid upload size");
+      return false;
+    }
+    hasQuerySize = true;
+  }
+
+  bool hasHeaderSize = false;
+  size_t headerSize = 0;
+  if (server->hasHeader("X-Upload-Size")) {
+    const String raw = server->header("X-Upload-Size");
+    if (raw.length() > 0) {
+      if (!InputValidation::parseStrictNonNegativeSize(raw.c_str(), raw.length(), maxBytes, headerSize)) {
+        snprintf(error, errorSize, "Invalid upload size");
+        return false;
+      }
+      hasHeaderSize = true;
+    }
+  }
+
+  if (hasQuerySize && hasHeaderSize && querySize != headerSize) {
+    snprintf(error, errorSize, "Conflicting upload size");
+    return false;
+  }
+
+  if (hasQuerySize || hasHeaderSize) {
+    outHasExpected = true;
+    outExpected = hasQuerySize ? querySize : headerSize;
+  }
+
+  const long contentLength = server->clientContentLength();
+  if (outHasExpected && contentLength > 0 && outExpected > static_cast<size_t>(contentLength)) {
+    snprintf(error, errorSize, "Declared size exceeds request length");
+    return false;
+  }
+
+  return true;
 }
 
 bool finalizeUploadReplace(const char* targetPath, const char* tempPath, const char* backupPath,
@@ -116,6 +183,12 @@ void BufferedHttpUploadSession::handleUpload(WebServer* server, const BufferedHt
     reset();
     uploadStartTime = millis();
 
+    if (!resolveDeclaredUploadSize(server, kMaxUploadBytes, hasExpectedSize, expectedSize, uploadError,
+                                   sizeof(uploadError))) {
+      LOG_WRN("WEB", "[%s] Rejected upload size declaration: %s", logLabel, uploadError);
+      return;
+    }
+
     uploadBuffer = makeUniqueNoThrow<uint8_t[]>(kBufferSize);
     if (!uploadBuffer) {
       snprintf(uploadError, sizeof(uploadError), "Out of memory");
@@ -183,6 +256,20 @@ void BufferedHttpUploadSession::handleUpload(WebServer* server, const BufferedHt
 
   if (upload.status == UPLOAD_FILE_WRITE) {
     if (uploadFile && uploadBuffer && uploadError[0] == '\0') {
+      if (hasExpectedSize && (uploadSize > expectedSize || upload.currentSize > expectedSize - uploadSize)) {
+        snprintf(uploadError, sizeof(uploadError), "Upload exceeds declared size");
+        LOG_ERR("WEB", "[%s] Upload exceeded declared size (%u bytes)", logLabel,
+                static_cast<unsigned int>(expectedSize));
+        {
+          SpiBusMutex::Guard guard;
+          uploadFile.close();
+        }
+        uploadBufferPos = 0;
+        uploadBuffer.reset();
+        cleanupUploadArtifact(tempFilePath);
+        return;
+      }
+
       const uint8_t* data = upload.buf;
       size_t remaining = upload.currentSize;
 
@@ -211,8 +298,9 @@ void BufferedHttpUploadSession::handleUpload(WebServer* server, const BufferedHt
 
       uploadSize += upload.currentSize;
 
-#if LOG_LEVEL >= 2
-      if (config.logProgress && uploadSize - uploadLastLoggedSize >= 102400) {
+#ifdef ENABLE_SERIAL_LOG
+      if (config.logProgress && (LOG_LEVEL >= 2 || isDeveloperModeLoggingEnabled()) &&
+          uploadSize - uploadLastLoggedSize >= 102400) {
         const unsigned long elapsed = millis() - uploadStartTime;
         const float kbps = (elapsed > 0) ? (uploadSize / 1024.0F) / (elapsed / 1000.0F) : 0.0F;
         LOG_DBG("WEB", "[%s] %u bytes (%.1f KB), %.1f KB/s, %u writes", logLabel, static_cast<unsigned int>(uploadSize),
@@ -235,6 +323,23 @@ void BufferedHttpUploadSession::handleUpload(WebServer* server, const BufferedHt
       }
 
       if (uploadError[0] == '\0') {
+        const long contentLength = server->clientContentLength();
+        if (hasExpectedSize && uploadSize != expectedSize) {
+          snprintf(uploadError, sizeof(uploadError), "Upload size mismatch");
+          LOG_ERR("WEB", "[%s] Size mismatch: expected %u, received %u", logLabel,
+                  static_cast<unsigned int>(expectedSize), static_cast<unsigned int>(uploadSize));
+        } else if (contentLength > 0 && uploadSize > static_cast<size_t>(contentLength)) {
+          snprintf(uploadError, sizeof(uploadError), "Upload exceeds request length");
+          LOG_ERR("WEB", "[%s] Received %u bytes exceeding Content-Length %ld", logLabel,
+                  static_cast<unsigned int>(uploadSize), contentLength);
+        } else if (!verifyTempFileSize(storageTag, tempFilePath, uploadSize)) {
+          snprintf(uploadError, sizeof(uploadError), "Upload size verification failed");
+          LOG_ERR("WEB", "[%s] Temp file size verification failed: %s (expected %u)", logLabel, tempFilePath,
+                  static_cast<unsigned int>(uploadSize));
+        }
+      }
+
+      if (uploadError[0] == '\0') {
         if (!finalizeUploadReplace(targetFilePath, tempFilePath, backupFilePath, targetExisted)) {
           snprintf(uploadError, sizeof(uploadError), "Failed to finalize upload");
         } else {
@@ -248,14 +353,16 @@ void BufferedHttpUploadSession::handleUpload(WebServer* server, const BufferedHt
       }
 
       if (uploadSuccess) {
-#if LOG_LEVEL >= 2
-        const unsigned long elapsed = millis() - uploadStartTime;
-        const float avgKbps = (elapsed > 0) ? (uploadSize / 1024.0F) / (elapsed / 1000.0F) : 0.0F;
-        const float writePercent = (elapsed > 0) ? (totalWriteTime * 100.0F / elapsed) : 0.0F;
-        LOG_DBG("WEB", "[%s] Complete: %s (%u bytes in %lu ms, avg %.1f KB/s)", logLabel, uploadFileName,
-                static_cast<unsigned int>(uploadSize), elapsed, avgKbps);
-        LOG_DBG("WEB", "[%s] Diagnostics: %u writes, total write time: %lu ms (%.1f%%)", logLabel,
-                static_cast<unsigned int>(writeCount), totalWriteTime, writePercent);
+#ifdef ENABLE_SERIAL_LOG
+        if (LOG_LEVEL >= 2 || isDeveloperModeLoggingEnabled()) {
+          const unsigned long elapsed = millis() - uploadStartTime;
+          const float avgKbps = (elapsed > 0) ? (uploadSize / 1024.0F) / (elapsed / 1000.0F) : 0.0F;
+          const float writePercent = (elapsed > 0) ? (totalWriteTime * 100.0F / elapsed) : 0.0F;
+          LOG_DBG("WEB", "[%s] Complete: %s (%u bytes in %lu ms, avg %.1f KB/s)", logLabel, uploadFileName,
+                  static_cast<unsigned int>(uploadSize), elapsed, avgKbps);
+          LOG_DBG("WEB", "[%s] Diagnostics: %u writes, total write time: %lu ms (%.1f%%)", logLabel,
+                  static_cast<unsigned int>(writeCount), totalWriteTime, writePercent);
+        }
 #endif
       }
     }
@@ -291,6 +398,8 @@ void BufferedHttpUploadSession::reset() {
   tempFilePath[0] = '\0';
   backupFilePath[0] = '\0';
   uploadSize = 0;
+  hasExpectedSize = false;
+  expectedSize = 0;
   uploadSuccess = false;
   targetExisted = false;
   uploadError[0] = '\0';

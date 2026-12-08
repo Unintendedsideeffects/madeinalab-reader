@@ -21,7 +21,7 @@ bool findAsciiControlChar(const char* data, const size_t length, size_t& outInde
   return false;
 }
 
-bool parseStrictPositiveSize(const char* token, const size_t length, const size_t maxValue, size_t& outValue) {
+bool parseStrictNonNegativeSize(const char* token, const size_t length, const size_t maxValue, size_t& outValue) {
   if (!token || length == 0) {
     return false;
   }
@@ -39,11 +39,20 @@ bool parseStrictPositiveSize(const char* token, const size_t length, const size_
     value = value * 10 + digit;
   }
 
-  if (value == 0 || value > maxValue) {
+  if (value > maxValue) {
     return false;
   }
 
   outValue = value;
+  return true;
+}
+
+bool parseStrictPositiveSize(const char* token, const size_t length, const size_t maxValue, size_t& outValue) {
+  size_t parsed = 0;
+  if (!parseStrictNonNegativeSize(token, length, maxValue, parsed) || parsed == 0) {
+    return false;
+  }
+  outValue = parsed;
   return true;
 }
 

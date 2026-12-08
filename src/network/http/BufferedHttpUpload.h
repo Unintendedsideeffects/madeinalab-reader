@@ -23,6 +23,7 @@ struct BufferedHttpUploadConfig {
 class BufferedHttpUploadSession {
  public:
   static constexpr size_t kBufferSize = 4096;
+  static constexpr size_t kMaxUploadBytes = 512UL * 1024UL * 1024UL;
   static constexpr size_t kMaxFileNameLen = 256;
   static constexpr size_t kMaxUploadPathLen = 256;
   static constexpr size_t kMaxTargetFilePathLen = 512;
@@ -49,6 +50,8 @@ class BufferedHttpUploadSession {
   char tempFilePath[kMaxWorkingFilePathLen] = {};
   char backupFilePath[kMaxWorkingFilePathLen] = {};
   size_t uploadSize = 0;
+  bool hasExpectedSize = false;
+  size_t expectedSize = 0;
   bool uploadSuccess = false;
   bool targetExisted = false;
   char uploadError[kMaxErrorLen] = {};

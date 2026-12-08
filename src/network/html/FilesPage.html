@@ -5435,13 +5435,35 @@ function uploadFileWebSocket(file, onProgress, onComplete, onError) {
     let uploadStarted = false;
     let sendingChunks = false;
     let uploadComplete = false; // set only when DONE is received and resolve() called
+    let settled = false;
+    const WS_CONNECT_TIMEOUT_MS = 5000;
+    const settleReject = (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(connectTimer);
+      reject(err);
+    };
+    const settleResolve = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(connectTimer);
+      resolve();
+    };
+    const connectTimer = setTimeout(() => {
+      if (!uploadStarted) {
+        console.warn('[WS] Connection/READY timed out, falling back to HTTP');
+        currentUploadWs = null;
+        try { ws.close(); } catch (_) {}
+        settleReject(new Error('WebSocket connection failed'));
+      }
+    }, WS_CONNECT_TIMEOUT_MS);
 
     ws.binaryType = 'arraybuffer';
 
     ws.onopen = function() {
       console.log('[WS] Connected, starting upload:', file.name);
-      // Send start message: START:<filename>:<size>:<path>
-      ws.send(`START:${file.name}:${file.size}:${currentPath}`);
+      // Send start message: START:<filename>:<size>:<path> (URL-encoded per WsUploadHandlers)
+      ws.send(`START:${encodeURIComponent(file.name)}:${file.size}:${encodeURIComponent(currentPath)}`);
     };
 
     ws.onmessage = async function(event) {
@@ -5449,6 +5471,7 @@ function uploadFileWebSocket(file, onProgress, onComplete, onError) {
       console.log('[WS] Message:', msg);
 
       if (msg === 'READY') {
+        clearTimeout(connectTimer);
         uploadStarted = true;
         sendingChunks = true;
 
@@ -5490,7 +5513,7 @@ function uploadFileWebSocket(file, onProgress, onComplete, onError) {
           console.error('[WS] Error sending chunks:', err);
           sendingChunks = false;
           ws.close();
-          reject(err);
+          settleReject(err);
         }
       } else if (msg.startsWith('PROGRESS:')) {
         // Server confirmed progress - log for debugging but don't update UI
@@ -5503,12 +5526,12 @@ function uploadFileWebSocket(file, onProgress, onComplete, onError) {
         currentUploadWs = null;
         ws.close();
         if (onComplete) onComplete();
-        resolve();
+        settleResolve();
       } else if (msg.startsWith('ERROR:')) {
         const error = msg.substring(6);
         ws.close();
         if (onError) onError(error);
-        reject(new Error(error));
+        settleReject(new Error(error));
       }
     };
 
@@ -5516,21 +5539,22 @@ function uploadFileWebSocket(file, onProgress, onComplete, onError) {
       console.error('[WS] Error:', event);
       currentUploadWs = null;
       if (!uploadStarted) {
-        reject(new Error('WebSocket connection failed'));
+        settleReject(new Error('WebSocket connection failed'));
       } else if (!sendingChunks) {
-        reject(new Error('WebSocket error during upload'));
+        settleReject(new Error('WebSocket error during upload'));
       } else {
         // Error during chunk sending - reject with appropriate message
-        reject(new Error('WebSocket error during file transfer'));
+        settleReject(new Error('WebSocket error during file transfer'));
       }
     };
 
     ws.onclose = function(event) {
       console.log('[WS] Connection closed, code:', event.code, 'reason:', event.reason);
-      // Reject for any close before upload was confirmed complete (covers both
-      // mid-chunk-send closes and the "all chunks sent, waiting for DONE" window)
+      // Reject for any close before upload was confirmed complete. A close before
+      // READY arrived (e.g. blocked port 81 without firing onerror) should trigger
+      // HTTP fallback just like onerror.
       if (!uploadComplete) {
-        reject(new Error('WebSocket closed during upload'));
+        settleReject(new Error(uploadStarted ? 'WebSocket closed during upload' : 'WebSocket connection failed'));
       }
     };
   });
@@ -5544,7 +5568,7 @@ function uploadFileHTTP(file, onProgress, onComplete, onError) {
 
     const xhr = new XMLHttpRequest();
     currentUploadXhr = xhr;
-    xhr.open('POST', '/upload?path=' + encodeURIComponent(currentPath), true);
+    xhr.open('POST', '/upload?path=' + encodeURIComponent(currentPath) + '&size=' + encodeURIComponent(file.size), true);
 
     xhr.upload.onprogress = function(e) {
       if (e.lengthComputable && onProgress) {
