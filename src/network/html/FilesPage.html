@@ -27,9 +27,10 @@
     .type-tag{font-size:var(--t-sm);color:var(--gray-3);text-transform:uppercase;letter-spacing:0.04em;white-space:nowrap}
     .actions-col{text-align:right;white-space:nowrap}
     .action-icon-group{display:inline-flex;gap:4px;justify-content:flex-end}
-    .row-btn{min-height:36px;padding:4px 8px;border:1px solid var(--black);background:var(--white);color:var(--black);font-family:var(--font-mono);font-size:var(--t-sm);font-weight:700;cursor:pointer;text-transform:uppercase;transition:background-color var(--ease),color var(--ease)}
-    .row-btn:hover{background:var(--black);color:var(--white)}
-    .row-btn.danger{border-style:dashed}
+    .row-btn{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border:0;background:transparent;color:var(--black);cursor:pointer;transition:background-color var(--ease),color var(--ease)}
+    .row-btn:hover,.row-btn:focus-visible{background:var(--black);color:var(--white);outline:none}
+    .ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:square;stroke-linejoin:miter;flex:none}
+    .folder-link .ic,.file-link .ic{width:16px;height:16px;margin-right:8px;vertical-align:-2px}
     .no-files{text-align:center;padding:32px 16px;color:var(--gray-3)}
     .failed-uploads-banner{display:none;background:var(--white);border:4px double var(--black);padding:14px;margin-bottom:14px}
     .failed-uploads-banner.visible{display:block}
@@ -437,6 +438,14 @@
 </dialog>
 
 <script>
+    const ICON_PATHS = {
+      folder: 'M3 6h6l2 2h10v11H3z',
+      file: 'M6 3h8l4 4v14H6zM14 3v4h4',
+      move: 'M3 12h13M12 7l5 5-5 5M20 4v16',
+      rename: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
+      del: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6'
+    };
+    function icon(name) { return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICON_PATHS[name] + '"/></svg>'; }
   // Get current path from query parameter; default safely on malformed encoding.
   const currentPath = (() => {
     try {
@@ -687,10 +696,10 @@
          // Checkbox cell + folder row
           fileTableContent += `<tr class="folder-row">`;
           fileTableContent += `<td><input type="checkbox" class="select-item" data-path="${encodeURIComponent(folderPath)}" data-name="${escapeHtml(file.name)}" data-type="folder"></td>`;
-          fileTableContent += `<td><span class="type-tag">[DIR] </span><a href="/files?path=${encodeURIComponent(folderPath)}" class="folder-link">${escapeHtml(file.name)}</a></td>`;
+          fileTableContent += `<td><a href="/files?path=${encodeURIComponent(folderPath)}" class="folder-link">${icon('folder')}${escapeHtml(file.name)}</a></td>`;
           fileTableContent += '<td class="col-type"><span class="type-tag">Folder</span></td>';
           fileTableContent += '<td class="col-size">-</td>';
-          fileTableContent += `<td class="actions-col"><div class="action-icon-group"><button class="row-btn danger js-delete-btn" data-name="${escapeHtml(file.name)}" data-path="${escapeHtml(folderPath)}" data-folder="1" title="Delete folder">Del</button></div></td>`;
+          fileTableContent += `<td class="actions-col"><div class="action-icon-group"><button class="row-btn danger js-delete-btn" data-name="${escapeHtml(file.name)}" data-path="${escapeHtml(folderPath)}" data-folder="1" title="Delete folder" aria-label="Delete folder">${icon('del')}</button></div></td>`;
           fileTableContent += '</tr>';
         } else {
           let filePath = currentPath;
@@ -702,15 +711,15 @@
           fileTableContent += `<td><input type="checkbox" class="select-item" data-path="${encodeURIComponent(filePath)}" data-name="${escapeHtml(file.name)}" data-type="file"></td>`;
           fileTableContent += `<td>`;
           const fileExt = file.isEpub ? 'EPUB' : file.name.split('.').pop().toUpperCase();
-          fileTableContent += `<a rel="noopener noreferrer" target="_blank" href="/download?path=${encodeURIComponent(filePath)}" class="file-link">${escapeHtml(file.name)}</a>`;
+          fileTableContent += `<a rel="noopener noreferrer" target="_blank" href="/download?path=${encodeURIComponent(filePath)}" class="file-link">${icon('file')}${escapeHtml(file.name)}</a>`;
           fileTableContent += `<div class="mobile-meta">${formatFileSize(file.size)} &middot; ${escapeHtml(fileExt)}</div>`;
           fileTableContent += '</td>';
           fileTableContent += `<td class="col-type"><span class="type-tag">${escapeHtml(fileExt)}</span></td>`;
           fileTableContent += `<td class="col-size">${formatFileSize(file.size)}</td>`;
           fileTableContent += `<td class="actions-col"><div class="action-icon-group">`;
-          fileTableContent += `<button class="row-btn js-move-btn" data-name="${escapeHtml(file.name)}" data-path="${escapeHtml(filePath)}" title="Move file">Move</button>`;
-          fileTableContent += `<button class="row-btn js-rename-btn" data-name="${escapeHtml(file.name)}" data-path="${escapeHtml(filePath)}" title="Rename file">Ren</button>`;
-          fileTableContent += `<button class="row-btn danger js-delete-btn" data-name="${escapeHtml(file.name)}" data-path="${escapeHtml(filePath)}" data-folder="0" title="Delete file">Del</button>`;
+          fileTableContent += `<button class="row-btn js-move-btn" data-name="${escapeHtml(file.name)}" data-path="${escapeHtml(filePath)}" title="Move file" aria-label="Move file">${icon('move')}</button>`;
+          fileTableContent += `<button class="row-btn js-rename-btn" data-name="${escapeHtml(file.name)}" data-path="${escapeHtml(filePath)}" title="Rename file" aria-label="Rename file">${icon('rename')}</button>`;
+          fileTableContent += `<button class="row-btn danger js-delete-btn" data-name="${escapeHtml(file.name)}" data-path="${escapeHtml(filePath)}" data-folder="0" title="Delete file" aria-label="Delete file">${icon('del')}</button>`;
           fileTableContent += `</div></td>`;
           fileTableContent += '</tr>';
         }
