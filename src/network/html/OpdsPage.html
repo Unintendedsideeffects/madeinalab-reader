@@ -1,269 +1,42 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OPDS Servers - MADEINALAB</title>
+  <title>OPDS &amp; Sync - MADEINALAB</title>
+  <link rel="stylesheet" href="/ui.css" />
   <style>
-    :root {
-      --theme-token-placeholder: 0;
-      /* THEME_TOKENS_START */
-      /* THEME_TOKENS_END */
-    }
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    body {
-      font-family: var(--font-mono);
-      max-width: 800px;
-      margin: 0 auto;
-      background-color: var(--gray-10);
-      color: var(--black);
-      background-image: radial-gradient(circle, var(--gray-8) 1px, transparent 1px);
-      background-size: 4px 4px;
-    }
-    .masthead {
-      text-align: center;
-      padding: 24px 16px 16px;
-      border-bottom: 4px double var(--black);
-    }
-    .masthead-rule {
-      display: block;
-      border: none;
-      border-top: 1px solid var(--black);
-      margin: 0 auto 8px;
-      width: 60%;
-    }
-    .masthead h1 {
-      font-family: var(--font-display);
-      font-weight: 900;
-      font-size: 2.2em;
-      letter-spacing: 0.04em;
-      line-height: 1;
-    }
-    .masthead-sub {
-      font-family: var(--font-mono);
-      font-size: 0.7em;
-      color: var(--gray-4);
-      letter-spacing: 0.25em;
-      text-transform: uppercase;
-      margin-top: 4px;
-    }
-    .nav {
-      display: flex;
-      border-bottom: 2px solid var(--black);
-      background: var(--white);
-    }
-    .nav a {
-      flex: 1;
-      text-align: center;
-      padding: 10px 0;
-      text-decoration: none;
-      color: var(--black);
-      font-family: var(--font-mono);
-      font-size: 0.8em;
-      font-weight: 600;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      border-right: 1px solid var(--gray-7);
-      transition: background 0.1s;
-    }
-    .nav a:last-child { border-right: none; }
-    .nav a:hover, .nav a.active {
-      background: var(--black);
-      color: var(--white);
-    }
-    .page-title {
-      font-family: var(--font-display);
-      font-weight: 700;
-      color: var(--black);
-      font-size: 1.55em;
-      line-height: 1;
-      padding: 18px 16px 8px;
-    }
-    .header-rule {
-      height: 2px;
-      background: var(--black);
-      margin: 0 16px 16px;
-    }
-    .card {
-      background: var(--white);
-      border: 2px solid var(--black);
-      padding: 16px;
-      margin: 12px 16px;
-    }
-    h2 {
-      color: var(--gray-2);
-      margin-bottom: 10px;
-      font-size: 0.95em;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-    }
-    .setting-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      min-height: 42px;
-      padding: 8px 0;
-      border-bottom: 1px solid var(--black);
-    }
-    .setting-row:last-child {
-      border-bottom: none;
-    }
-    .setting-name {
-      font-weight: 600;
-      color: var(--black);
-      flex: 1;
-      min-width: 0;
-      padding-right: 12px;
-      font-size: 0.95em;
-    }
-    .setting-control {
-      flex-shrink: 0;
-      max-width: 48%;
-    }
-    .setting-control input[type="text"],
-    .setting-control input[type="password"] {
-      padding: 0;
-      border: none;
-      font-family: var(--font-mono);
-      font-size: 0.95em;
-      font-weight: 700;
-      background: transparent;
-      color: var(--black);
-      text-align: right;
-    }
-    .setting-control input:focus {
-      outline: none;
-    }
-    .setting-control input[type="text"],
-    .setting-control input[type="password"] {
-      width: 180px;
-    }
-    .opds-server {
-      border: 1px solid var(--black);
-      padding: 12px;
-      margin: 14px 0;
-      background: var(--white);
-    }
-    .opds-server .setting-row:last-child {
-      border-bottom: none;
-    }
-    .opds-actions {
-      display: flex;
-      gap: 8px;
-      margin-top: 12px;
-    }
-    .btn {
-      padding: 8px 14px;
-      border: 2px solid var(--black);
-      cursor: pointer;
-      font-family: var(--font-mono);
-      font-size: 0.8em;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      transition: background 0.1s, color 0.1s;
-      background: var(--white);
-      color: var(--black);
-    }
-    .btn:hover {
-      background: var(--black);
-      color: var(--white);
-    }
-    .btn-primary {
-      background: var(--black);
-      color: var(--white);
-    }
-    .btn-primary:hover {
-      background: var(--white);
-      color: var(--black);
-    }
-    .btn-danger {
-      background: var(--white);
-      color: var(--black);
-    }
-    .btn-danger:hover {
-      background: var(--gray-9);
-    }
-    .message {
-      padding: 10px;
-      margin: 12px 16px;
-      text-align: center;
-      display: none;
-      border: 1px solid var(--black);
-      font-size: 0.85em;
-    }
-    .message.success {
-      background: var(--gray-9);
-      color: var(--black);
-    }
-    .message.error {
-      background: var(--white);
-      color: var(--black);
-      border-style: double;
-    }
-    .loader-container {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      margin: 20px 0;
-    }
-    .loader {
-      width: 40px;
-      height: 40px;
-      border: 3px solid var(--gray-6);
-      border-bottom-color: transparent;
-      border-radius: 50%;
-      display: inline-block;
-      box-sizing: border-box;
-      animation: rotation 1s linear infinite;
-    }
-    @keyframes rotation {
-      from { transform: rotate(0deg); }
-      to { transform: rotate(360deg); }
-    }
-    .footer {
-      text-align: center;
-      padding: 12px 16px 20px;
-      font-size: 0.65em;
-      color: var(--gray-5);
-      border-top: 1px solid var(--gray-7);
-      margin: 0 16px;
-      letter-spacing: 0.06em;
-    }
-    @media (max-width: 560px) {
-      .masthead h1 { font-size: 1.7em; }
-      .nav { flex-wrap: wrap; }
-      .nav a {
-        flex: 1 1 50%;
-        border-bottom: 1px solid var(--gray-7);
-      }
-      .nav a:nth-child(2n) { border-right: none; }
-      .page-title { font-size: 1.35em; }
-      .setting-row { flex-wrap: wrap; gap: 4px; }
-      .setting-control { max-width: 100%; }
-      .setting-control input[type="text"],
-      .setting-control input[type="password"] {
-        min-width: 0;
-        width: 100%;
-        text-align: left;
-      }
-      .opds-actions {
-        flex-direction: column;
-        gap: 6px;
-      }
-      .btn { width: 100%; }
+    .status-list{margin-bottom:14px;border-bottom:2px solid var(--black);padding-bottom:10px}
+    .status-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--gray-8);min-height:40px}
+    .status-row:last-child{border-bottom:none}
+    .status-k{font-size:var(--t-sm);color:var(--gray-4);text-transform:uppercase;letter-spacing:0.06em;flex-shrink:0}
+    .status-v{font-size:var(--t-body);font-weight:700;text-align:right;word-break:break-word;min-width:0}
+    .srv-item{padding:12px 0;border-bottom:1px solid var(--black)}
+    .srv-item:last-child{border-bottom:none}
+    .srv-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+    .srv-name{font-weight:700;font-size:var(--t-body)}
+    .srv-url{font-size:var(--t-sm);color:var(--gray-3);word-break:break-all;margin-top:2px}
+    .srv-meta{font-size:var(--t-sm);color:var(--gray-4);margin-top:4px}
+    .srv-status{margin-top:8px;font-size:var(--t-sm);font-weight:700;white-space:pre-line}
+    .srv-edit{margin-top:12px;padding-top:12px;border-top:1px solid var(--gray-7)}
+    .hdr-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .inline-err{font-size:var(--t-sm);font-weight:700;margin-top:8px;white-space:pre-line}
+    @media(max-width:600px){
+      .status-row{flex-direction:column;align-items:flex-start;gap:2px}
+      .status-v{text-align:left}
+      .hdr-pair{grid-template-columns:1fr}
+      .actions .btn{flex:1 1 auto}
     }
   </style>
 </head>
 <body>
   <header class="masthead">
-    <hr class="masthead-rule">
-    <h1>MADEINALAB</h1>
+    <hr class="masthead-rule" />
+    <div class="masthead-wordmark">MADEINALAB</div>
     <div class="masthead-sub">Personal E-Reader &middot; Open Source</div>
   </header>
 
-  <nav class="nav">
+  <nav class="nav" aria-label="Primary">
     <a href="/">[Home]</a>
     <a href="/files">[Files]</a>
     <a href="/settings">[Settings]</a>
@@ -271,333 +44,447 @@
     <a href="/opds" class="active">[OPDS]</a>
   </nav>
 
-  <h1 class="page-title">OPDS Servers</h1>
-  <div class="header-rule"></div>
-
-  <div id="message" class="message"></div>
-
-  <section class="card">
-    <h2>Quick Connect (Setup Code)</h2>
-    <form id="quick-connect">
-      <label class="setting-row"><span class="setting-name">Claim URL</span>
-        <span class="setting-control"><input name="claimUrl" type="text" inputmode="url" maxlength="255" required></span>
-      </label>
-      <label class="setting-row"><span class="setting-name">Setup Code</span>
-        <span class="setting-control"><input name="code" type="password" maxlength="256" autocomplete="off" required></span>
-      </label>
-      <div class="opds-actions">
-        <button class="btn btn-primary" type="submit">Connect</button>
-        <button class="btn" id="test-sync" type="button">Test Saved KOReader Sync</button>
-      </div>
-    </form>
-    <p id="quick-results" role="status" style="white-space:pre-line"></p>
-    <form id="portal-url">
-      <label class="setting-row"><span class="setting-name">Portal URL for on-device pairing</span>
-        <span class="setting-control"><input name="url" type="text" inputmode="url" maxlength="223" required></span>
-      </label>
-      <div class="opds-actions"><button class="btn" type="submit">Save Portal URL</button></div>
-    </form>
-    <p id="portal-result" role="status"></p>
-  </section>
-
-  <div id="opds-container">
-    <div class="loader-container">
-      <span class="loader"></span>
+  <div class="page-head">
+    <div class="page-head-copy">
+      <h1>OPDS &amp; Sync</h1>
+      <p class="page-sub">Connect your book catalog and KOReader progress sync.</p>
     </div>
   </div>
 
-  <div class="footer">
-    MADEINALAB · Crosspoint fork
-  </div>
+  <main class="main">
+    <div id="message" class="msg" role="status" aria-live="polite"></div>
 
-<script>
-  function escapeHtml(unsafe) {
-    return unsafe
-      .replaceAll("&", "&amp;")
-      .replaceAll("<", "&lt;")
-      .replaceAll(">", "&gt;")
-      .replaceAll('"', "&quot;")
-      .replaceAll("'", "&#039;");
-  }
+    <section class="sheet">
+      <div class="sheet-head">
+        <h2>Connect Your Library</h2>
+        <button class="btn btn-sm" id="test-sync" type="button">Test Saved Sync</button>
+      </div>
 
-  function showMessage(text, isError) {
-    const msg = document.getElementById('message');
-    msg.textContent = text;
-    msg.className = 'message ' + (isError ? 'error' : 'success');
-    msg.style.display = 'block';
-    setTimeout(function() { msg.style.display = 'none'; }, 4000);
-  }
+      <div class="status-list" id="conn-summary">
+        <div class="status-row">
+          <span class="status-k">Catalog (OPDS)</span>
+          <span class="status-v" id="sum-opds">Loading...</span>
+        </div>
+        <div class="status-row">
+          <span class="status-k">KOReader Sync</span>
+          <span class="status-v" id="sum-sync">Ready (click Test Saved Sync)</span>
+        </div>
+        <div class="status-row">
+          <span class="status-k">Pairing Portal</span>
+          <span class="status-v" id="sum-portal">Not set</span>
+        </div>
+      </div>
 
-  async function setupRequest(path, fields) {
-    const response = await fetch(path, {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(fields)
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'Setup request failed');
-    return data;
-  }
+      <p class="sheet-desc">Paste the claim URL and one-time setup code from your library portal to configure OPDS and sync in one step.</p>
+      <form id="quick-connect" novalidate>
+        <div class="field-stack">
+          <label for="qc-url">Claim URL</label>
+          <input id="qc-url" name="claimUrl" type="url" inputmode="url" maxlength="255" placeholder="https://portal.example/claim" required />
+        </div>
+        <div class="field-stack">
+          <label for="qc-code">Setup Code</label>
+          <input id="qc-code" name="code" type="password" maxlength="256" autocomplete="off" placeholder="Enter one-time code" required />
+        </div>
+        <div class="actions">
+          <button class="btn btn-primary" id="claim-btn" type="submit">Connect Library</button>
+        </div>
+      </form>
+      <div id="quick-results" class="inline-err" role="status"></div>
 
-  const quickForm = document.getElementById('quick-connect');
-  quickForm.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const button = quickForm.querySelector('button');
-    const result = document.getElementById('quick-results');
-    const code = quickForm.elements.code;
-    button.disabled = true;
-    syncButton.disabled = true;
-    result.textContent = 'Connecting…';
-    try {
-      const data = await setupRequest('/api/setup/claim', {
-        claimUrl: quickForm.elements.claimUrl.value.trim(),
-        code: code.value.trim()
-      });
-      const opds = data.opds.ok ? 'Connected (' + data.opds.entries + ' entries)' : data.opds.error;
-      const sync = data.kosync.ok ? 'Connected' : data.kosync.error;
-      result.textContent = data.name + '\nOPDS: ' + opds + '\nKOReader Sync: ' + sync;
-      await loadOpdsServers();
-    } catch (error) {
-      result.textContent = error.message || 'Could not connect';
-    } finally {
-      code.value = '';
-      button.disabled = false;
-      syncButton.disabled = false;
-    }
-  });
+      <details class="adv">
+        <summary>On-Device Pairing Portal URL</summary>
+        <div class="adv-body">
+          <p class="sheet-desc">Saved on the reader so you can start QR/code pairing directly from the X4 menu.</p>
+          <form id="portal-url" novalidate>
+            <div class="field-stack">
+              <label for="portal-url-input">Portal URL</label>
+              <input id="portal-url-input" name="url" type="url" inputmode="url" maxlength="223" placeholder="https://portal.example" required />
+            </div>
+            <div class="actions">
+              <button class="btn btn-sm" id="portal-btn" type="submit">Save Portal URL</button>
+            </div>
+          </form>
+          <div id="portal-result" class="inline-err" role="status"></div>
+        </div>
+      </details>
+    </section>
 
-  const syncButton = document.getElementById('test-sync');
-  syncButton.addEventListener('click', async () => {
-    const result = document.getElementById('quick-results');
-    const claimButton = quickForm.querySelector('button');
-    syncButton.disabled = true;
-    claimButton.disabled = true;
-    result.textContent = 'Testing KOReader Sync…';
-    try {
-      const data = await setupRequest('/api/koreader/test', {});
-      result.textContent = 'KOReader Sync: ' + (data.ok ? 'Connected' : (data.error || 'Failed'));
-    } catch (error) {
-      result.textContent = 'KOReader Sync: ' + (error.message || 'Failed');
-    } finally {
-      syncButton.disabled = false;
-      claimButton.disabled = false;
-    }
-  });
+    <section class="sheet">
+      <div class="sheet-head">
+        <h2>Saved OPDS Servers</h2>
+        <button class="btn btn-sm btn-primary" type="button" onclick="openAddServer()">+ Add Server</button>
+      </div>
+      <div id="opds-container">
+        <div class="loader-wrap"><span class="loader"></span></div>
+      </div>
+    </section>
+  </main>
 
-  const portalForm = document.getElementById('portal-url');
-  fetch('/api/setup/portal-url', {cache: 'no-store'})
-    .then((response) => response.ok ? response.json() : null)
-    .then((data) => {
-      if (data && !portalForm.elements.url.value) portalForm.elements.url.value = data.url;
-    })
-    .catch(() => {});
-  portalForm.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const button = portalForm.querySelector('button');
-    const result = document.getElementById('portal-result');
-    button.disabled = true;
-    result.textContent = '';
-    try {
-      const data = await setupRequest('/api/setup/portal-url', {url: portalForm.elements.url.value.trim()});
-      portalForm.elements.url.value = data.url;
-      result.textContent = 'Portal URL saved';
-    } catch (error) {
-      result.textContent = error.message || 'Could not save portal URL';
-    } finally {
-      button.disabled = false;
-    }
-  });
+  <footer class="footer">MADEINALAB &middot; Open Source &middot; Built for Reading</footer>
 
-  let opdsServers = [];
+  <script src="/ui.js"></script>
+  <script>
+    let opdsServers = [];
+    let editingIndex = null; // null, -1 (new), or >= 0
 
-  function headerRowHtml(id, slot, srv) {
-    const headers = srv.headers || [];
-    const header = headers[slot] || {};
-    const name = header.name || '';
-    const placeholder = header.hasValue ? '(unchanged)' : '';
-    return '<div class="setting-row">' +
-      '<span class="setting-name">Custom Header ' + (slot + 1) + '</span>' +
-      '<span class="setting-control">' +
-        '<input type="text" id="opds-hname-' + id + '-' + slot + '" value="' + escapeHtml(name) + '" placeholder="Name">' +
-        '<input type="password" id="opds-hval-' + id + '-' + slot + '" placeholder="' + placeholder + '">' +
-      '</span>' +
-    '</div>';
-  }
+    function showMessage(text, isError) { uiMsg('message', text, isError); }
 
-  function collectHeaders(id) {
-    const headers = [];
-    for (let slot = 0; slot < 2; slot++) {
-      const nameEl = document.getElementById('opds-hname-' + id + '-' + slot);
-      const valEl = document.getElementById('opds-hval-' + id + '-' + slot);
-      const entry = { name: nameEl ? nameEl.value : '' };
-      if (valEl && valEl.value) entry.value = valEl.value;
-      headers.push(entry);
-    }
-    return headers;
-  }
-
-  function renderOpdsServer(srv, idx) {
-    const isNew = idx === -1;
-    const id = isNew ? 'new' : idx;
-    return '<div class="opds-server" id="opds-' + id + '">' +
-      '<div class="setting-row">' +
-        '<span class="setting-name">Server Name</span>' +
-        '<span class="setting-control"><input type="text" id="opds-name-' + id + '" value="' + escapeHtml(srv.name || '') + '"></span>' +
-      '</div>' +
-      '<div class="setting-row">' +
-        '<span class="setting-name">URL</span>' +
-        '<span class="setting-control"><input type="text" id="opds-url-' + id + '" value="' + escapeHtml(srv.url || '') + '"></span>' +
-      '</div>' +
-      '<div class="setting-row">' +
-        '<span class="setting-name">Username</span>' +
-        '<span class="setting-control"><input type="text" id="opds-user-' + id + '" value="' + escapeHtml(srv.username || '') + '"></span>' +
-      '</div>' +
-      '<div class="setting-row">' +
-        '<span class="setting-name">Password</span>' +
-        '<span class="setting-control"><input type="password" id="opds-pass-' + id + '" placeholder="' + (srv.hasPassword ? '(unchanged)' : '') + '"></span>' +
-      '</div>' +
-      '<div class="setting-row">' +
-        '<span class="setting-name">Download Folder</span>' +
-        '<span class="setting-control"><input type="text" id="opds-folder-' + id + '" maxlength="63" value="' + escapeHtml(srv.downloadFolder || '') + '" placeholder="/"></span>' +
-      '</div>' +
-      headerRowHtml(id, 0, srv) +
-      headerRowHtml(id, 1, srv) +
-      '<div class="opds-actions">' +
-        '<button class="btn btn-primary" onclick="saveOpdsServer(' + idx + ')">Save</button>' +
-        '<button class="btn" onclick="testOpdsServer(\'' + id + '\')">Test</button>' +
-        (isNew ? '' : '<button class="btn" onclick="useOpdsForSync(' + idx + ')">Use for Sync</button>') +
-        (isNew ? '' : '<button class="btn btn-danger" onclick="deleteOpdsServer(' + idx + ')">Delete</button>') +
-      '</div>' +
-      '<div id="opds-test-result-' + id + '" style="margin-top:8px;font-size:0.85em;font-weight:700;"></div>' +
-    '</div>';
-  }
-
-  function renderOpdsSection() {
-    const container = document.getElementById('opds-container');
-    let html = '<div class="card"><h2>OPDS Servers</h2>';
-
-    if (opdsServers.length === 0) {
-      html += '<p style="text-align:center;padding:20px;color:var(--gray-5);">No OPDS servers configured</p>';
-    } else {
-      opdsServers.forEach(function(srv, idx) {
-        html += renderOpdsServer(srv, idx);
-      });
+    function isValidHttpUrl(value) {
+      return /^https?:\/\/[^/\s]+/i.test(String(value || '').trim());
     }
 
-    html += '<div style="margin-top:12px;text-align:center;">' +
-      '<button class="btn btn-primary" onclick="addOpdsServer()">+ Add Server</button>' +
-    '</div></div>';
-    container.innerHTML = html;
-  }
-
-  async function testOpdsServer(id) {
-    const url = (document.getElementById('opds-url-' + id) || {}).value || '';
-    const username = (document.getElementById('opds-user-' + id) || {}).value || '';
-    const password = (document.getElementById('opds-pass-' + id) || {}).value || '';
-    const resultEl = document.getElementById('opds-test-result-' + id);
-    if (!resultEl) return;
-    if (!url) { resultEl.textContent = 'Enter a URL first.'; resultEl.style.color = '#c00'; return; }
-    resultEl.textContent = 'Testing…';
-    resultEl.style.color = 'inherit';
-    try {
-      const resp = await fetch('/api/opds/test', {
+    async function setupRequest(path, fields) {
+      const response = await fetch(path, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url, username, password, headers: collectHeaders(id) })
+        body: JSON.stringify(fields)
       });
-      const data = await resp.json();
-      if (data.ok) {
-        resultEl.textContent = '✓ Authenticated OPDS feed parsed (' + data.entries + ' entries)';
-        resultEl.style.color = 'green';
+      const text = await response.text();
+      let data = {};
+      try { data = text ? JSON.parse(text) : {}; } catch (_) {}
+      if (!response.ok) throw new Error(data.error || text || ('Request failed (HTTP ' + response.status + ')'));
+      return data;
+    }
+
+    function updateSummary(syncLabel) {
+      const opdsEl = document.getElementById('sum-opds');
+      if (opdsServers.length === 0) {
+        opdsEl.textContent = 'Not connected';
       } else {
-        resultEl.textContent = '✗ ' + (data.error || ('HTTP ' + data.status));
-        resultEl.style.color = '#c00';
+        const first = opdsServers[0];
+        const extra = opdsServers.length > 1 ? (' (+' + (opdsServers.length - 1) + ' more)') : '';
+        opdsEl.textContent = (first.name || first.url) + extra;
       }
-    } catch (e) {
-      resultEl.textContent = '✗ Request failed';
-      resultEl.style.color = '#c00';
+      if (syncLabel) document.getElementById('sum-sync').textContent = syncLabel;
     }
-  }
 
-  async function loadOpdsServers() {
-    try {
-      const resp = await fetch('/api/opds');
-      if (!resp.ok) throw new Error('Failed to load');
-      opdsServers = await resp.json();
-    } catch (e) {
-      console.error('OPDS load error:', e);
-      opdsServers = [];
+    const quickForm = document.getElementById('quick-connect');
+    const claimBtn = document.getElementById('claim-btn');
+    const syncBtn = document.getElementById('test-sync');
+
+    quickForm.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      const result = document.getElementById('quick-results');
+      const claimUrl = quickForm.elements.claimUrl.value.trim();
+      const codeEl = quickForm.elements.code;
+      const code = codeEl.value.trim();
+      if (!isValidHttpUrl(claimUrl)) {
+        result.textContent = 'Enter a valid Claim URL starting with http:// or https://.';
+        return;
+      }
+      if (!code) {
+        result.textContent = 'Enter your setup code.';
+        return;
+      }
+      claimBtn.disabled = true;
+      syncBtn.disabled = true;
+      result.textContent = 'Connecting...';
+      try {
+        const data = await setupRequest('/api/setup/claim', { claimUrl: claimUrl, code: code });
+        const opds = data.opds && data.opds.ok ? ('Connected (' + data.opds.entries + ' entries)') : ((data.opds && data.opds.error) || 'Not verified');
+        const sync = data.kosync && data.kosync.ok ? 'Connected' : ((data.kosync && data.kosync.error) || 'Not configured');
+        result.textContent = (data.name ? data.name + '\n' : '') + 'OPDS: ' + opds + '\nKOReader Sync: ' + sync;
+        updateSummary(sync);
+        await loadOpdsServers();
+      } catch (error) {
+        result.textContent = error.message || 'Could not connect. Check the URL and code and try again.';
+      } finally {
+        codeEl.value = '';
+        claimBtn.disabled = false;
+        syncBtn.disabled = false;
+      }
+    });
+
+    syncBtn.addEventListener('click', async function () {
+      const result = document.getElementById('quick-results');
+      syncBtn.disabled = true;
+      claimBtn.disabled = true;
+      result.textContent = 'Testing KOReader Sync...';
+      try {
+        const data = await setupRequest('/api/koreader/test', {});
+        const txt = data.ok ? 'Connected' : (data.error || 'Failed');
+        result.textContent = 'KOReader Sync: ' + txt;
+        updateSummary(txt);
+      } catch (error) {
+        const txt = error.message || 'Failed';
+        result.textContent = 'KOReader Sync: ' + txt;
+        updateSummary(txt);
+      } finally {
+        syncBtn.disabled = false;
+        claimBtn.disabled = false;
+      }
+    });
+
+    const portalForm = document.getElementById('portal-url');
+    const portalBtn = document.getElementById('portal-btn');
+    fetch('/api/setup/portal-url', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (data && data.url) {
+          if (!portalForm.elements.url.value) portalForm.elements.url.value = data.url;
+          document.getElementById('sum-portal').textContent = data.url;
+        }
+      })
+      .catch(function () {});
+
+    portalForm.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      const result = document.getElementById('portal-result');
+      const url = portalForm.elements.url.value.trim();
+      if (!isValidHttpUrl(url)) {
+        result.textContent = 'Enter a valid Portal URL starting with http:// or https://.';
+        return;
+      }
+      portalBtn.disabled = true;
+      result.textContent = 'Saving...';
+      try {
+        const data = await setupRequest('/api/setup/portal-url', { url: url });
+        portalForm.elements.url.value = data.url || url;
+        document.getElementById('sum-portal').textContent = data.url || url;
+        result.textContent = 'Portal URL saved.';
+      } catch (error) {
+        result.textContent = error.message || 'Could not save portal URL.';
+      } finally {
+        portalBtn.disabled = false;
+      }
+    });
+
+    function headerSlotHtml(id, slot, srv) {
+      const headers = srv.headers || [];
+      const h = headers[slot] || {};
+      const ph = h.hasValue ? 'Saved (leave blank to keep)' : 'Header value';
+      return '<div class="field-stack">' +
+        '<label for="opds-hname-' + id + '-' + slot + '">Custom Header ' + (slot + 1) + '</label>' +
+        '<div class="hdr-pair">' +
+          '<input type="text" id="opds-hname-' + id + '-' + slot + '" value="' + uiEsc(h.name || '') + '" placeholder="Header name">' +
+          '<input type="password" id="opds-hval-' + id + '-' + slot + '" placeholder="' + ph + '" autocomplete="off">' +
+        '</div>' +
+      '</div>';
     }
-    renderOpdsSection();
-  }
 
-  function addOpdsServer() {
-    const container = document.getElementById('opds-container');
-    const card = container.querySelector('.card');
-    const addBtn = card.querySelector('button[onclick="addOpdsServer()"]').parentElement;
-    if (document.getElementById('opds-new')) return;
-    addBtn.insertAdjacentHTML('beforebegin', renderOpdsServer({name:'',url:'',username:'',hasPassword:false,downloadFolder:'',headers:[]}, -1));
-  }
-
-  async function saveOpdsServer(idx) {
-    const id = idx === -1 ? 'new' : idx;
-    const data = {
-      name: document.getElementById('opds-name-' + id).value,
-      url: document.getElementById('opds-url-' + id).value,
-      username: document.getElementById('opds-user-' + id).value,
-      downloadFolder: document.getElementById('opds-folder-' + id).value,
-      headers: collectHeaders(id),
-    };
-    const pass = document.getElementById('opds-pass-' + id).value;
-    if (pass) data.password = pass;
-    if (idx >= 0) data.index = idx;
-
-    try {
-      const resp = await fetch('/api/opds', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(data)
-      });
-      if (!resp.ok) throw new Error(await resp.text());
-      showMessage('OPDS server saved!', false);
-      await loadOpdsServers();
-    } catch (e) {
-      showMessage('Error: ' + e.message, true);
+    function collectHeaders(id) {
+      const out = [];
+      for (let slot = 0; slot < 2; slot++) {
+        const nEl = document.getElementById('opds-hname-' + id + '-' + slot);
+        const vEl = document.getElementById('opds-hval-' + id + '-' + slot);
+        const entry = { name: nEl ? nEl.value.trim() : '' };
+        if (vEl && vEl.value) entry.value = vEl.value;
+        out.push(entry);
+      }
+      return out;
     }
-  }
 
-  async function deleteOpdsServer(idx) {
-    if (!confirm('Delete this OPDS server?')) return;
-    try {
-      const resp = await fetch('/api/opds/delete', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({index: idx})
-      });
-      if (!resp.ok) throw new Error(await resp.text());
-      showMessage('OPDS server deleted', false);
-      await loadOpdsServers();
-    } catch (e) {
-      showMessage('Error: ' + e.message, true);
+    function renderEditor(srv, idx) {
+      const id = idx === -1 ? 'new' : idx;
+      const hasAdv = !!(srv.downloadFolder || (srv.headers && srv.headers.some(function (h) { return h && (h.name || h.hasValue); })));
+      return '<div class="srv-edit" id="opds-' + id + '">' +
+        '<div class="field-stack"><label for="opds-name-' + id + '">Server Name</label>' +
+          '<input type="text" id="opds-name-' + id + '" value="' + uiEsc(srv.name || '') + '" placeholder="My Library"></div>' +
+        '<div class="field-stack"><label for="opds-url-' + id + '">OPDS Catalog URL</label>' +
+          '<input type="url" id="opds-url-' + id + '" value="' + uiEsc(srv.url || '') + '" placeholder="https://books.example/opds"></div>' +
+        '<div class="field-stack"><label for="opds-user-' + id + '">Username (optional)</label>' +
+          '<input type="text" id="opds-user-' + id + '" value="' + uiEsc(srv.username || '') + '" placeholder="Optional"></div>' +
+        '<div class="field-stack"><label for="opds-pass-' + id + '">Password (optional)</label>' +
+          '<input type="password" id="opds-pass-' + id + '" placeholder="' + (srv.hasPassword ? 'Saved (leave blank to keep)' : 'Optional') + '" autocomplete="off"></div>' +
+        '<details class="adv"' + (hasAdv ? ' open' : '') + '>' +
+          '<summary>Advanced (Download Folder &amp; Custom Headers)</summary>' +
+          '<div class="adv-body">' +
+            '<div class="field-stack"><label for="opds-folder-' + id + '">Download Folder</label>' +
+              '<input type="text" id="opds-folder-' + id + '" maxlength="63" value="' + uiEsc(srv.downloadFolder || '') + '" placeholder="/Books"></div>' +
+            headerSlotHtml(id, 0, srv) +
+            headerSlotHtml(id, 1, srv) +
+          '</div>' +
+        '</details>' +
+        '<div class="actions">' +
+          '<button type="button" class="btn btn-sm btn-primary" onclick="saveOpdsServer(' + idx + ')">Save Server</button>' +
+          '<button type="button" class="btn btn-sm" onclick="testOpdsFromEditor(\'' + id + '\')">Test</button>' +
+          '<button type="button" class="btn btn-sm" onclick="cancelEdit()">Cancel</button>' +
+        '</div>' +
+        '<div id="opds-test-result-' + id + '" class="srv-status" role="status"></div>' +
+      '</div>';
     }
-  }
 
-  async function useOpdsForSync(idx) {
-    try {
-      const resp = await fetch('/api/koreader/use-opds', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({index: idx})
-      });
-      if (!resp.ok) throw new Error(await resp.text());
-      const data = await resp.json();
-      showMessage('KOReader sync set to ' + (data.serverUrl || 'this server') + '.', false);
-    } catch (e) {
-      showMessage('Error: ' + e.message, true);
+    function renderOpdsSection() {
+      const container = document.getElementById('opds-container');
+      let html = '';
+      if (opdsServers.length === 0 && editingIndex !== -1) {
+        html = '<div class="empty-state">No OPDS servers configured yet. Use Connect Your Library above or select + Add Server.</div>';
+      } else {
+        opdsServers.forEach(function (srv, idx) {
+          const metaParts = [];
+          if (srv.username) metaParts.push('User: ' + srv.username);
+          if (srv.downloadFolder) metaParts.push('Folder: ' + srv.downloadFolder);
+          const hdrCount = (srv.headers || []).filter(function (h) { return h && h.name; }).length;
+          if (hdrCount) metaParts.push(hdrCount + (hdrCount === 1 ? ' custom header' : ' custom headers'));
+          const isEditing = editingIndex === idx;
+          html += '<div class="srv-item">' +
+            '<div class="srv-top">' +
+              '<div style="min-width:0;flex:1">' +
+                '<div class="srv-name">' + uiEsc(srv.name || 'Unnamed Server') + '</div>' +
+                '<div class="srv-url">' + uiEsc(srv.url || '') + '</div>' +
+                (metaParts.length ? '<div class="srv-meta">' + uiEsc(metaParts.join(' · ')) + '</div>' : '') +
+              '</div>' +
+            '</div>' +
+            '<div class="actions">' +
+              '<button type="button" class="btn btn-sm" onclick="testSavedServer(' + idx + ')">Test</button>' +
+              '<button type="button" class="btn btn-sm" onclick="toggleEditServer(' + idx + ')">' + (isEditing ? 'Close' : 'Edit') + '</button>' +
+              '<button type="button" class="btn btn-sm" onclick="useOpdsForSync(' + idx + ')">Use for Sync</button>' +
+              '<button type="button" class="btn btn-sm btn-danger" onclick="deleteOpdsServer(' + idx + ')">Delete</button>' +
+            '</div>' +
+            '<div id="opds-card-result-' + idx + '" class="srv-status" role="status"></div>' +
+            (isEditing ? renderEditor(srv, idx) : '') +
+          '</div>';
+        });
+        if (editingIndex === -1) {
+          html += '<div class="srv-item"><div class="srv-name">New OPDS Server</div>' +
+            renderEditor({ name: '', url: '', username: '', hasPassword: false, downloadFolder: '', headers: [] }, -1) +
+          '</div>';
+        }
+      }
+      container.innerHTML = html;
+      updateSummary();
     }
-  }
 
-  loadOpdsServers();
-</script>
+    function openAddServer() {
+      editingIndex = -1;
+      renderOpdsSection();
+      const el = document.getElementById('opds-name-new');
+      if (el) el.focus();
+    }
+
+    function toggleEditServer(idx) {
+      editingIndex = (editingIndex === idx) ? null : idx;
+      renderOpdsSection();
+    }
+
+    function cancelEdit() {
+      editingIndex = null;
+      renderOpdsSection();
+    }
+
+    async function runOpdsTest(payload, resultEl) {
+      if (!resultEl) return;
+      if (!isValidHttpUrl(payload.url)) {
+        resultEl.textContent = 'Enter a valid http:// or https:// URL first.';
+        return;
+      }
+      resultEl.textContent = 'Testing catalog...';
+      try {
+        const resp = await fetch('/api/opds/test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await resp.json();
+        if (data.ok) {
+          resultEl.textContent = 'OK: OPDS feed parsed (' + data.entries + ' entries).';
+        } else {
+          resultEl.textContent = 'Failed: ' + (data.error || ('HTTP ' + data.status));
+        }
+      } catch (e) {
+        resultEl.textContent = 'Failed: could not reach device.';
+      }
+    }
+
+    async function testSavedServer(idx) {
+      const srv = opdsServers[idx];
+      if (!srv) return;
+      await runOpdsTest(
+        { url: srv.url || '', username: srv.username || '', password: '', index: idx },
+        document.getElementById('opds-card-result-' + idx)
+      );
+    }
+
+    async function testOpdsFromEditor(id) {
+      const payload = {
+        url: (document.getElementById('opds-url-' + id) || {}).value || '',
+        username: (document.getElementById('opds-user-' + id) || {}).value || '',
+        password: (document.getElementById('opds-pass-' + id) || {}).value || '',
+        headers: collectHeaders(id)
+      };
+      await runOpdsTest(payload, document.getElementById('opds-test-result-' + id));
+    }
+
+    async function loadOpdsServers() {
+      try {
+        const resp = await fetch('/api/opds');
+        if (!resp.ok) throw new Error('Failed to load');
+        opdsServers = await resp.json();
+      } catch (e) {
+        console.error('OPDS load error:', e);
+        opdsServers = [];
+      }
+      renderOpdsSection();
+    }
+
+    async function saveOpdsServer(idx) {
+      const id = idx === -1 ? 'new' : idx;
+      const url = document.getElementById('opds-url-' + id).value.trim();
+      const resultEl = document.getElementById('opds-test-result-' + id);
+      if (!isValidHttpUrl(url)) {
+        if (resultEl) resultEl.textContent = 'Catalog URL must start with http:// or https://.';
+        return;
+      }
+      const data = {
+        name: document.getElementById('opds-name-' + id).value.trim(),
+        url: url,
+        username: document.getElementById('opds-user-' + id).value.trim(),
+        downloadFolder: document.getElementById('opds-folder-' + id).value.trim(),
+        headers: collectHeaders(id)
+      };
+      const pass = document.getElementById('opds-pass-' + id).value;
+      if (pass) data.password = pass;
+      if (idx >= 0) data.index = idx;
+
+      try {
+        const resp = await fetch('/api/opds', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data)
+        });
+        if (!resp.ok) throw new Error(await resp.text());
+        editingIndex = null;
+        showMessage('OPDS server saved.', false);
+        await loadOpdsServers();
+      } catch (e) {
+        showMessage('Error: ' + e.message, true);
+      }
+    }
+
+    async function deleteOpdsServer(idx) {
+      if (!await showWebConfirm('Delete this OPDS server?', 'Delete Server')) return;
+      try {
+        const resp = await fetch('/api/opds/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ index: idx })
+        });
+        if (!resp.ok) throw new Error(await resp.text());
+        if (editingIndex === idx) editingIndex = null;
+        showMessage('OPDS server deleted.', false);
+        await loadOpdsServers();
+      } catch (e) {
+        showMessage('Error: ' + e.message, true);
+      }
+    }
+
+    async function useOpdsForSync(idx) {
+      try {
+        const resp = await fetch('/api/koreader/use-opds', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ index: idx })
+        });
+        if (!resp.ok) throw new Error(await resp.text());
+        const data = await resp.json();
+        showMessage('KOReader sync set to ' + (data.serverUrl || 'this server') + '.', false);
+        updateSummary('Set to ' + (data.serverUrl || 'selected server'));
+      } catch (e) {
+        showMessage('Error: ' + e.message, true);
+      }
+    }
+
+    loadOpdsServers();
+  </script>
 </body>
 </html>

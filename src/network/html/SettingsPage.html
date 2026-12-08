@@ -1,296 +1,50 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Settings - MADEINALAB</title>
+  <link rel="stylesheet" href="/ui.css" />
   <style>
-    :root {
-      --theme-token-placeholder: 0;
-      /* THEME_TOKENS_START */
-      /* THEME_TOKENS_END */
-    }
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    body {
-      font-family: var(--font-mono);
-      max-width: 800px;
-      margin: 0 auto;
-      background-color: var(--gray-10);
-      color: var(--black);
-      background-image: radial-gradient(circle, var(--gray-8) 1px, transparent 1px);
-      background-size: 4px 4px;
-    }
-    h1 {
-      font-family: var(--font-display);
-      font-weight: 700;
-      color: var(--black);
-      font-size: 1.55em;
-      line-height: 1;
-      padding: 18px 16px 8px;
-    }
-    .header-rule {
-      height: 2px;
-      background: var(--black);
-      margin-bottom: 16px;
-    }
-    h2 {
-      color: var(--gray-2);
-      margin-top: 0;
-      font-family: var(--font-mono);
-      font-size: 0.82em;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      padding: 10px 0 4px;
-    }
-    /* Settings category sections — flat groups, no card box */
-    .card {
-      padding: 0 16px;
-      margin-bottom: 4px;
-    }
-    /* Action module cards (WiFi, OTA, Pokédex, sleep picker) keep a box */
-    #ota-container,
-    #pokedex-container,
-    #wifi-container,
-    #advanced-actions-container,
-    #sleep-cover-card {
-      background: var(--white);
-      border: 2px solid var(--black);
-      padding: 16px;
-      margin: 0 16px 12px;
-    }
-    /* Nav bar matching home page */
-    .masthead {
-      text-align: center;
-      padding: 24px 16px 16px;
-      border-bottom: 4px double var(--black);
-    }
-    .masthead-rule {
-      display: block;
-      border: none;
-      border-top: 1px solid var(--black);
-      margin: 0 auto 8px;
-      width: 60%;
-    }
-    .masthead h1 {
-      font-family: var(--font-display);
-      font-weight: 900;
-      font-size: 2.2em;
-      letter-spacing: 0.04em;
-      line-height: 1;
-      text-transform: none;
-    }
-    .masthead-sub {
-      font-family: var(--font-mono);
-      font-size: 0.7em;
-      color: var(--gray-4);
-      letter-spacing: 0.25em;
-      text-transform: uppercase;
-      margin-top: 4px;
-    }
-
-    .nav {
-      display: flex;
-      border-bottom: 2px solid var(--black);
-      background: var(--white);
-    }
-    .nav a {
-      flex: 1;
-      text-align: center;
-      padding: 10px 0;
-      text-decoration: none;
-      color: var(--black);
-      font-family: var(--font-mono);
-      font-size: 0.8em;
-      font-weight: 600;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      border-right: 1px solid var(--gray-7);
-      transition: background 0.1s;
-    }
-    .nav a:last-child { border-right: none; }
-    .nav a:hover, .nav a.active {
-      background: var(--black);
-      color: var(--white);
-    }
-    .setting-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      min-height: 42px;
-      padding: 8px 0;
-      border-bottom: 1px solid var(--black);
-    }
-    .setting-row:last-child {
-      border-bottom: none;
-    }
-    .setting-name {
-      font-weight: 600;
-      color: var(--black);
-      flex: 1;
-      min-width: 0;
-      padding-right: 12px;
-      font-size: 0.95em;
-    }
-    .setting-control {
-      flex-shrink: 0;
-      max-width: 48%;
-    }
-    .setting-control select,
-    .setting-control input[type="number"],
-    .setting-control input[type="text"],
-    .setting-control input[type="password"] {
-      padding: 0;
-      border: none;
-      font-family: var(--font-mono);
-      font-size: 0.95em;
-      font-weight: 700;
-      background: transparent;
-      color: var(--black);
-      text-align: right;
-    }
-    .setting-control select:focus,
-    .setting-control input:focus {
-      outline: none;
-    }
-    .setting-control select {
-      min-width: 140px;
-      max-width: 200px;
-    }
-    .setting-control input[type="text"],
-    .setting-control input[type="password"] {
-      width: 180px;
-    }
-    .setting-control input[type="number"] {
-      width: 60px;
-    }
-    /* Toggle switch - grayscale */
-    .toggle-switch {
-      display: inline-block;
-      position: relative;
-      width: 44px;
-      height: 24px;
-    }
-    .toggle-switch input {
-      opacity: 0;
-      width: 0;
-      height: 0;
-    }
-    .toggle-slider {
-      position: absolute;
-      cursor: pointer;
-      top: 0; left: 0; right: 0; bottom: 0;
-      background-color: var(--gray-7);
-      border: 2px solid var(--gray-5);
-      transition: 0.2s;
-    }
-    .toggle-slider:before {
-      position: absolute;
-      content: "";
-      height: 16px;
-      width: 16px;
-      left: 2px;
-      bottom: 2px;
-      background-color: var(--white);
-      border: 1px solid var(--gray-5);
-      transition: 0.2s;
-    }
-    .toggle-switch input:checked + .toggle-slider {
-      background-color: var(--black);
-      border-color: var(--black);
-    }
-    .toggle-switch input:checked + .toggle-slider:before {
-      transform: translateX(20px);
-      border-color: var(--gray-3);
-    }
-    .save-container {
-      text-align: center;
-      margin: 16px;
-    }
-    .save-btn {
-      background: var(--black);
-      color: var(--white);
-      padding: 12px 40px;
-      border: 2px solid var(--black);
-      cursor: pointer;
-      font-family: var(--font-mono);
-      font-size: 0.9em;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-    }
-    .save-btn:hover {
-      background: var(--white);
-      color: var(--black);
-    }
-    .save-btn:disabled {
-      background: var(--gray-6);
-      border-color: var(--gray-6);
-      cursor: not-allowed;
-    }
-    .message {
-      padding: 10px;
-      margin: 12px 16px;
-      text-align: center;
-      display: none;
-      border: 1px solid var(--black);
-      font-size: 0.85em;
-    }
-    .message.success {
-      background: var(--gray-9);
-      color: var(--black);
-    }
-    .message.error {
-      background: var(--white);
-      color: var(--black);
-      border-style: double;
-    }
-    .loader-container {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      margin: 20px 0;
-    }
-    .loader {
-      width: 40px;
-      height: 40px;
-      border: 3px solid var(--gray-6);
-      border-bottom-color: transparent;
-      border-radius: 50%;
-      display: inline-block;
-      box-sizing: border-box;
-      animation: rotation 1s linear infinite;
-    }
-    @keyframes rotation {
-      from { transform: rotate(0deg); }
-      to { transform: rotate(360deg); }
-    }
-
-    @media (max-width: 600px) {
-      body { font-size: 13px; }
-      .card { padding: 0 10px; }
-      h1 { font-size: 1.3em; padding: 14px 12px 8px; }
-      .setting-row { flex-wrap: wrap; gap: 4px; }
-      .setting-control { max-width: 100%; }
-      .setting-control select,
-      .setting-control input[type="text"],
-      .setting-control input[type="password"] {
-        min-width: 0;
-        width: 100%;
-      }
+    .sticky-nav{position:sticky;top:0;z-index:20;background:var(--gray-10);padding:10px 16px 8px;border-bottom:1px solid var(--gray-7)}
+    .filter-row{display:flex;gap:8px;margin-top:8px}
+    .filter-row input{flex:1;min-width:0}
+    .setting-row{padding-left:8px;border-left:3px solid transparent;transition:border-color var(--ease),background-color var(--ease)}
+    .setting-row.dirty{border-left-color:var(--black);background:var(--gray-10)}
+    .mod-flag{font-size:var(--t-sm);font-weight:700;color:var(--black);margin-left:6px}
+    .field-ctl select,.field-ctl input[type="text"],.field-ctl input[type="password"]{width:220px}
+    .field-ctl input[type="number"]{width:110px;text-align:right}
+    .save-bar{background:var(--white);border:2px solid var(--black);margin:0 16px 8px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.save-bar.is-dirty{position:sticky;bottom:0;z-index:20;margin:0;border-left:none;border-right:none;border-bottom:none}
+    .save-state{font-size:var(--t-sm);font-weight:700;color:var(--gray-3)}
+    .save-state.dirty{color:var(--black)}
+    .save-acts{display:flex;gap:8px;align-items:center}
+    .maint-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--gray-8)}
+    .maint-row:last-child{border-bottom:none}
+    .cover-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;margin-top:12px}
+    .cover-item{border:1px solid var(--gray-6);padding:8px;display:flex;flex-direction:column;gap:6px;background:var(--white)}
+    .cover-item.pinned{border:2px solid var(--black)}
+    .cover-item img{width:100%;aspect-ratio:2/3;object-fit:cover;display:block;border:1px solid var(--gray-8);filter:grayscale(100%)}
+    .cover-name{font-size:var(--t-sm);word-break:break-word;line-height:1.25}
+    .pin-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 12px;background:var(--gray-10);border:1px solid var(--gray-7);margin-bottom:12px;font-size:var(--t-sm)}
+    @media(max-width:600px){
+      .sticky-nav{padding:8px 12px}
+      .field-ctl select,.field-ctl input[type="text"],.field-ctl input[type="password"],.field-ctl input[type="number"]{width:100%;text-align:left}
+      .maint-row{flex-direction:column;align-items:stretch}
+      .maint-row .btn{width:100%}
+      .save-bar{padding:10px 12px}
+      .save-acts{width:100%}
+      .save-acts .btn{flex:1}
     }
   </style>
 </head>
 <body>
-  <!-- MASTHEAD -->
   <header class="masthead">
-    <hr class="masthead-rule">
-    <h1>MADEINALAB</h1>
+    <hr class="masthead-rule" />
+    <div class="masthead-wordmark">MADEINALAB</div>
     <div class="masthead-sub">Personal E-Reader &middot; Open Source</div>
   </header>
 
-  <!-- NAV -->
-  <nav class="nav">
+  <nav class="nav" aria-label="Primary">
     <a href="/">[Home]</a>
     <a href="/files">[Files]</a>
     <a href="/settings" class="active">[Settings]</a>
@@ -298,779 +52,815 @@
     <a href="/opds">[OPDS]</a>
   </nav>
 
-  <h1>Settings</h1>
-  <div class="header-rule"></div>
-
-  <div id="message" class="message"></div>
-
-  <div id="settings-container">
-    <div class="loader-container">
-      <span class="loader"></span>
+  <div class="page-head">
+    <div class="page-head-copy">
+      <h1>Settings</h1>
+      <p class="page-sub">Grouped to match the device tabs. Edit any group and save once.</p>
     </div>
   </div>
 
-  <div class="card" id="ota-container" style="display:none;">
-    <h2>Firmware Update</h2>
-    <div id="ota-status" style="font-size:0.8em; color:var(--gray-4); margin-bottom:10px;">Check for firmware updates</div>
-    <div style="text-align: center; margin-top: 10px;">
-      <button class="save-btn" style="padding: 8px 20px; font-size: 0.8em;" onclick="checkForUpdates()" id="otaCheckBtn">Check for Updates</button>
+  <div class="sticky-nav" id="settings-nav" style="display:none">
+    <div class="tabs" role="tablist" aria-label="Setting groups" id="tab-bar">
+      <button type="button" class="tab active" role="tab" aria-selected="true" data-tab="read">Read</button>
+      <button type="button" class="tab" role="tab" aria-selected="false" data-tab="looks">Looks</button>
+      <button type="button" class="tab" role="tab" aria-selected="false" data-tab="buttons">Buttons</button>
+      <button type="button" class="tab" role="tab" aria-selected="false" data-tab="net">Net</button>
+      <button type="button" class="tab" role="tab" aria-selected="false" data-tab="system">System</button>
+    </div>
+    <div class="filter-row">
+      <input type="search" id="settings-filter" placeholder="Filter settings across all tabs..." aria-label="Filter settings" />
+      <button type="button" class="btn btn-sm" id="filter-clear" style="display:none">Clear</button>
     </div>
   </div>
 
-  <div class="card" id="pokedex-container" style="display:none;">
-    <h2 id="pokedex-title">Pokedex</h2>
-    <p id="pokedex-description" style="font-size:0.8em; color:var(--gray-4); margin-bottom:10px;">
-      Generate Pokedex sleep wallpapers and upload them to <code>/sleep/pokedex</code>.
-    </p>
-    <div style="text-align: center; margin-top: 10px;">
-      <a class="save-btn" id="pokedex-link" href="/plugins/pokemon-wallpaper"
-         style="display:inline-block; padding:8px 20px; font-size:0.8em; text-decoration:none;">Open Pokedex</a>
+  <main class="main">
+    <div id="message" class="msg" role="status" aria-live="polite"></div>
+
+    <div id="settings-container">
+      <div class="sheet"><div class="loader-wrap"><span class="loader"></span></div></div>
+    </div>
+
+    <section class="sheet" id="sleep-cover-card" data-group="looks" style="display:none">
+      <h2>Pinned Sleep Cover</h2>
+      <div class="pin-bar">
+        <span id="sleep-pin-status">Loading...</span>
+        <button type="button" class="btn btn-sm" id="sleep-clear-btn" style="display:none">Unpin</button>
+      </div>
+      <div class="tabs" role="tablist" aria-label="Sleep cover source">
+        <button type="button" class="tab active" id="sleep-tab-btn-folder" role="tab" aria-selected="true" onclick="showSleepTab('folder')">Sleep Folder</button>
+        <button type="button" class="tab" id="sleep-tab-btn-books" role="tab" aria-selected="false" onclick="showSleepTab('books')">Book Covers</button>
+      </div>
+      <div id="sleep-folder-grid" class="cover-grid"></div>
+      <div id="sleep-books-grid" class="cover-grid" style="display:none"></div>
+    </section>
+
+    <section class="sheet" id="pokedex-container" data-group="looks" style="display:none">
+      <h2 id="pokedex-title">Pokedex</h2>
+      <p id="pokedex-description" class="sheet-desc">Generate Pokedex sleep wallpapers and upload them to <code>/sleep/pokedex</code>.</p>
+      <div class="actions"><a class="btn btn-primary" id="pokedex-link" href="/plugins/pokemon-wallpaper">Open Pokedex</a></div>
+    </section>
+
+    <section class="sheet" id="wifi-container" data-group="net" style="display:none">
+      <div class="sheet-head">
+        <h2>Wi-Fi Networks</h2>
+        <button type="button" class="btn btn-sm btn-primary" onclick="scanWifi()" id="scanBtn">Scan Wi-Fi</button>
+      </div>
+      <p id="wifi-scan-unavailable" class="sheet-desc" style="display:none">
+        Scanning is unavailable while the device hosts its own hotspot. Connect on the device or enter credentials manually.
+      </p>
+      <div id="wifi-networks"><p class="sheet-desc" style="margin:0">Select Scan Wi-Fi to find nearby networks.</p></div>
+    </section>
+
+    <section class="sheet" id="opds-link-card" data-group="net" style="display:none">
+      <h2>Catalog &amp; Sync Setup</h2>
+      <p class="sheet-desc">Pair your library with a setup code or manage OPDS servers and KOReader sync on the OPDS page.</p>
+      <div class="actions"><a class="btn" href="/opds">Open OPDS &amp; Sync</a></div>
+    </section>
+
+    <section class="sheet" id="ota-container" data-group="system" style="display:none">
+      <h2>Firmware Update</h2>
+      <p id="ota-status" class="sheet-desc">Check whether a newer firmware release is available online.</p>
+      <div class="actions">
+        <button type="button" class="btn btn-primary" onclick="checkForUpdates()" id="otaCheckBtn">Check for Updates</button>
+        <a class="btn" href="/files">Upload .bin File</a>
+      </div>
+    </section>
+
+    <section class="sheet" id="advanced-actions-container" data-group="system" style="display:none">
+      <h2>Maintenance</h2>
+      <p class="sheet-desc">Immediate device actions. These run right away without pressing Save Changes.</p>
+      <div class="maint-row">
+        <div><span class="field-name">Validate Sleep Images</span><span class="field-hint">Check files in /sleep and remove unreadable images.</span></div>
+        <button type="button" class="btn btn-sm" onclick="runMaintenanceAction('validate-sleep-images')">Validate</button>
+      </div>
+      <div class="maint-row">
+        <div><span class="field-name">Clear Reading Cache</span><span class="field-hint">Remove cached book layouts and reset reading progress.</span></div>
+        <button type="button" class="btn btn-sm btn-danger" onclick="runMaintenanceAction('clear-cache')">Clear Cache</button>
+      </div>
+      <div class="maint-row">
+        <div><span class="field-name">Reset Settings to Default</span><span class="field-hint">Restore default preferences while keeping Wi-Fi and books.</span></div>
+        <button type="button" class="btn btn-sm btn-danger" onclick="runMaintenanceAction('reset-settings')">Reset</button>
+      </div>
+      <div class="maint-row">
+        <div><span class="field-name">Clear Saved Wi-Fi</span><span class="field-hint">Forget all stored Wi-Fi network credentials.</span></div>
+        <button type="button" class="btn btn-sm btn-danger" onclick="runMaintenanceAction('forget-all-wifi')">Forget All</button>
+      </div>
+      <div class="maint-row">
+        <div><span class="field-name">Clear Logs</span><span class="field-hint">Erase debug log file and in-memory log buffer.</span></div>
+        <button type="button" class="btn btn-sm" onclick="runMaintenanceAction('clear-logs')">Clear Logs</button>
+      </div>
+      <div class="maint-row">
+        <div><span class="field-name">Clear Crashes</span><span class="field-hint">Delete crash_report.txt and clear saved panic state.</span></div>
+        <button type="button" class="btn btn-sm" onclick="runMaintenanceAction('clear-crashes')">Clear Crashes</button>
+      </div>
+    </section>
+  </main>
+
+  <div class="save-bar" id="save-container" style="display:none">
+    <span class="save-state" id="save-state">All changes saved</span>
+    <div class="save-acts">
+      <button type="button" class="btn btn-sm" id="discardBtn" onclick="discardChanges()" style="display:none">Discard</button>
+      <button type="button" class="btn btn-sm btn-primary" id="saveBtn" onclick="saveSettings()" disabled>Save Changes</button>
     </div>
   </div>
 
-  <div class="card" id="advanced-actions-container">
-    <h2>Advanced</h2>
-    <p style="font-size:0.8em; color:var(--gray-4); margin-bottom:10px;">
-      Maintenance actions that do not require saving settings.
-    </p>
-    <div style="display:flex; flex-wrap:wrap; gap:8px; justify-content:center;">
-      <button class="save-btn" style="padding:8px 14px; font-size:0.75em;" onclick="runMaintenanceAction('validate-sleep-images')">Validate Sleep Images</button>
-      <button class="save-btn" style="padding:8px 14px; font-size:0.75em;" onclick="runMaintenanceAction('clear-cache')">Clear Reading Cache</button>
-      <button class="save-btn" style="padding:8px 14px; font-size:0.75em;" onclick="runMaintenanceAction('reset-settings')">Reset Settings to Default</button>
-      <button class="save-btn" style="padding:8px 14px; font-size:0.75em;" onclick="runMaintenanceAction('forget-all-wifi')">Clear Saved WiFi</button>
-      <button class="save-btn" style="padding:8px 14px; font-size:0.75em;" onclick="runMaintenanceAction('clear-logs')">Clear Logs</button>
-      <button class="save-btn" style="padding:8px 14px; font-size:0.75em;" onclick="runMaintenanceAction('clear-crashes')">Clear Crashes</button>
-    </div>
-  </div>
+  <footer class="footer">MADEINALAB &middot; Open Source &middot; Built for Reading</footer>
 
-  <div class="card" id="wifi-container" style="display:none;">
-    <h2>WiFi Setup</h2>
-    <div id="wifi-networks">
-      <p style="font-size: 0.8em; color: var(--gray-5); text-align: center; padding: 10px;">Click 'Scan' to see available networks</p>
-    </div>
-    <p id="wifi-scan-unavailable" style="display:none; font-size:0.8em; color:var(--gray-4); margin:10px 0 0;">
-      Scanning is unavailable while the device hosts its own network &mdash; enter the SSID manually.
-    </p>
-    <div style="text-align: center; margin-top: 10px;">
-      <button class="save-btn" style="padding: 8px 20px; font-size: 0.8em;" onclick="scanWifi()" id="scanBtn">Scan WiFi</button>
-    </div>
-  </div>
+  <script src="/ui.js"></script>
+  <script>
+    const GROUPS = [
+      { id: 'read', label: 'Read', title: 'Reading' },
+      { id: 'looks', label: 'Looks', title: 'Display & Looks' },
+      { id: 'buttons', label: 'Buttons', title: 'Buttons & Controls' },
+      { id: 'net', label: 'Net', title: 'Network & Sync' },
+      { id: 'system', label: 'System', title: 'System & Time' }
+    ];
 
-  <div class="card" id="sleep-cover-card" style="display:none;">
-    <h2>Sleep Cover &mdash; Pinned Image</h2>
-    <div id="sleep-pin-status" style="font-size:0.8em;padding:8px;background:var(--gray-10);border:1px solid var(--gray-7);margin-bottom:12px;">Loading...</div>
-    <div style="display:flex;margin-bottom:12px;">
-      <button id="sleep-tab-btn-folder" onclick="showSleepTab('folder')" style="flex:1;padding:8px;border:2px solid var(--black);border-right:none;background:var(--black);color:var(--white);font-family:var(--font-mono);font-size:0.75em;font-weight:700;text-transform:uppercase;cursor:pointer;">Sleep Folder</button>
-      <button id="sleep-tab-btn-books" onclick="showSleepTab('books')" style="flex:1;padding:8px;border:2px solid var(--black);background:var(--white);color:var(--black);font-family:var(--font-mono);font-size:0.75em;font-weight:700;text-transform:uppercase;cursor:pointer;">Book Covers</button>
-    </div>
-    <div id="sleep-tab-folder">
-      <div id="sleep-images-grid"></div>
-    </div>
-    <div id="sleep-tab-books" style="display:none;">
-      <div id="sleep-books-grid"></div>
-    </div>
-  </div>
+    const KEY_GROUP = {
+      backgroundServerMode: 'net', ankiConnectUrl: 'net', ankiConnectDeck: 'net',
+      koServerUrl: 'net', koUsername: 'net', koPassword: 'net', koMatchMethod: 'net',
+      sleepTimeout: 'system', timeMode: 'system', timeZoneOffset: 'system',
+      deviceName: 'system', developerMode: 'system', language: 'system'
+    };
 
-  <div class="save-container" id="save-container" style="display:none;">
-    <button class="save-btn" id="saveBtn" onclick="saveSettings()">Save Settings</button>
-  </div>
+    const HELPER_TEXT = {
+      refreshFrequency: 'Pages between full black-and-white ghosting clears.',
+      sleepScreen: 'Choose Custom to pin a specific sleep image or book cover.',
+      backgroundServerMode: 'Runs the web server automatically without opening File Transfer.',
+      shortPwrBtn: 'Action triggered by a brief tap on the power button.',
+      timeZoneOffset: 'Minutes offset from UTC (for example 60 for UTC+1, -300 for UTC-5).',
+      developerMode: 'Writes verbose diagnostics to the SD card debug log.',
+      koServerUrl: 'Custom KOReader sync endpoint. Leave blank for the default server.'
+    };
 
+    const SETTING_DISPLAY_NAMES = {};
+    const POKEMON_WALLPAPER_PATH = '/plugins/pokemon-wallpaper';
 
+    let allSettings = [];
+    let originalValues = {};
+    let touchedFields = {};
+    let activeTab = 'read';
+    let filterText = '';
+    let featuresState = {};
 
-  <div class="card">
-    <p style="text-align: center; color: #95a5a6; margin: 0;">
-      MADEINALAB · Crosspoint fork
-    </p>
-  </div>
+    function showMessage(text, isError) { uiMsg('message', text, isError); }
 
-<script>
-  let allSettings = [];
-  let originalValues = {};
-  let touchedFields = {};
-  const POKEMON_WALLPAPER_PATH = '/plugins/pokemon-wallpaper';
-  const SETTING_DISPLAY_NAMES = {};
-
-  function escapeHtml(unsafe) {
-    return unsafe
-      .replaceAll("&", "&amp;")
-      .replaceAll("<", "&lt;")
-      .replaceAll(">", "&gt;")
-      .replaceAll('"', "&quot;")
-      .replaceAll("'", "&#039;");
-  }
-
-  function showMessage(text, isError) {
-    const msg = document.getElementById('message');
-    clearTimeout(msg.hideTimer);
-    msg.textContent = text;
-    msg.className = 'message ' + (isError ? 'error' : 'success');
-    msg.style.display = 'block';
-    msg.hideTimer = setTimeout(function() { msg.style.display = 'none'; }, 4000);
-  }
-
-  function renderControl(setting) {
-    const id = 'setting-' + setting.key;
-
-    if (setting.type === 'toggle') {
-      const checked = setting.value ? 'checked' : '';
-      return '<label class="toggle-switch">' +
-        '<input type="checkbox" id="' + id + '" ' + checked + ' onchange="markChanged(\'' + setting.key + '\')">' +
-        '<span class="toggle-slider"></span></label>';
+    function groupForSetting(s) {
+      if (KEY_GROUP[s.key]) return KEY_GROUP[s.key];
+      const cat = String(s.category || '').toLowerCase();
+      if (cat.includes('read')) return 'read';
+      if (cat.includes('display') || cat.includes('look')) return 'looks';
+      if (cat.includes('control') || cat.includes('button')) return 'buttons';
+      if (cat.includes('connect') || cat.includes('koreader') || cat.includes('sync') || cat.includes('net')) return 'net';
+      return 'system';
     }
 
-    if (setting.type === 'enum') {
-      let html = '<select id="' + id + '" onchange="markChanged(\'' + setting.key + '\')">';
-      setting.options.forEach(function(opt, idx) {
-        const optionValue = setting.optionValues[idx];
-        const selected = optionValue === setting.value ? ' selected' : '';
-        html += '<option value="' + optionValue + '"' + selected + '>' + escapeHtml(opt) + '</option>';
-      });
-      html += '</select>';
-      return html;
+    function displaySettingName(s) { return (s && (SETTING_DISPLAY_NAMES[s.key] || s.name)) || ''; }
+
+    function isPasswordSetting(s) {
+      return s.type === 'string' && (s.obfuscated || (s.name && s.name.toLowerCase().includes('password')));
     }
 
-    if (setting.type === 'value') {
-      return '<input type="number" id="' + id + '" value="' + setting.value + '"' +
-        ' min="' + setting.min + '" max="' + setting.max + '" step="' + setting.step + '"' +
-        ' onchange="markChanged(\'' + setting.key + '\')">';
+    function renderControl(s) {
+      const id = 'setting-' + s.key;
+      if (s.type === 'toggle') {
+        const chk = s.value ? ' checked' : '';
+        return '<label class="sw"><input type="checkbox" id="' + id + '"' + chk + ' data-key="' + uiEsc(s.key) + '"><span class="sw-track"></span></label>';
+      }
+      if (s.type === 'enum') {
+        let html = '<select id="' + id + '" data-key="' + uiEsc(s.key) + '">';
+        const opts = s.options || [];
+        const vals = s.optionValues || [];
+        opts.forEach(function (opt, idx) {
+          const v = idx < vals.length ? vals[idx] : idx;
+          html += '<option value="' + v + '"' + (s.value === v ? ' selected' : '') + '>' + uiEsc(opt) + '</option>';
+        });
+        return html + '</select>';
+      }
+      if (s.type === 'value') {
+        return '<input type="number" id="' + id + '" value="' + uiEsc(s.value) + '" min="' + uiEsc(s.min) + '" max="' + uiEsc(s.max) + '" step="' + uiEsc(s.step) + '" data-key="' + uiEsc(s.key) + '">';
+      }
+      if (s.type === 'string') {
+        const pwd = isPasswordSetting(s);
+        const ph = pwd ? (s.hasValue ? 'Saved (leave blank to keep)' : 'Not set') : 'Not set';
+        return '<input type="' + (pwd ? 'password' : 'text') + '" id="' + id + '" value="' + uiEsc(s.value || '') + '" placeholder="' + ph + '" data-key="' + uiEsc(s.key) + '">';
+      }
+      return '';
     }
 
-    if (setting.type === 'string') {
-      const inputType = (setting.obfuscated || setting.name.toLowerCase().includes('password')) ? 'password' : 'text';
-      const val = setting.value || '';
-      const placeholder = inputType === 'password' && setting.hasValue ? ' placeholder="Saved"' : '';
-      return '<input type="' + inputType + '" id="' + id + '" value="' + escapeHtml(val) + '"' +
-        placeholder + ' oninput="markChanged(\'' + setting.key + '\')">';
-    }
-
-    return '';
-  }
-
-  function getValue(setting) {
-    const el = document.getElementById('setting-' + setting.key);
-    if (!el) return undefined;
-
-    if (setting.type === 'toggle') {
-      return el.checked ? 1 : 0;
-    }
-    if (setting.type === 'enum') {
-      return parseInt(el.value, 10);
-    }
-    if (setting.type === 'value') {
-      return parseInt(el.value, 10);
-    }
-    if (setting.type === 'string') {
+    function getValue(s) {
+      const el = document.getElementById('setting-' + s.key);
+      if (!el) return undefined;
+      if (s.type === 'toggle') return el.checked ? 1 : 0;
+      if (s.type === 'enum' || s.type === 'value') return parseInt(el.value, 10);
       return el.value;
     }
-    return undefined;
-  }
 
-  async function markChanged(key) {
-    if (key) touchedFields[key] = true;
-    document.getElementById('saveBtn').disabled = false;
-    if (key === 'sleepScreen') onSleepScreenChange();
-  }
-
-  function displaySettingName(setting) {
-    if (!setting) return '';
-    return SETTING_DISPLAY_NAMES[setting.key] || setting.name || '';
-  }
-
-  function updatePokedexCard(features) {
-    const card = document.getElementById('pokedex-container');
-    const title = document.getElementById('pokedex-title');
-    const description = document.getElementById('pokedex-description');
-    const link = document.getElementById('pokedex-link');
-    if (!card || !title || !description || !link) return;
-
-    const hasPokedex = !!(features && features.pokemon_wallpaper_plugin);
-    const hasPokemonParty = !!(features && features.pokemon_party);
-
-    if (!hasPokedex) {
-      card.style.display = 'none';
-      return;
+    function computeChanges() {
+      const changes = {};
+      allSettings.forEach(function (s) {
+        const cur = getValue(s);
+        if (isPasswordSetting(s)) {
+          if (touchedFields[s.key] && cur !== undefined) changes[s.key] = cur;
+        } else if (cur !== undefined && cur !== originalValues[s.key]) {
+          changes[s.key] = cur;
+        }
+      });
+      return changes;
     }
 
-    title.textContent = hasPokemonParty ? 'Pokemon Party' : 'Pokedex';
-    description.innerHTML = hasPokemonParty
-      ? 'Open the Pokedex plugin to assign Pokemon to the first 6 recent books, inspect reading-based levels, and generate sleep wallpapers.'
-      : 'Generate Pokedex sleep wallpapers and upload them to <code>/sleep/pokedex</code>.';
-    link.href = hasPokemonParty ? '/plugins/pokemon-party' : POKEMON_WALLPAPER_PATH;
-    link.textContent = hasPokemonParty ? 'Open Party Tools' : 'Open Pokedex';
-    card.style.display = 'block';
-  }
+    function refreshDirtyUI() {
+      const changes = computeChanges();
+      const keys = Object.keys(changes);
+      const countByGroup = {};
+      allSettings.forEach(function (s) {
+        const dirty = Object.prototype.hasOwnProperty.call(changes, s.key);
+        const row = document.getElementById('row-setting-' + s.key);
+        if (row) {
+          row.classList.toggle('dirty', dirty);
+          const flag = row.querySelector('.mod-flag');
+          if (flag) flag.style.display = dirty ? 'inline' : 'none';
+        }
+        if (dirty) {
+          const g = groupForSetting(s);
+          countByGroup[g] = (countByGroup[g] || 0) + 1;
+        }
+      });
 
-  function setWifiScanUnavailable() {
-    const btn = document.getElementById('scanBtn');
-    const note = document.getElementById('wifi-scan-unavailable');
-    const networks = document.getElementById('wifi-networks');
-    btn.disabled = true;
-    btn.style.display = 'none';
-    note.style.display = 'block';
-    networks.innerHTML = '';
-  }
+      document.querySelectorAll('#tab-bar .tab').forEach(function (btn) {
+        const g = btn.dataset.tab;
+        const meta = GROUPS.find(function (x) { return x.id === g; });
+        const n = countByGroup[g] || 0;
+        btn.textContent = meta.label + (n ? ' (' + n + ')' : '');
+      });
 
-  async function updateWifiScanAvailability() {
-    try {
-      const response = await fetch('/api/wifi/status');
-      if (!response.ok) return;
-      const status = await response.json();
-      if (status.mode === 'AP') {
-        setWifiScanUnavailable();
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  }
-
-  function findSetting(key) {
-    return allSettings.find(function(s) { return s.key === key; });
-  }
-
-  function getControl(key) {
-    return document.getElementById('setting-' + key);
-  }
-
-  function getControlValue(key) {
-    const setting = findSetting(key);
-    const el = getControl(key);
-    if (!setting || !el) return undefined;
-
-    if (setting.type === 'toggle') {
-      return el.checked ? 1 : 0;
-    }
-    if (setting.type === 'enum' || setting.type === 'value') {
-      return parseInt(el.value, 10);
-    }
-    return el.value;
-  }
-
-  function setControlValue(key, value) {
-    const setting = findSetting(key);
-    const el = getControl(key);
-    if (!setting || !el) return false;
-
-    if (setting.type === 'toggle') {
-      const checked = !!value;
-      if (el.checked === checked) return false;
-      el.checked = checked;
-      return true;
-    }
-
-    const nextValue = String(value);
-    if (el.value === nextValue) return false;
-    el.value = nextValue;
-    return true;
-  }
-
-  function updateSettingsVisibility() {
-    const shortPwrBtnVal = getControlValue('shortPwrBtn');
-    const pwrBtnFootnoteBackRow = document.getElementById('row-setting-pwrBtnFootnoteBack');
-    if (pwrBtnFootnoteBackRow) {
-      if (shortPwrBtnVal === 4) {
-        pwrBtnFootnoteBackRow.style.display = '';
+      const barEl = document.getElementById('save-container');
+      const stateEl = document.getElementById('save-state');
+      const saveBtn = document.getElementById('saveBtn');
+      const discardBtn = document.getElementById('discardBtn');
+      if (keys.length === 0) {
+        barEl.classList.remove('is-dirty');
+        stateEl.textContent = 'All changes saved';
+        stateEl.classList.remove('dirty');
+        saveBtn.disabled = true;
+        discardBtn.style.display = 'none';
       } else {
-        pwrBtnFootnoteBackRow.style.display = 'none';
+        barEl.classList.add('is-dirty');
+        stateEl.textContent = keys.length + (keys.length === 1 ? ' unsaved change' : ' unsaved changes');
+        stateEl.classList.add('dirty');
+        saveBtn.disabled = false;
+        discardBtn.style.display = '';
       }
     }
-  }
 
-  async function loadSettings() {
-    try {
-      // Check features first to see if we should show WiFi setup
-      const featResponse = await fetch('/api/plugins');
-      if (featResponse.ok) {
-        const features = await featResponse.json();
-        updatePokedexCard(features);
-        if (features.web_wifi_setup) {
-          document.getElementById('wifi-container').style.display = 'block';
-          updateWifiScanAvailability();
-        }
-        if (features.ota_updates) {
-          document.getElementById('ota-container').style.display = 'block';
-        }
-
+    function updateSettingsVisibility() {
+      const el = document.getElementById('setting-shortPwrBtn');
+      const row = document.getElementById('row-setting-pwrBtnFootnoteBack');
+      if (row && el) {
+        row.dataset.condHidden = (parseInt(el.value, 10) === 4) ? '' : '1';
       }
+      applyTabAndFilter();
+    }
 
-      const response = await fetch('/api/settings');
-      if (!response.ok) {
-        if (response.status === 503) {
-          throw new Error('Device is low on memory. On the device, return to the Home screen (close any open book), then reload this page.');
-        }
-        throw new Error('Failed to load settings (HTTP ' + response.status + ').');
-      }
-      allSettings = await response.json();
+    function applyTabAndFilter() {
+      const q = filterText.trim().toLowerCase();
+      const filtering = q.length > 0;
+      let totalMatches = 0;
 
-      // Store original values
-      originalValues = {};
-      touchedFields = {};
-      allSettings.forEach(function(s) {
-        originalValues[s.key] = s.value;
-      });
-
-      // Group by category
-      const groups = {};
-      allSettings.forEach(function(s) {
-        if (!groups[s.category]) groups[s.category] = [];
-        groups[s.category].push(s);
-      });
-
-      const container = document.getElementById('settings-container');
-      let html = '';
-
-      for (const category in groups) {
-        html += '<div class="card"><h2>' + escapeHtml(category) + '</h2>';
-        groups[category].forEach(function(s) {
-          html += '<div class="setting-row">' +
-            '<span class="setting-name">' + escapeHtml(displaySettingName(s)) + '</span>' +
-            '<span class="setting-control">' + renderControl(s) + '</span>' +
-            '</div>';
+      GROUPS.forEach(function (g) {
+        const sec = document.getElementById('sec-' + g.id);
+        if (!sec) return;
+        const rows = sec.querySelectorAll('.setting-row');
+        let visibleInGroup = 0;
+        rows.forEach(function (r) {
+          if (r.dataset.condHidden === '1') { r.style.display = 'none'; return; }
+          const match = !filtering || r.dataset.search.indexOf(q) !== -1;
+          r.style.display = match ? '' : 'none';
+          if (match) visibleInGroup++;
         });
-        html += '</div>';
-      }
-
-      container.innerHTML = html;
-      updateSettingsVisibility();
-      document.getElementById('save-container').style.display = '';
-      document.getElementById('saveBtn').disabled = true;
-
-      // Show sleep cover picker when CUSTOM sleep mode is active.
-      const sleepScreenEl = document.getElementById('setting-sleepScreen');
-      if (sleepScreenEl && parseInt(sleepScreenEl.value, 10) === 2) {
-        initSleepCoverPicker();
-      }
-    } catch (e) {
-      console.error(e);
-      document.getElementById('settings-container').innerHTML =
-        '<div class="card"><p style="text-align:center;color:#e74c3c;">' +
-        escapeHtml(e && e.message ? e.message : 'Failed to load settings') + '</p></div>';
-    }
-  }
-
-  async function saveSettings() {
-    const btn = document.getElementById('saveBtn');
-    btn.disabled = true;
-    btn.textContent = 'Saving...';
-
-    // Collect only changed values
-    const changes = {};
-    allSettings.forEach(function(s) {
-      const current = getValue(s);
-      const isPasswordField = s.type === 'string' && (s.obfuscated || s.name.toLowerCase().includes('password'));
-      if (isPasswordField) {
-        // Password fields are masked on load; apply only when user explicitly edited.
-        if (touchedFields[s.key] && current !== undefined) {
-          changes[s.key] = current;
+        if (filtering) {
+          sec.style.display = visibleInGroup > 0 ? '' : 'none';
+          totalMatches += visibleInGroup;
+        } else {
+          sec.style.display = (g.id === activeTab && rows.length > 0) ? '' : 'none';
         }
-      } else if (current !== undefined && current !== originalValues[s.key]) {
-        changes[s.key] = current;
-      }
-    });
-
-    if (Object.keys(changes).length === 0) {
-      showMessage('No changes to save.', false);
-      btn.textContent = 'Save Settings';
-      return;
-    }
-
-    try {
-      const response = await fetch('/api/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(changes)
       });
 
-      if (!response.ok) {
-        const text = await response.text();
-        let errMsg = text;
-        try {
-          const json = JSON.parse(text);
-          if (json && json.error) errMsg = json.error;
-        } catch (_) {}
-        throw new Error(errMsg || 'Save failed');
-      }
+      const noMatch = document.getElementById('filter-empty');
+      if (noMatch) noMatch.style.display = (filtering && totalMatches === 0) ? '' : 'none';
 
-      // Update original values to new values
-      for (const key in changes) {
-        originalValues[key] = changes[key];
-        delete touchedFields[key];
-      }
-
-      showMessage('Settings saved successfully!', false);
-    } catch (e) {
-      console.error(e);
-      showMessage('Error: ' + e.message, true);
+      // Companion sections show under their matching tab when not searching.
+      const companionState = {
+        'sleep-cover-card': function () {
+          const el = document.getElementById('setting-sleepScreen');
+          return el && parseInt(el.value, 10) === 2;
+        },
+        'pokedex-container': function () { return !!featuresState.pokemon_wallpaper_plugin; },
+        'wifi-container': function () { return !!featuresState.web_wifi_setup; },
+        'opds-link-card': function () { return true; },
+        'ota-container': function () { return !!featuresState.ota_updates; },
+        'advanced-actions-container': function () { return true; }
+      };
+      Object.keys(companionState).forEach(function (id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const grp = el.dataset.group;
+        const show = !filtering && grp === activeTab && companionState[id]();
+        el.style.display = show ? '' : 'none';
+      });
     }
 
-    btn.textContent = 'Save Settings';
-  }
+    function selectTab(tabId) {
+      activeTab = tabId;
+      document.querySelectorAll('#tab-bar .tab').forEach(function (btn) {
+        const on = btn.dataset.tab === tabId;
+        btn.classList.toggle('active', on);
+        btn.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      applyTabAndFilter();
+    }
 
-  async function scanWifi() {
-    const btn = document.getElementById('scanBtn');
-    const container = document.getElementById('wifi-networks');
-    btn.disabled = true;
-    btn.textContent = 'Scanning...';
-    container.innerHTML = '<div class="loader-container"><span class="loader" style="width:24px;height:24px;"></span></div>';
+    function discardChanges() {
+      allSettings.forEach(function (s) {
+        const el = document.getElementById('setting-' + s.key);
+        if (!el) return;
+        if (s.type === 'toggle') el.checked = !!originalValues[s.key];
+        else el.value = originalValues[s.key] == null ? '' : String(originalValues[s.key]);
+      });
+      touchedFields = {};
+      onSleepScreenChange();
+      updateSettingsVisibility();
+      refreshDirtyUI();
+      showMessage('Unsaved changes discarded.', false);
+    }
 
-    try {
-      // Poll until the device returns 200 (results ready) or an error.
-      // The first request starts the async scan; subsequent requests check progress.
-      let networks = null;
-      for (let attempt = 0; attempt < 20; attempt++) {
-        const response = await fetch('/api/wifi/scan');
-        if (response.status === 200) {
-          networks = await response.json();
+    function updatePokedexCard(features) {
+      const title = document.getElementById('pokedex-title');
+      const desc = document.getElementById('pokedex-description');
+      const link = document.getElementById('pokedex-link');
+      if (!title || !desc || !link) return;
+      const hasParty = !!(features && features.pokemon_party);
+      title.textContent = hasParty ? 'Pokemon Party' : 'Pokedex';
+      desc.innerHTML = hasParty
+        ? 'Assign Pokemon to the first 6 recent books, inspect reading-based levels, and generate sleep wallpapers.'
+        : 'Generate Pokedex sleep wallpapers and upload them to <code>/sleep/pokedex</code>.';
+      link.href = hasParty ? '/plugins/pokemon-party' : POKEMON_WALLPAPER_PATH;
+      link.textContent = hasParty ? 'Open Party Tools' : 'Open Pokedex';
+    }
+
+    function setWifiScanUnavailable() {
+      const btn = document.getElementById('scanBtn');
+      const note = document.getElementById('wifi-scan-unavailable');
+      const nets = document.getElementById('wifi-networks');
+      btn.disabled = true;
+      btn.style.display = 'none';
+      note.style.display = 'block';
+      nets.innerHTML = '';
+    }
+
+    async function updateWifiScanAvailability() {
+      try {
+        const r = await fetch('/api/wifi/status');
+        if (!r.ok) return;
+        const st = await r.json();
+        if (st.mode === 'AP') setWifiScanUnavailable();
+      } catch (e) { console.error(e); }
+    }
+
+    async function loadSettings() {
+      try {
+        const featResp = await fetch('/api/plugins');
+        if (featResp.ok) {
+          featuresState = await featResp.json();
+          updatePokedexCard(featuresState);
+          if (featuresState.web_wifi_setup) updateWifiScanAvailability();
+        }
+
+        const resp = await fetch('/api/settings');
+        if (!resp.ok) {
+          if (resp.status === 503) {
+            throw new Error('Device is low on memory. Return to the Home screen on the X4, then reload this page.');
+          }
+          throw new Error('Failed to load settings (HTTP ' + resp.status + ').');
+        }
+        allSettings = await resp.json();
+        originalValues = {};
+        touchedFields = {};
+        const byGroup = { read: [], looks: [], buttons: [], net: [], system: [] };
+        allSettings.forEach(function (s) {
+          originalValues[s.key] = s.value;
+          byGroup[groupForSetting(s)].push(s);
+        });
+
+        let html = '';
+        GROUPS.forEach(function (g) {
+          const items = byGroup[g.id] || [];
+          html += '<section class="sheet" id="sec-' + g.id + '"><h2>' + uiEsc(g.title) + '</h2>';
+          if (items.length === 0) {
+            html += '<div class="empty-state">No settings in this section.</div>';
+          } else {
+            items.forEach(function (s) {
+              const name = displaySettingName(s);
+              const hint = HELPER_TEXT[s.key] || '';
+              const search = (name + ' ' + s.key + ' ' + (s.category || '') + ' ' + hint).toLowerCase();
+              html += '<div class="field-row setting-row" id="row-setting-' + uiEsc(s.key) + '" data-search="' + uiEsc(search) + '">' +
+                '<div class="field-label">' +
+                  '<span class="field-name">' + uiEsc(name) + '<span class="mod-flag" style="display:none">&middot; Modified</span></span>' +
+                  (hint ? '<span class="field-hint">' + uiEsc(hint) + '</span>' : '') +
+                '</div>' +
+                '<div class="field-ctl">' + renderControl(s) + '</div>' +
+              '</div>';
+            });
+          }
+          html += '</section>';
+        });
+        html += '<section class="sheet" id="filter-empty" style="display:none"><div class="empty-state">No settings match your filter.</div></section>';
+
+        const container = document.getElementById('settings-container');
+        container.innerHTML = html;
+        container.querySelectorAll('[data-key]').forEach(function (ctl) {
+          const key = ctl.dataset.key;
+          const ev = (ctl.tagName === 'INPUT' && (ctl.type === 'text' || ctl.type === 'password' || ctl.type === 'number')) ? 'input' : 'change';
+          ctl.addEventListener(ev, function () {
+            touchedFields[key] = true;
+            if (key === 'sleepScreen') onSleepScreenChange();
+            if (key === 'shortPwrBtn') updateSettingsVisibility();
+            refreshDirtyUI();
+          });
+        });
+
+        document.getElementById('settings-nav').style.display = '';
+        document.getElementById('save-container').style.display = '';
+        const sleepEl = document.getElementById('setting-sleepScreen');
+        if (sleepEl && parseInt(sleepEl.value, 10) === 2) initSleepCoverPicker();
+        updateSettingsVisibility();
+        refreshDirtyUI();
+      } catch (e) {
+        console.error(e);
+        document.getElementById('settings-container').innerHTML =
+          '<div class="sheet"><div class="empty-state">' + uiEsc(e && e.message ? e.message : 'Failed to load settings.') + '</div></div>';
+      }
+    }
+
+    async function saveSettings() {
+      const btn = document.getElementById('saveBtn');
+      const stateEl = document.getElementById('save-state');
+      const changes = computeChanges();
+      if (Object.keys(changes).length === 0) {
+        showMessage('No changes to save.', false);
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = 'Saving...';
+      try {
+        const resp = await fetch('/api/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(changes)
+        });
+        if (!resp.ok) {
+          const text = await resp.text();
+          let errMsg = text;
+          try {
+            const j = JSON.parse(text);
+            if (j && j.error) errMsg = j.error;
+          } catch (_) {}
+          throw new Error(errMsg || 'Save failed');
+        }
+        for (const k in changes) {
+          originalValues[k] = changes[k];
+          delete touchedFields[k];
+        }
+        refreshDirtyUI();
+        stateEl.textContent = 'Saved';
+        showMessage('Settings saved.', false);
+      } catch (e) {
+        console.error(e);
+        showMessage('Error: ' + e.message, true);
+        btn.disabled = false;
+      }
+      btn.textContent = 'Save Changes';
+    }
+
+    async function scanWifi() {
+      const btn = document.getElementById('scanBtn');
+      const box = document.getElementById('wifi-networks');
+      btn.disabled = true;
+      btn.textContent = 'Scanning...';
+      box.innerHTML = '<div class="loader-wrap"><span class="loader"></span></div>';
+      try {
+        let networks = null;
+        for (let attempt = 0; attempt < 20; attempt++) {
+          const r = await fetch('/api/wifi/scan');
+          if (r.status === 200) { networks = await r.json(); break; }
+          if (r.status === 409) { setWifiScanUnavailable(); return; }
+          if (r.status !== 202) throw new Error(await r.text());
+          await new Promise(function (res) { setTimeout(res, 500); });
+        }
+        if (!networks) throw new Error('Scan timed out');
+        box.replaceChildren();
+        if (networks.length === 0) {
+          const p = document.createElement('p');
+          p.className = 'empty-state';
+          p.textContent = 'No networks found.';
+          box.appendChild(p);
+        } else {
+          networks.forEach(function (net) {
+            const row = document.createElement('div');
+            row.className = 'field-row';
+            const lbl = document.createElement('div');
+            lbl.className = 'field-label';
+            const nm = document.createElement('span');
+            nm.className = 'field-name';
+            nm.textContent = net.ssid + (net.saved ? ' (Saved)' : '');
+            lbl.appendChild(nm);
+            if (net.secured) {
+              const h = document.createElement('span');
+              h.className = 'field-hint';
+              h.textContent = 'Password protected';
+              lbl.appendChild(h);
+            }
+            const ctl = document.createElement('div');
+            ctl.className = 'field-ctl';
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = net.saved ? 'btn btn-sm btn-danger' : 'btn btn-sm btn-primary';
+            b.textContent = net.saved ? 'Forget' : 'Connect';
+            b.addEventListener('click', function () {
+              if (net.saved) forgetWifi(net.ssid);
+              else connectWifi(net.ssid, !!net.secured);
+            });
+            ctl.appendChild(b);
+            row.appendChild(lbl);
+            row.appendChild(ctl);
+            box.appendChild(row);
+          });
+        }
+      } catch (e) {
+        box.innerHTML = '<div class="empty-state">Wi-Fi scan failed.</div>';
+      }
+      btn.disabled = false;
+      btn.textContent = 'Scan Wi-Fi';
+    }
+
+    async function connectWifi(ssid, secured) {
+      let password = '';
+      if (secured) {
+        password = await showWebPrompt('Enter password for ' + ssid, '', { password: true, title: 'Wi-Fi Password' });
+        if (password === null) return;
+      }
+      try {
+        const r = await fetch('/api/wifi/connect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ssid: ssid, password: password })
+        });
+        if (!r.ok) throw new Error(await r.text());
+        showMessage('Credentials saved for ' + ssid + '.', false);
+        scanWifi();
+      } catch (e) { showMessage('Error: ' + e.message, true); }
+    }
+
+    async function forgetWifi(ssid) {
+      if (!await showWebConfirm('Forget ' + ssid + '?')) return;
+      try {
+        const r = await fetch('/api/wifi/forget', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ssid: ssid })
+        });
+        if (!r.ok) throw new Error(await r.text());
+        showMessage('Forgotten ' + ssid + '.', false);
+        scanWifi();
+      } catch (e) { showMessage('Error: ' + e.message, true); }
+    }
+
+    async function checkForUpdates() {
+      const btn = document.getElementById('otaCheckBtn');
+      const statusEl = document.getElementById('ota-status');
+      btn.disabled = true;
+      btn.textContent = 'Checking...';
+      statusEl.textContent = 'Starting update check...';
+      try {
+        const start = await fetch('/api/ota/check', { method: 'POST' });
+        if (!start.ok) {
+          let m = 'Failed to start update check';
+          const body = await start.text();
+          if (body) { try { m = JSON.parse(body).message || body; } catch (_) { m = body; } }
+          throw new Error(m);
+        }
+        let attempts = 0;
+        while (attempts < 30) {
+          await new Promise(function (res) { setTimeout(res, 1000); });
+          const poll = await fetch('/api/ota/check');
+          const res = await poll.json();
+          if (res.status === 'checking') {
+            statusEl.textContent = 'Checking... (' + (attempts + 1) + 's)';
+            attempts++;
+            continue;
+          }
+          if (res.available) statusEl.textContent = 'Update available: ' + (res.latestVersion || '') + '. ' + (res.message || '');
+          else if (res.errorCode) statusEl.textContent = res.message || 'Update check failed.';
+          else statusEl.textContent = res.message || 'Already on the latest version.';
           break;
         }
-        if (response.status === 409) {
-          setWifiScanUnavailable();
-          return;
-        }
-        if (response.status !== 202) {
-          throw new Error(await response.text());
-        }
-        await new Promise(function(r) { setTimeout(r, 500); });
+        if (attempts >= 30) statusEl.textContent = 'Check timed out. Try again.';
+      } catch (e) {
+        statusEl.textContent = 'Error: ' + e.message;
       }
+      btn.disabled = false;
+      btn.textContent = 'Check for Updates';
+    }
 
-      if (!networks) throw new Error('Scan timed out');
+    // ── Sleep cover picker ──
+    let sleepCurrentPin = '';
+    let sleepBooksLoaded = false;
 
-      if (networks.length === 0) {
-        container.innerHTML = '<p style="font-size: 0.8em; color: var(--gray-5); text-align: center; padding: 10px;">No networks found</p>';
+    function initSleepCoverPicker() {
+      sleepBooksLoaded = false;
+      loadSleepPin();
+      loadSleepImages();
+      applyTabAndFilter();
+    }
+
+    function onSleepScreenChange() {
+      const el = document.getElementById('setting-sleepScreen');
+      if (el && parseInt(el.value, 10) === 2) initSleepCoverPicker();
+      else applyTabAndFilter();
+    }
+
+    function updateSleepPinDisplay() {
+      const el = document.getElementById('sleep-pin-status');
+      const clr = document.getElementById('sleep-clear-btn');
+      if (sleepCurrentPin) {
+        el.textContent = 'Pinned: ' + sleepCurrentPin;
+        clr.style.display = '';
       } else {
-        let html = '';
-        networks.forEach(function(net) {
-          const secured = !!net.secured;
-          const lock = secured ? ' &#128274;' : '';
-          const saved = net.saved ? ' <span style="color:var(--gray-5);">(Saved)</span>' : '';
-          html += '<div class="setting-row">' +
-            '<span class="setting-name">' + escapeHtml(net.ssid) + lock + saved + '</span>' +
-            '<span class="setting-control">';
-
-          if (net.saved) {
-            html += '<button class="save-btn wifi-forget-btn" style="padding:4px 10px; font-size:0.7em; background:var(--gray-3); border-color:var(--gray-3);" data-ssid="' + escapeHtml(net.ssid) + '">Forget</button>';
-          } else {
-            html += '<button class="save-btn wifi-connect-btn" style="padding:4px 10px; font-size:0.7em;" data-ssid="' + escapeHtml(net.ssid) + '" data-secured="' + (secured ? '1' : '0') + '">Connect</button>';
-          }
-
-          html += '</span></div>';
-        });
-        container.innerHTML = html;
-        container.querySelectorAll('.wifi-forget-btn').forEach(function(btn) {
-          btn.addEventListener('click', function() { forgetWifi(btn.dataset.ssid); });
-        });
-        container.querySelectorAll('.wifi-connect-btn').forEach(function(btn) {
-          btn.addEventListener('click', function() { connectWifi(btn.dataset.ssid, btn.dataset.secured === '1'); });
-        });
+        el.textContent = 'No image pinned (random rotation active).';
+        clr.style.display = 'none';
       }
-    } catch (e) {
-      container.innerHTML = '<p style="font-size: 0.8em; color: var(--black); text-align: center; padding: 10px;">Scan failed</p>';
-    }
-    btn.disabled = false;
-    btn.textContent = 'Scan WiFi';
-  }
-
-  async function connectWifi(ssid, secured) {
-    let password = "";
-    if (secured) {
-      password = await showWebPrompt("Enter password for " + ssid, "", { password: true });
-      if (password === null) return;
     }
 
-    try {
-      const response = await fetch('/api/wifi/connect', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ssid: ssid, password: password })
+    async function loadSleepPin() {
+      try {
+        const r = await fetch('/api/sleep-cover');
+        const d = await r.json();
+        sleepCurrentPin = d.path || d.pinnedPath || '';
+        updateSleepPinDisplay();
+      } catch (e) {
+        document.getElementById('sleep-pin-status').textContent = 'Could not load pin status.';
+      }
+    }
+
+    function renderSleepGrid(gridId, items, thumbFn, pathFn, labelFn, pinFn) {
+      const grid = document.getElementById(gridId);
+      grid.replaceChildren();
+      if (!items || items.length === 0) {
+        const p = document.createElement('p');
+        p.className = 'empty-state';
+        p.textContent = 'No images available.';
+        grid.appendChild(p);
+        return;
+      }
+      items.forEach(function (item) {
+        const itemPath = pathFn(item);
+        const card = document.createElement('div');
+        card.className = 'cover-item' + (sleepCurrentPin === itemPath ? ' pinned' : '');
+        const img = document.createElement('img');
+        img.src = thumbFn(item);
+        img.alt = labelFn(item);
+        img.loading = 'lazy';
+        const nm = document.createElement('div');
+        nm.className = 'cover-name';
+        nm.textContent = labelFn(item);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = sleepCurrentPin === itemPath ? 'btn btn-sm btn-primary' : 'btn btn-sm';
+        btn.textContent = sleepCurrentPin === itemPath ? 'Pinned' : 'Pin';
+        btn.addEventListener('click', function () { pinFn(itemPath); });
+        card.appendChild(img);
+        card.appendChild(nm);
+        card.appendChild(btn);
+        grid.appendChild(card);
       });
-      if (response.ok) {
-        showMessage("Credentials saved for " + ssid, false);
-        scanWifi();
-      } else {
-        throw new Error(await response.text());
-      }
-    } catch (e) {
-      showMessage("Error: " + e.message, true);
     }
-  }
 
-  async function checkForUpdates() {
-    const btn = document.getElementById('otaCheckBtn');
-    const statusEl = document.getElementById('ota-status');
-    btn.disabled = true;
-    btn.textContent = 'Checking...';
-    statusEl.textContent = 'Starting update check...';
-    statusEl.style.color = 'var(--gray-4)';
-
-    try {
-      const startResp = await fetch('/api/ota/check', { method: 'POST' });
-      if (!startResp.ok) {
-        let message = 'Failed to start update check';
-        const bodyText = await startResp.text();
-        if (bodyText) {
-          try {
-            const startJson = JSON.parse(bodyText);
-            if (startJson && startJson.message) {
-              message = startJson.message;
-            } else {
-              message = bodyText;
-            }
-          } catch (_) {
-            message = bodyText;
-          }
-        }
-        throw new Error(message);
-      }
-
-      let attempts = 0;
-      const maxAttempts = 30;
-      while (attempts < maxAttempts) {
-        await new Promise(function(r) { setTimeout(r, 1000); });
-        const poll = await fetch('/api/ota/check');
-        const result = await poll.json();
-        if (result.status === 'checking') {
-          statusEl.textContent = 'Checking... (' + (attempts + 1) + 's)';
-          attempts++;
-          continue;
-        }
-        if (result.available) {
-          statusEl.textContent = 'Update available: ' + (result.latestVersion || '') + '. ' + (result.message || '');
-          statusEl.style.color = 'var(--black)';
-        } else if (result.errorCode) {
-          statusEl.textContent = result.message || 'Check failed';
-          statusEl.style.color = 'var(--gray-2)';
-        } else {
-          statusEl.textContent = result.message || 'Already on latest version.';
-          statusEl.style.color = 'var(--gray-4)';
-        }
-        break;
-      }
-      if (attempts >= maxAttempts) {
-        statusEl.textContent = 'Check timed out. Try again.';
-        statusEl.style.color = 'var(--gray-2)';
-      }
-    } catch (e) {
-      statusEl.textContent = 'Error: ' + e.message;
-      statusEl.style.color = 'var(--gray-2)';
+    function showSleepTab(which) {
+      const isFolder = which === 'folder';
+      document.getElementById('sleep-folder-grid').style.display = isFolder ? '' : 'none';
+      document.getElementById('sleep-books-grid').style.display = isFolder ? 'none' : '';
+      document.getElementById('sleep-tab-btn-folder').classList.toggle('active', isFolder);
+      document.getElementById('sleep-tab-btn-books').classList.toggle('active', !isFolder);
+      if (!isFolder && !sleepBooksLoaded) loadBookCovers();
     }
-    btn.disabled = false;
-    btn.textContent = 'Check for Updates';
-  }
 
-  async function forgetWifi(ssid) {
-    if (!await showWebConfirm("Forget " + ssid + "?")) return;
-    try {
-      const response = await fetch('/api/wifi/forget', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ssid: ssid })
-      });
-      if (response.ok) {
-        showMessage("Forgotten " + ssid, false);
-        scanWifi();
-      } else {
-        throw new Error(await response.text());
-      }
-    } catch (e) {
-      showMessage("Error: " + e.message, true);
+    async function loadSleepImages() {
+      const grid = document.getElementById('sleep-folder-grid');
+      grid.innerHTML = '<div class="loader-wrap"><span class="loader"></span></div>';
+      try {
+        const r = await fetch('/api/sleep-images');
+        const list = await r.json();
+        renderSleepGrid('sleep-folder-grid', list,
+          function (x) { return '/download?path=' + encodeURIComponent(x.path); },
+          function (x) { return x.path; },
+          function (x) { return x.name || x.path; },
+          pinSleepImage);
+      } catch (e) { grid.innerHTML = '<div class="empty-state">Could not load sleep images.</div>'; }
     }
-  }
 
-  // ── Sleep cover picker ──────────────────────────────────────────────
-  var sleepCurrentPin = '';
-  var sleepBooksLoaded = false;
-
-  function initSleepCoverPicker() {
-    document.getElementById('sleep-cover-card').style.display = '';
-    sleepBooksLoaded = false;
-    loadSleepPin();
-    loadSleepImages();
-  }
-
-  function hideSleepCoverPicker() {
-    document.getElementById('sleep-cover-card').style.display = 'none';
-    sleepBooksLoaded = false;
-  }
-
-  function onSleepScreenChange() {
-    var el = document.getElementById('setting-sleepScreen');
-    if (el && parseInt(el.value, 10) === 2) {
-      initSleepCoverPicker();
-    } else {
-      hideSleepCoverPicker();
+    async function loadBookCovers() {
+      sleepBooksLoaded = true;
+      const grid = document.getElementById('sleep-books-grid');
+      grid.innerHTML = '<div class="loader-wrap"><span class="loader"></span></div>';
+      try {
+        const r = await fetch('/api/recent');
+        const books = (await r.json()).filter(function (b) { return b.hasCover; });
+        renderSleepGrid('sleep-books-grid', books,
+          function (b) { return '/api/cover?path=' + encodeURIComponent(b.path); },
+          function (b) { return b.path; },
+          function (b) { return b.title || b.path; },
+          pinBookCover);
+      } catch (e) { grid.innerHTML = '<div class="empty-state">Could not load book covers.</div>'; }
     }
-  }
 
-  async function loadSleepPin() {
-    try {
-      var resp = await fetch('/api/sleep-cover');
-      var data = await resp.json();
-      sleepCurrentPin = data.path || '';
-      updateSleepPinDisplay();
-    } catch(e) {
-      document.getElementById('sleep-pin-status').textContent = 'Error loading pin status';
+    async function pinSleepImage(path) {
+      try {
+        const r = await fetch('/api/sleep-cover/pin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: path })
+        });
+        if (!r.ok) throw new Error(await r.text());
+        sleepCurrentPin = path;
+        updateSleepPinDisplay();
+        loadSleepImages();
+        showMessage(path ? 'Sleep cover pinned.' : 'Sleep cover unpinned.', false);
+      } catch (e) { showMessage('Error: ' + e.message, true); }
     }
-  }
 
-  function updateSleepPinDisplay() {
-    var el = document.getElementById('sleep-pin-status');
-    if (!sleepCurrentPin) {
-      el.textContent = 'No image pinned \u2014 random rotation active';
-    } else {
-      var name = sleepCurrentPin.split('/').pop();
-      el.innerHTML = 'Pinned: <strong>' + escapeHtml(name) + '</strong> &nbsp;' +
-        '<button onclick="clearSleepPin()" style="padding:2px 8px;font-family:var(--font-mono);font-size:0.85em;border:1px solid var(--black);background:var(--white);cursor:pointer;">Clear</button>';
+    async function pinBookCover(bookPath) {
+      try {
+        const r = await fetch('/api/sleep-cover/pin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ bookPath: bookPath })
+        });
+        if (!r.ok) throw new Error(await r.text());
+        const d = await r.json();
+        sleepCurrentPin = d.pinnedPath || '';
+        updateSleepPinDisplay();
+        showMessage('Book cover pinned as sleep image.', false);
+      } catch (e) { showMessage('Error: ' + e.message, true); }
     }
-  }
 
-  function showSleepTab(tab) {
-    var isFolder = tab === 'folder';
-    document.getElementById('sleep-tab-folder').style.display = isFolder ? '' : 'none';
-    document.getElementById('sleep-tab-books').style.display = isFolder ? 'none' : '';
-    document.getElementById('sleep-tab-btn-folder').style.background = isFolder ? 'var(--black)' : 'var(--white)';
-    document.getElementById('sleep-tab-btn-folder').style.color = isFolder ? 'var(--white)' : 'var(--black)';
-    document.getElementById('sleep-tab-btn-books').style.background = isFolder ? 'var(--white)' : 'var(--black)';
-    document.getElementById('sleep-tab-btn-books').style.color = isFolder ? 'var(--black)' : 'var(--white)';
-    if (!isFolder && !sleepBooksLoaded) loadBookCovers();
-  }
+    const MAINTENANCE_ENDPOINTS = {
+      'validate-sleep-images': '/api/maintenance/validate-sleep-images',
+      'clear-cache': '/api/maintenance/clear-cache',
+      'reset-settings': '/api/maintenance/reset-settings',
+      'forget-all-wifi': '/api/wifi/forget-all',
+      'clear-logs': '/api/maintenance/clear-logs',
+      'clear-crashes': '/api/maintenance/clear-crashes'
+    };
+    const MAINTENANCE_CONFIRM = {
+      'clear-cache': 'Clear all cached book data? Reading progress will be lost.',
+      'reset-settings': 'Reset all reader settings to defaults? Wi-Fi, recent books, progress, and cache are kept.',
+      'forget-all-wifi': 'Remove all saved Wi-Fi credentials?',
+      'clear-logs': 'Clear the debug log file and in-memory log buffer?',
+      'clear-crashes': 'Delete crash_report.txt and clear panic state?'
+    };
 
-  function renderSleepGrid(containerId, items, imgSrcFn, pinPathFn, onPin) {
-    var grid = document.getElementById(containerId);
-    if (!items.length) {
-      grid.innerHTML = '<p style="font-size:0.8em;color:var(--gray-5);text-align:center;padding:12px;">No images found</p>';
-      return;
+    async function runMaintenanceAction(action) {
+      const endpoint = MAINTENANCE_ENDPOINTS[action];
+      if (!endpoint) return;
+      if (MAINTENANCE_CONFIRM[action] && !await showWebConfirm(MAINTENANCE_CONFIRM[action])) return;
+      try {
+        const resp = await fetch(endpoint, { method: 'POST' });
+        const data = await resp.json().catch(function () { return {}; });
+        if (!resp.ok) throw new Error(data.message || data.error || ('HTTP ' + resp.status));
+        if (data.message) showMessage(data.message, false);
+        else if (data.removed !== undefined) showMessage('Removed ' + data.removed + (data.failed ? (', ' + data.failed + ' failed') : ''), false);
+        else showMessage('Done.', false);
+        if (action === 'reset-settings') await loadSettings();
+      } catch (e) { showMessage('Error: ' + e.message, true); }
     }
-    var html = '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">';
-    items.forEach(function(item) {
-      html += '<div style="text-align:center;">' +
-        '<img src="' + escapeHtml(imgSrcFn(item)) + '" style="width:100%;aspect-ratio:3/4;object-fit:cover;border:2px solid var(--gray-7);display:block;" onerror="this.style.display=\'none\'">' +
-        '<button class="sleep-pin-btn" data-pin-path="' + escapeHtml(pinPathFn(item)) + '" style="width:100%;margin-top:4px;padding:4px;font-family:var(--font-mono);font-size:0.7em;border:1px solid var(--black);background:var(--white);cursor:pointer;">Pin</button>' +
-        '</div>';
+
+    document.querySelectorAll('#tab-bar .tab').forEach(function (btn) {
+      btn.addEventListener('click', function () { selectTab(btn.dataset.tab); });
     });
-    html += '</div>';
-    grid.innerHTML = html;
-    grid.querySelectorAll('.sleep-pin-btn').forEach(function(btn) {
-      btn.addEventListener('click', function() { onPin(btn.dataset.pinPath); });
+    document.getElementById('settings-filter').addEventListener('input', function (e) {
+      filterText = e.target.value;
+      document.getElementById('filter-clear').style.display = filterText ? '' : 'none';
+      applyTabAndFilter();
     });
-  }
+    document.getElementById('filter-clear').addEventListener('click', function () {
+      filterText = '';
+      document.getElementById('settings-filter').value = '';
+      document.getElementById('filter-clear').style.display = 'none';
+      applyTabAndFilter();
+    });
+    document.getElementById('sleep-clear-btn').addEventListener('click', function () { pinSleepImage(''); });
 
-  async function loadSleepImages() {
-    var grid = document.getElementById('sleep-images-grid');
-    grid.innerHTML = '<div class="loader-container"><span class="loader" style="width:24px;height:24px;"></span></div>';
-    try {
-      var resp = await fetch('/api/sleep-images');
-      var images = await resp.json();
-      renderSleepGrid('sleep-images-grid', images,
-        function(img) { return '/download?path=' + encodeURIComponent(img.path); },
-        function(img) { return img.path; },
-        pinSleepImage
-      );
-    } catch(e) {
-      grid.innerHTML = '<p style="font-size:0.8em;text-align:center;padding:12px;">Error loading images</p>';
-    }
-  }
-
-  async function loadBookCovers() {
-    sleepBooksLoaded = true;
-    var grid = document.getElementById('sleep-books-grid');
-    grid.innerHTML = '<div class="loader-container"><span class="loader" style="width:24px;height:24px;"></span></div>';
-    try {
-      var resp = await fetch('/api/recent');
-      var books = await resp.json();
-      var withCovers = books.filter(function(b) { return b.hasCover; });
-      renderSleepGrid('sleep-books-grid', withCovers,
-        function(b) { return '/api/cover?path=' + encodeURIComponent(b.path); },
-        function(b) { return b.path; },
-        pinBookCover
-      );
-    } catch(e) {
-      grid.innerHTML = '<p style="font-size:0.8em;text-align:center;padding:12px;">Error loading books</p>';
-    }
-  }
-
-  async function pinSleepImage(path) {
-    try {
-      var resp = await fetch('/api/sleep-cover/pin', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: path })
-      });
-      if (!resp.ok) throw new Error(await resp.text());
-      sleepCurrentPin = path;
-      updateSleepPinDisplay();
-      showMessage(path ? 'Sleep cover pinned!' : 'Sleep cover cleared.', false);
-    } catch(e) {
-      showMessage('Error: ' + e.message, true);
-    }
-  }
-
-  async function pinBookCover(bookPath) {
-    try {
-      var resp = await fetch('/api/sleep-cover/pin', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ bookPath: bookPath })
-      });
-      if (!resp.ok) throw new Error(await resp.text());
-      var data = await resp.json();
-      sleepCurrentPin = data.pinnedPath || '';
-      updateSleepPinDisplay();
-      showMessage('Book cover pinned as sleep image!', false);
-    } catch(e) {
-      showMessage('Error: ' + e.message, true);
-    }
-  }
-
-  function clearSleepPin() { pinSleepImage(''); }
-  // ────────────────────────────────────────────────────────────────────
-
-  loadSettings();
-
-
-
-  const MAINTENANCE_ENDPOINTS = {
-    'validate-sleep-images': '/api/maintenance/validate-sleep-images',
-    'clear-cache': '/api/maintenance/clear-cache',
-    'reset-settings': '/api/maintenance/reset-settings',
-    'forget-all-wifi': '/api/wifi/forget-all',
-    'clear-logs': '/api/maintenance/clear-logs',
-    'clear-crashes': '/api/maintenance/clear-crashes'
-  };
-
-  const MAINTENANCE_CONFIRM = {
-    'clear-cache': 'Clear all cached book data? Reading progress will be lost.',
-    'reset-settings': 'Reset all reader settings to defaults? WiFi, recent books, progress, and cache are kept.',
-    'forget-all-wifi': 'Remove all saved WiFi credentials?',
-    'clear-logs': 'Clear the debug log file and in-memory log buffer?',
-    'clear-crashes': 'Delete crash_report.txt and clear panic state?'
-  };
-
-  async function runMaintenanceAction(action) {
-    const endpoint = MAINTENANCE_ENDPOINTS[action];
-    if (!endpoint) return;
-    if (MAINTENANCE_CONFIRM[action] && !await showWebConfirm(MAINTENANCE_CONFIRM[action])) return;
-    try {
-      const resp = await fetch(endpoint, { method: 'POST' });
-      const data = await resp.json().catch(function() { return {}; });
-      if (!resp.ok) throw new Error(data.message || data.error || ('HTTP ' + resp.status));
-      if (data.message) {
-        showMessage(data.message, false);
-      } else if (data.ok) {
-        showMessage('Done', false);
-      } else if (data.removed !== undefined) {
-        showMessage('Removed ' + data.removed + (data.failed ? (', ' + data.failed + ' failed') : ''), false);
-      } else {
-        showMessage('Done', false);
-      }
-      if (action === 'reset-settings') {
-        await loadSettings();
-      }
-    } catch (e) {
-      showMessage('Error: ' + e.message, true);
-    }
-  }
-
-
-</script>
-<!--#include file="shared/web-dialog.inc" -->
+    loadSettings();
+  </script>
 </body>
 </html>
