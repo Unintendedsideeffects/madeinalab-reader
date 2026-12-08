@@ -5,10 +5,15 @@
 #include <Logging.h>
 #include <Memory.h>
 #include <StreamString.h>
+#include <WiFi.h>
 #include <WiFiClient.h>
 #include <WiFiClientSecure.h>
 #include <base64.h>
 #include <esp_http_client.h>
+#ifndef SIMULATOR
+#include <esp_tls.h>
+#include <esp_wifi.h>
+#endif
 #include <strings.h>
 
 #include <cstdlib>
@@ -33,6 +38,68 @@ constexpr int kTlsBufferSize = 1024;
 // Kept below the ~50KB seen during font downloads so it only rejects genuinely
 // starved cases instead of viable ones.
 constexpr uint32_t kMinHeapForTls = HttpDownloader::MIN_HEAP_FOR_HTTPS;
+constexpr uint32_t kFastConnectRetryBackoffMs = 250;
+
+// Keep Wi-Fi modem awake for the duration of an HTTP/HTTPS transfer (matching
+// OtaUpdater, KOReaderSyncActivity, and CrossPointWebServer). Under weak RSSI
+// (-80 dBm) default WIFI_PS_MIN_MODEM drops DNS UDP replies and TCP/TLS
+// handshake packets, causing intermittent 100-500 ms ESP_ERR_HTTP_CONNECT.
+struct WifiNoSleepGuard {
+#ifndef SIMULATOR
+  wifi_ps_type_t prevPs = WIFI_PS_MIN_MODEM;
+  bool changed = false;
+
+  WifiNoSleepGuard() {
+    if (esp_wifi_get_ps(&prevPs) == ESP_OK && prevPs != WIFI_PS_NONE) {
+      if (esp_wifi_set_ps(WIFI_PS_NONE) == ESP_OK) {
+        changed = true;
+      }
+    }
+  }
+
+  ~WifiNoSleepGuard() {
+    if (changed) {
+      esp_wifi_set_ps(prevPs);
+    }
+  }
+#endif
+};
+
+void captureTlsEventError(const esp_http_client_event_t* evt, http_fetch::TransportDiagnostics& diag) {
+#ifndef SIMULATOR
+  if (!evt || !evt->data) {
+    return;
+  }
+  int mbedtlsErr = 0;
+  int certFlags = 0;
+  const esp_err_t tlsErr =
+      esp_tls_get_and_clear_last_error(static_cast<esp_tls_error_handle_t>(evt->data), &mbedtlsErr, &certFlags);
+  // Preserve the first non-zero error: HTTP_EVENT_ERROR fires first with the
+  // real cause, followed by HTTP_EVENT_DISCONNECTED where the cleared handle
+  // reports 0.
+  if (diag.espTlsErr == 0 && tlsErr != ESP_OK) {
+    diag.espTlsErr = static_cast<int>(tlsErr);
+  }
+  if (diag.mbedtlsErr == 0 && mbedtlsErr != 0) {
+    diag.mbedtlsErr = mbedtlsErr;
+  }
+  if (diag.certFlags == 0 && certFlags != 0) {
+    diag.certFlags = certFlags;
+  }
+#else
+  (void)evt;
+  (void)diag;
+#endif
+}
+
+int readClientSockErrno(esp_http_client_handle_t client) {
+#ifndef SIMULATOR
+  return esp_http_client_get_errno(client);
+#else
+  (void)client;
+  return 0;
+#endif
+}
 
 http_fetch::Reason admitHttps(const std::string& url) {
   if (!UrlUtils::isHttpsUrl(url)) {
@@ -207,6 +274,7 @@ struct DownloadContext {
   bool* cancelFlag = nullptr;
   bool writeOk = true;
   bool aborted = false;
+  http_fetch::TransportDiagnostics diag;
   RedirectGuard redirect;
 };
 
@@ -215,6 +283,11 @@ esp_err_t downloadEventHandler(esp_http_client_event_t* evt) {
   if (!ctx) return ESP_OK;
 
   switch (evt->event_id) {
+    case HTTP_EVENT_ERROR:
+    case HTTP_EVENT_DISCONNECTED:
+      captureTlsEventError(evt, ctx->diag);
+      return ESP_OK;
+
     case HTTP_EVENT_ON_HEADER:
       // Only the final 2xx response's length counts, not an intermediate redirect's.
       if (evt->header_key && evt->header_value && strcasecmp(evt->header_key, "Content-Length") == 0) {
@@ -298,6 +371,7 @@ struct FetchContext {
   bool aborted = false;
   size_t expectedBody = 0;
   size_t receivedBody = 0;
+  http_fetch::TransportDiagnostics diag;
   RedirectGuard redirect;
 };
 
@@ -306,6 +380,11 @@ esp_err_t fetchEventHandler(esp_http_client_event_t* evt) {
   if (!ctx) return ESP_OK;
 
   switch (evt->event_id) {
+    case HTTP_EVENT_ERROR:
+    case HTTP_EVENT_DISCONNECTED:
+      captureTlsEventError(evt, ctx->diag);
+      return ESP_OK;
+
     case HTTP_EVENT_ON_HEADER:
       // Only the final 2xx response's length counts, not an intermediate redirect's.
       if (evt->header_key && evt->header_value && strcasecmp(evt->header_key, "Content-Length") == 0) {
@@ -348,18 +427,33 @@ esp_err_t fetchEventHandler(esp_http_client_event_t* evt) {
 void logFetchFailure(const http_fetch::Result& result, bool logFailure, const uint32_t freeHeap,
                      const uint32_t largestBlock) {
   const char* name = http_fetch::reasonName(result.reason);
+  const auto& d = result.diag;
+  const int mbedAbs = d.mbedtlsErr < 0 ? -d.mbedtlsErr : d.mbedtlsErr;
+  const char* mbedSign = d.mbedtlsErr < 0 ? "-" : "";
   if (!logFailure) {
-    LOG_DBG("HTTP", "Fetch failed: %s (status %d, free heap: %u, largest block: %u)", name, result.httpStatus, freeHeap,
-            largestBlock);
+    LOG_DBG("HTTP",
+            "Fetch failed: %s (status %d, err=0x%x, tls=0x%x, mbedtls=%s0x%x, cert=0x%x, errno=%d, rssi=%d, dt=%ums, "
+            "free heap: %u, largest block: %u)",
+            name, result.httpStatus, static_cast<unsigned>(d.transportErr), static_cast<unsigned>(d.espTlsErr),
+            mbedSign, static_cast<unsigned>(mbedAbs), static_cast<unsigned>(d.certFlags), d.sockErrno, d.rssi,
+            static_cast<unsigned>(d.elapsedMs), freeHeap, largestBlock);
     return;
   }
   if (http_fetch::logAsError(result.reason)) {
-    LOG_ERR("HTTP", "Fetch failed: %s (status %d, free heap: %u, largest block: %u)", name, result.httpStatus, freeHeap,
-            largestBlock);
+    LOG_ERR("HTTP",
+            "Fetch failed: %s (status %d, err=0x%x, tls=0x%x, mbedtls=%s0x%x, cert=0x%x, errno=%d, rssi=%d, dt=%ums, "
+            "free heap: %u, largest block: %u)",
+            name, result.httpStatus, static_cast<unsigned>(d.transportErr), static_cast<unsigned>(d.espTlsErr),
+            mbedSign, static_cast<unsigned>(mbedAbs), static_cast<unsigned>(d.certFlags), d.sockErrno, d.rssi,
+            static_cast<unsigned>(d.elapsedMs), freeHeap, largestBlock);
     return;
   }
-  LOG_WRN("HTTP", "Fetch failed: %s (status %d, free heap: %u, largest block: %u)", name, result.httpStatus, freeHeap,
-          largestBlock);
+  LOG_WRN("HTTP",
+          "Fetch failed: %s (status %d, err=0x%x, tls=0x%x, mbedtls=%s0x%x, cert=0x%x, errno=%d, rssi=%d, dt=%ums, "
+          "free heap: %u, largest block: %u)",
+          name, result.httpStatus, static_cast<unsigned>(d.transportErr), static_cast<unsigned>(d.espTlsErr), mbedSign,
+          static_cast<unsigned>(mbedAbs), static_cast<unsigned>(d.certFlags), d.sockErrno, d.rssi,
+          static_cast<unsigned>(d.elapsedMs), freeHeap, largestBlock);
 }
 
 http_fetch::Result espFetch(const std::string& url, FetchContext& ctx, const std::string& username,
@@ -370,50 +464,107 @@ http_fetch::Result espFetch(const std::string& url, FetchContext& ctx, const std
     return http_fetch::Result{admit, -1};
   }
 
-  esp_http_client_config_t config = fillEspHttpGetConfig(url.c_str(), fetchEventHandler, &ctx, 15000);
+  WifiNoSleepGuard wifiNoSleep;
+  const bool isHttps = UrlUtils::isHttpsUrl(url);
 
-  esp_http_client_handle_t client = esp_http_client_init(&config);
-  if (!client) {
-    const http_fetch::Result result{http_fetch::Reason::AllocationFailure, -1};
-    logFetchFailure(result, logFailure, ESP.getFreeHeap(), ESP.getMaxAllocHeap());
+  for (int attempt = 0; attempt < 2; ++attempt) {
+    ctx.writeOk = true;
+    ctx.aborted = false;
+    ctx.expectedBody = 0;
+    ctx.receivedBody = 0;
+    ctx.diag = http_fetch::TransportDiagnostics{};
+    ctx.redirect = RedirectGuard{};
+
+    esp_http_client_config_t config = fillEspHttpGetConfig(url.c_str(), fetchEventHandler, &ctx, 15000);
+
+    esp_http_client_handle_t client = esp_http_client_init(&config);
+    if (!client) {
+      const http_fetch::Result result{http_fetch::Reason::AllocationFailure, -1};
+      logFetchFailure(result, logFailure, ESP.getFreeHeap(), ESP.getMaxAllocHeap());
+      return result;
+    }
+
+    applyCredentials(client, ctx.redirect, url, username, password, extraHeaders, extraHeaderCount);
+
+    if (attempt == 0) {
+      LOG_DBG("HTTP", "Fetching: %s", url.c_str());
+    } else {
+      LOG_WRN("HTTP", "Retrying fetch (attempt 2): %s", url.c_str());
+    }
+
+    const unsigned long startMs = millis();
+    const esp_err_t err = performWithRedirects(client, ctx.redirect);
+    const unsigned long elapsedMs = millis() - startMs;
+    const int status = esp_http_client_get_status_code(client);
+    const bool bodyComplete = esp_http_client_is_complete_data_received(client);
+    ctx.diag.transportErr = static_cast<int>(err);
+    ctx.diag.sockErrno = readClientSockErrno(client);
+    ctx.diag.rssi = WiFi.RSSI();
+    ctx.diag.elapsedMs = static_cast<uint32_t>(elapsedMs);
+    esp_http_client_cleanup(client);
+
+    LOG_DBG("HTTP", "Body: %u bytes (Content-Length %u), complete=%d, err=0x%x",
+            static_cast<unsigned>(ctx.receivedBody), static_cast<unsigned>(ctx.expectedBody), bodyComplete ? 1 : 0,
+            static_cast<unsigned>(err));
+
+    const uint32_t freeHeap = ESP.getFreeHeap();
+    http_fetch::Result result;
+    result.httpStatus = status;
+    result.diag = ctx.diag;
+    result.reason = http_fetch::classify(http_fetch::ClassifyInput{
+        .https = isHttps,
+        .admitted = true,
+        .clientAllocated = true,
+        .transportErr = static_cast<int>(err),
+        .httpStatus = status,
+        .writeOk = ctx.writeOk,
+        .aborted = ctx.aborted,
+        .expectedBody = ctx.expectedBody,
+        .receivedBody = ctx.receivedBody,
+        .bodyComplete = bodyComplete,
+        .freeHeap = freeHeap,
+        .minHeapForTls = kMinHeapForTls,
+        .espTlsErr = ctx.diag.espTlsErr,
+        .mbedtlsErr = ctx.diag.mbedtlsErr,
+        .certFlags = ctx.diag.certFlags,
+    });
+
+    if (result.ok()) {
+      LOG_DBG("HTTP", "Fetch success");
+      return result;
+    }
+
+    const bool retry = http_fetch::shouldRetryFastConnect(http_fetch::ConnectRetryInput{
+        .attempt = attempt,
+        .reason = result.reason,
+        .https = isHttps,
+        .httpStatus = status,
+        .receivedBody = ctx.receivedBody,
+        .espTlsErr = ctx.diag.espTlsErr,
+        .mbedtlsErr = ctx.diag.mbedtlsErr,
+        .certFlags = ctx.diag.certFlags,
+        .elapsedMs = ctx.diag.elapsedMs,
+        .freeHeap = freeHeap,
+        .minHeapForTls = kMinHeapForTls,
+    });
+    if (retry) {
+      const int mbedAbs = ctx.diag.mbedtlsErr < 0 ? -ctx.diag.mbedtlsErr : ctx.diag.mbedtlsErr;
+      const char* mbedSign = ctx.diag.mbedtlsErr < 0 ? "-" : "";
+      LOG_WRN("HTTP",
+              "Fast connect failure (err=0x%x, tls=0x%x, mbedtls=%s0x%x, errno=%d, rssi=%d, dt=%ums, free=%u, "
+              "largest=%u); retrying once",
+              static_cast<unsigned>(ctx.diag.transportErr), static_cast<unsigned>(ctx.diag.espTlsErr), mbedSign,
+              static_cast<unsigned>(mbedAbs), ctx.diag.sockErrno, ctx.diag.rssi,
+              static_cast<unsigned>(ctx.diag.elapsedMs), freeHeap, ESP.getMaxAllocHeap());
+      delay(kFastConnectRetryBackoffMs);
+      continue;
+    }
+
+    logFetchFailure(result, logFailure, freeHeap, ESP.getMaxAllocHeap());
     return result;
   }
 
-  applyCredentials(client, ctx.redirect, url, username, password, extraHeaders, extraHeaderCount);
-
-  LOG_DBG("HTTP", "Fetching: %s", url.c_str());
-
-  const esp_err_t err = performWithRedirects(client, ctx.redirect);
-  const int status = esp_http_client_get_status_code(client);
-  const bool bodyComplete = esp_http_client_is_complete_data_received(client);
-  esp_http_client_cleanup(client);
-  LOG_DBG("HTTP", "Body: %u bytes (Content-Length %u), complete=%d, err=0x%x", static_cast<unsigned>(ctx.receivedBody),
-          static_cast<unsigned>(ctx.expectedBody), bodyComplete ? 1 : 0, static_cast<unsigned>(err));
-
-  http_fetch::Result result;
-  result.httpStatus = status;
-  result.reason = http_fetch::classify(http_fetch::ClassifyInput{
-      .https = UrlUtils::isHttpsUrl(url),
-      .admitted = true,
-      .clientAllocated = true,
-      .transportErr = static_cast<int>(err),
-      .httpStatus = status,
-      .writeOk = ctx.writeOk,
-      .aborted = ctx.aborted,
-      .expectedBody = ctx.expectedBody,
-      .receivedBody = ctx.receivedBody,
-      .bodyComplete = bodyComplete,
-      .freeHeap = ESP.getFreeHeap(),
-      .minHeapForTls = kMinHeapForTls,
-  });
-
-  if (!result.ok()) {
-    logFetchFailure(result, logFailure, ESP.getFreeHeap(), ESP.getMaxAllocHeap());
-    return result;
-  }
-
-  LOG_DBG("HTTP", "Fetch success");
-  return result;
+  return http_fetch::Result{http_fetch::Reason::Unknown, 0};
 }
 }  // namespace
 
@@ -557,7 +708,13 @@ HttpDownloader::DownloadError HttpDownloader::downloadToFile(const std::string& 
 
   applyCredentials(client, ctx.redirect, url, username, password, extraHeaders, extraHeaderCount);
 
+  WifiNoSleepGuard wifiNoSleep;
+  const unsigned long dlStartMs = millis();
   const esp_err_t err = performWithRedirects(client, ctx.redirect);
+  ctx.diag.transportErr = static_cast<int>(err);
+  ctx.diag.sockErrno = readClientSockErrno(client);
+  ctx.diag.rssi = WiFi.RSSI();
+  ctx.diag.elapsedMs = static_cast<uint32_t>(millis() - dlStartMs);
   const int status = esp_http_client_get_status_code(client);
   esp_http_client_cleanup(client);
 
@@ -573,8 +730,14 @@ HttpDownloader::DownloadError HttpDownloader::downloadToFile(const std::string& 
   }
 
   if (err != ESP_OK) {
-    LOG_ERR("HTTP", "Download failed: %s (status %d, free heap: %u, largest block: %u)", esp_err_to_name(err), status,
-            ESP.getFreeHeap(), ESP.getMaxAllocHeap());
+    const int mbedAbs = ctx.diag.mbedtlsErr < 0 ? -ctx.diag.mbedtlsErr : ctx.diag.mbedtlsErr;
+    const char* mbedSign = ctx.diag.mbedtlsErr < 0 ? "-" : "";
+    LOG_ERR("HTTP",
+            "Download failed: %s (status %d, tls=0x%x, mbedtls=%s0x%x, cert=0x%x, errno=%d, rssi=%d, dt=%ums, free "
+            "heap: %u, largest block: %u)",
+            esp_err_to_name(err), status, static_cast<unsigned>(ctx.diag.espTlsErr), mbedSign,
+            static_cast<unsigned>(mbedAbs), static_cast<unsigned>(ctx.diag.certFlags), ctx.diag.sockErrno,
+            ctx.diag.rssi, static_cast<unsigned>(ctx.diag.elapsedMs), ESP.getFreeHeap(), ESP.getMaxAllocHeap());
     SpiBusMutex::Guard guard;
     Storage.remove(partPath.c_str());
     return (err == ESP_ERR_HTTP_EAGAIN) ? TIMEOUT : HTTP_ERROR;

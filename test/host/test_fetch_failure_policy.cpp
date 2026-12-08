@@ -70,3 +70,91 @@ TEST_CASE("client init failure is allocation, not connect") {
   CHECK(classify({.clientAllocated = false, .freeHeap = 40000}) == Reason::AllocationFailure);
   CHECK(classify({.transportErr = kEspErrNoMem, .httpStatus = 0}) == Reason::AllocationFailure);
 }
+
+TEST_CASE("TLS allocation errors classify as allocation failure, not connect") {
+  using namespace http_fetch;
+
+  CHECK(classify({
+            .https = true,
+            .transportErr = kEspErrHttpConnect,
+            .freeHeap = 88000,
+            .minHeapForTls = 38000,
+            .mbedtlsErr = kMbedtlsErrSslAllocFailed,
+        }) == Reason::AllocationFailure);
+
+  CHECK(classify({
+            .https = true,
+            .transportErr = kEspErrHttpConnect,
+            .freeHeap = 88000,
+            .minHeapForTls = 38000,
+            .espTlsErr = kEspErrNoMem,
+        }) == Reason::AllocationFailure);
+
+  CHECK(classify({
+            .https = true,
+            .transportErr = kEspErrHttpConnect,
+            .freeHeap = 88000,
+            .minHeapForTls = 38000,
+            .certFlags = 0x08,
+        }) == Reason::TlsHandshake);
+}
+
+TEST_CASE("fast connect failure retries once and never retries auth, status, cert, OOM, or slow timeouts") {
+  using namespace http_fetch;
+
+  const ConnectRetryInput fastConnect{
+      .attempt = 0,
+      .reason = Reason::Connect,
+      .https = true,
+      .httpStatus = 0,
+      .receivedBody = 0,
+      .espTlsErr = 0x8004,
+      .mbedtlsErr = 0,
+      .certFlags = 0,
+      .elapsedMs = 230,
+      .freeHeap = 88268,
+      .minHeapForTls = 38000,
+  };
+  CHECK(shouldRetryFastConnect(fastConnect));
+
+  // Second attempt must never retry again
+  auto secondAttempt = fastConnect;
+  secondAttempt.attempt = 1;
+  CHECK_FALSE(shouldRetryFastConnect(secondAttempt));
+
+  // Slow timeout (> 3 s) must not retry
+  auto slowTimeout = fastConnect;
+  slowTimeout.elapsedMs = 15000;
+  CHECK_FALSE(shouldRetryFastConnect(slowTimeout));
+
+  // Auth / HTTP status errors must not retry
+  auto authErr = fastConnect;
+  authErr.reason = Reason::Authentication;
+  authErr.httpStatus = 401;
+  CHECK_FALSE(shouldRetryFastConnect(authErr));
+
+  auto http500 = fastConnect;
+  http500.reason = Reason::HttpStatus;
+  http500.httpStatus = 500;
+  CHECK_FALSE(shouldRetryFastConnect(http500));
+
+  // Certificate error must not retry
+  auto certErr = fastConnect;
+  certErr.certFlags = 0x08;
+  CHECK_FALSE(shouldRetryFastConnect(certErr));
+
+  // TLS allocation failure must not retry
+  auto oomErr = fastConnect;
+  oomErr.mbedtlsErr = kMbedtlsErrSslAllocFailed;
+  CHECK_FALSE(shouldRetryFastConnect(oomErr));
+
+  // Low heap must not retry
+  auto lowHeap = fastConnect;
+  lowHeap.freeHeap = 20000;
+  CHECK_FALSE(shouldRetryFastConnect(lowHeap));
+
+  // Partial body already delivered to sink must not retry
+  auto partialBody = fastConnect;
+  partialBody.receivedBody = 512;
+  CHECK_FALSE(shouldRetryFastConnect(partialBody));
+}

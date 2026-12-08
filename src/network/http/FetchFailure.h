@@ -19,9 +19,20 @@ enum class Reason : uint8_t {
   Unknown,
 };
 
+struct TransportDiagnostics {
+  int transportErr = 0;  // esp_err_t from esp_http_client_perform (e.g. 0x7002)
+  int espTlsErr = 0;     // esp_err_t from esp_tls_get_and_clear_last_error (e.g. 0x8001 DNS, 0x8004 TCP)
+  int mbedtlsErr = 0;    // mbedTLS error code (e.g. -0x7F00 SSL_ALLOC_FAILED)
+  int certFlags = 0;     // mbedTLS X.509 verification failure flags
+  int sockErrno = 0;     // lwIP socket errno from esp_http_client_get_errno
+  int rssi = 0;          // WiFi RSSI in dBm (0 if unavailable)
+  uint32_t elapsedMs = 0;
+};
+
 struct Result {
   Reason reason = Reason::Unknown;
   int httpStatus = 0;
+  TransportDiagnostics diag{};
   bool ok() const { return reason == Reason::Ok; }
 };
 
@@ -42,6 +53,9 @@ struct ClassifyInput {
   bool bodyComplete = true;
   uint32_t freeHeap = 0;
   uint32_t minHeapForTls = 38000;
+  int espTlsErr = 0;
+  int mbedtlsErr = 0;
+  int certFlags = 0;
 };
 
 constexpr int kEspOk = 0;
@@ -51,6 +65,58 @@ constexpr int kEspErrHttpMaxRedirect = 0x7001;
 constexpr int kEspErrHttpConnect = 0x7002;
 constexpr int kEspErrHttpConnecting = 0x7006;
 constexpr int kEspErrHttpIncompleteData = 0x700C;
+
+// mbedTLS allocation failure codes (negative in mbedTLS)
+constexpr int kMbedtlsErrSslAllocFailed = -0x7F00;
+constexpr int kMbedtlsErrX509AllocFailed = -0x2880;
+constexpr int kMbedtlsErrPkAllocFailed = -0x3F80;
+constexpr int kMbedtlsErrMpiAllocFailed = -0x0010;
+
+// Fast connect failures (< 3 s) are eligible for a single bounded retry;
+// full 15 s timeouts against a dead/unreachable host must not double the wait.
+constexpr uint32_t kFastConnectRetryMaxElapsedMs = 3000;
+
+constexpr bool isTlsAllocationFailure(const int espTlsErr, const int mbedtlsErr) {
+  return espTlsErr == kEspErrNoMem || mbedtlsErr == kMbedtlsErrSslAllocFailed ||
+         mbedtlsErr == kMbedtlsErrX509AllocFailed || mbedtlsErr == kMbedtlsErrPkAllocFailed ||
+         mbedtlsErr == kMbedtlsErrMpiAllocFailed;
+}
+
+struct ConnectRetryInput {
+  int attempt = 0;
+  Reason reason = Reason::Unknown;
+  bool https = false;
+  int httpStatus = 0;
+  size_t receivedBody = 0;
+  int espTlsErr = 0;
+  int mbedtlsErr = 0;
+  int certFlags = 0;
+  uint32_t elapsedMs = 0;
+  uint32_t freeHeap = 0;
+  uint32_t minHeapForTls = 38000;
+};
+
+// Bounded single retry safety net for fast transient connect failures (e.g.
+// dropped DNS/TCP packet on weak Wi-Fi). Never retries HTTP status/auth errors,
+// certificate failures, TLS OOM, low memory, mid-stream drops, or slow timeouts.
+constexpr bool shouldRetryFastConnect(const ConnectRetryInput& in) {
+  if (in.attempt != 0) {
+    return false;
+  }
+  if (in.reason != Reason::Connect) {
+    return false;
+  }
+  if (in.httpStatus != 0 || in.receivedBody != 0) {
+    return false;
+  }
+  if (in.certFlags != 0 || isTlsAllocationFailure(in.espTlsErr, in.mbedtlsErr)) {
+    return false;
+  }
+  if (in.https && in.freeHeap < in.minHeapForTls) {
+    return false;
+  }
+  return in.elapsedMs <= kFastConnectRetryMaxElapsedMs;
+}
 
 constexpr const char* reasonName(const Reason reason) {
   switch (reason) {
@@ -115,12 +181,15 @@ constexpr Reason classify(const ClassifyInput& input) {
   if (input.httpStatus == 401 || input.httpStatus == 403) {
     return Reason::Authentication;
   }
-  if (input.transportErr == kEspErrNoMem) {
+  if (input.transportErr == kEspErrNoMem || isTlsAllocationFailure(input.espTlsErr, input.mbedtlsErr)) {
     return Reason::AllocationFailure;
   }
   if (input.transportErr != kEspOk) {
     if (input.https && input.freeHeap < input.minHeapForTls) {
       return Reason::LowMemory;
+    }
+    if (input.certFlags != 0) {
+      return Reason::TlsHandshake;
     }
     if (input.transportErr == kEspErrHttpIncompleteData) {
       return Reason::IncompleteBody;
