@@ -1176,7 +1176,9 @@ paths:
                   type: string
                 sleep_enabled:
                   type: boolean
-                  default: true
+                  description: >-
+                    Optional. Omit to leave the sleep screen unchanged. Only a value that
+                    differs from the current state switches the sleep mode to or from TRMNL.
                 timed_refresh_interval:
                   type: integer
                   description: >-
@@ -1230,6 +1232,41 @@ paths:
           $ref: '#/components/responses/BadRequestText'
         '409':
           $ref: '#/components/responses/ConflictText'
+  /api/terminus/sleep:
+    post:
+      tags: [sleep]
+      operationId: setTerminusSleep
+      summary: Use (or stop using) TRMNL as the sleep screen
+      description: >-
+        Explicit switch for the sleep mode. Enabling sets Sleep style to Unified and the
+        mode to TRMNL; disabling replaces TRMNL with Dark wherever it is selected.
+      x-crosspoint-feature-gates: [terminus_sleep]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled:
+                  type: boolean
+      responses:
+        200:
+          description: Sleep mode updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  sleep_enabled:
+                    type: boolean
+                  message:
+                    type: string
+        400:
+          $ref: #/components/responses/BadRequestText
   /api/terminus/clear:
     post:
       tags: [sleep]

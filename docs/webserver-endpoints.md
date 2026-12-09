@@ -90,6 +90,7 @@ the IP address shown on the device screen.
 | `GET` | `/health` | Web server health check endpoint |
 | `GET` | `/plugins/anki` | Anki flashcards web plugin page |
 | `GET` | `/plugins/terminus` | Terminus sleep screen web plugin page |
+| `POST` | `/api/terminus/sleep` | Use or stop using TRMNL as the sleep screen |
 | `GET` | `/plugins/pokemon-party` | Pokémon party web plugin page |
 | `GET` | `/plugins/pokemon-wallpaper` | Pokémon wallpaper web plugin page |
 | `GET` | `/plugins/wallpaper` | Web wallpaper plugin page |
@@ -1090,7 +1091,9 @@ curl http://crosspoint.local/api/terminus/status
 
 ### POST `/api/terminus/save` - Save Terminus Configuration
 
-Saves API credentials and base URL for Terminus sleep screen fetching.
+Saves API credentials and base URL for Terminus sleep screen fetching. Saving never changes the
+sleep screen by itself: `sleep_enabled` is optional, and only a value that differs from the current
+state switches the sleep mode to or from TRMNL. The response `message` says whether it changed.
 
 **Request:**
 ```bash
@@ -1114,6 +1117,17 @@ curl -X POST http://crosspoint.local/api/terminus/test
   "status": "ok",
   "message": "Image fetched and pinned"
 }
+```
+
+---
+
+### POST `/api/terminus/sleep` - Use TRMNL as the Sleep Screen
+
+Explicitly switches the sleep mode. `{"enabled": true}` sets Sleep style to Unified and the mode to
+TRMNL (requires saved credentials); `{"enabled": false}` replaces TRMNL with Dark wherever it is selected.
+
+```bash
+curl -X POST -H "Content-Type: application/json" -d '{"enabled":true}' http://crosspoint.local/api/terminus/sleep
 ```
 
 ---

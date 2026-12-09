@@ -470,7 +470,10 @@ inline void buildSleepModeOptions(std::vector<StrId>& ids, std::vector<uint8_t>&
   optionFeatureKeys.push_back("todo_planner");
 #endif
 #if ENABLE_TERMINUS_SLEEP
-  if (core::FeatureModules::hasCapability(core::Capability::TerminusSleep) && TERMINUS_STORE.hasCredentials()) {
+  // Also list TRMNL while it is the stored mode, so the menu never shows another mode
+  // (index 0, Dark) when TRMNL is what will actually be drawn.
+  if (core::FeatureModules::hasCapability(core::Capability::TerminusSleep) &&
+      (TERMINUS_STORE.hasCredentials() || CrossPointSettings::sleepModeActive(M::TERMINUS_SLEEP))) {
     ids.push_back(StrId::STR_TERMINUS);
     vals.push_back(M::TERMINUS_SLEEP);
     optionFeatureKeys.push_back("terminus_sleep");

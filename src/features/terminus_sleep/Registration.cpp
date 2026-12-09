@@ -705,6 +705,23 @@ void handleTerminusStatus(WebServer* server) {
   server->send(200, "application/json", out.c_str());
 }
 
+// The sleep screen has one source of truth: the sleep mode in Settings. These helpers are the
+// only places the Terminus feature changes it, and only on an explicit request.
+static void disableTerminusSleep() {
+  if (SETTINGS.sleepScreen == CrossPointSettings::TERMINUS_SLEEP) SETTINGS.sleepScreen = CrossPointSettings::DARK;
+  if (SETTINGS.sleepScreenReader == CrossPointSettings::TERMINUS_SLEEP)
+    SETTINGS.sleepScreenReader = CrossPointSettings::DARK;
+  if (SETTINGS.sleepScreenHome == CrossPointSettings::TERMINUS_SLEEP)
+    SETTINGS.sleepScreenHome = CrossPointSettings::DARK;
+  SETTINGS.terminusSleepEnabled = 0;
+}
+
+static void enableTerminusSleep() {
+  SETTINGS.sleepScreenSplit = CrossPointSettings::SLEEP_SPLIT_UNIFIED;
+  SETTINGS.sleepScreen = CrossPointSettings::TERMINUS_SLEEP;
+  SETTINGS.terminusSleepEnabled = 1;
+}
+
 void handleTerminusSave(WebServer* server) {
   if (fetchTaskRunning) {
     server->send(409, "application/json", "{\"error\":\"fetch in progress; retry after it completes\"}");
@@ -741,22 +758,19 @@ void handleTerminusSave(WebServer* server) {
     server->send(400, "application/json", "{\"error\":\"invalid timed_refresh_interval\"}");
     return;
   }
-  const bool sleepEnabled = doc["sleep_enabled"] | true;
+  // Saving credentials never changes the sleep screen by itself. Only an explicit
+  // sleep_enabled that differs from the current state does (the app sends its toggle).
+  const bool wasActive = CrossPointSettings::sleepModeActive(CrossPointSettings::TERMINUS_SLEEP);
+  const bool sleepEnabled = doc["sleep_enabled"].isNull() ? wasActive : (doc["sleep_enabled"] | false);
 
   TERMINUS_STORE.setApiKey(apiKey);
   TERMINUS_STORE.setDeviceId(deviceId);
   TERMINUS_STORE.setDeviceModel(model[0] == '\0' ? "xteink_x4" : model);
   TERMINUS_STORE.setBaseUrl(baseUrl);
-  SETTINGS.terminusSleepEnabled = sleepEnabled ? 1 : 0;  // Legacy serialized mirror.
-  if (sleepEnabled) {
-    SETTINGS.sleepScreenSplit = CrossPointSettings::SLEEP_SPLIT_UNIFIED;
-    SETTINGS.sleepScreen = CrossPointSettings::TERMINUS_SLEEP;
-  } else {
-    if (SETTINGS.sleepScreen == CrossPointSettings::TERMINUS_SLEEP) SETTINGS.sleepScreen = CrossPointSettings::DARK;
-    if (SETTINGS.sleepScreenReader == CrossPointSettings::TERMINUS_SLEEP)
-      SETTINGS.sleepScreenReader = CrossPointSettings::DARK;
-    if (SETTINGS.sleepScreenHome == CrossPointSettings::TERMINUS_SLEEP)
-      SETTINGS.sleepScreenHome = CrossPointSettings::DARK;
+  if (sleepEnabled && !wasActive) {
+    enableTerminusSleep();
+  } else if (!sleepEnabled && wasActive) {
+    disableTerminusSleep();
   }
   SETTINGS.timedSleepRefreshInterval = static_cast<uint8_t>(timedRefreshInterval);
 
@@ -770,9 +784,54 @@ void handleTerminusSave(WebServer* server) {
     return;
   }
   forcedFetchRequested = sleepEnabled;
+  const char* message = "Terminus setup saved. The sleep screen is unchanged.";
+  if (sleepEnabled && !wasActive) {
+    message = "Terminus setup saved. The sleep screen is now TRMNL; fetch scheduled.";
+  } else if (!sleepEnabled && wasActive) {
+    message = "Terminus setup saved. The sleep screen is no longer TRMNL (now Dark).";
+  } else if (sleepEnabled) {
+    message = "Terminus setup saved; fetch scheduled.";
+  }
+  JsonDocument out;
+  out["status"] = "ok";
+  out["message"] = message;
+  out["sleep_enabled"] = sleepEnabled;
+  std::string body;
+  serializeJson(out, body);
+  server->send(200, "application/json", body.c_str());
+}
+
+// Explicit "use TRMNL as the sleep screen" switch, so the web page never changes
+// the sleep mode as a side effect of saving credentials.
+void handleTerminusSleep(WebServer* server) {
+  JsonDocument doc;
+  if (!server->hasArg("plain") || deserializeJson(doc, server->arg("plain")) || doc["enabled"].isNull()) {
+    server->send(400, "application/json", "{\"error\":\"expected {\\\"enabled\\\": true|false}\"}");
+    return;
+  }
+  const bool enable = doc["enabled"] | false;
+  if (enable && !TERMINUS_STORE.hasCredentials()) {
+    server->send(400, "application/json", "{\"error\":\"save Terminus credentials first\"}");
+    return;
+  }
+  bool saved = false;
+  {
+    SpiBusMutex::Guard guard;
+    if (enable) {
+      enableTerminusSleep();
+    } else {
+      disableTerminusSleep();
+    }
+    saved = SETTINGS.saveToFile();
+  }
+  if (!saved) {
+    server->send(500, "application/json", "{\"error\":\"failed to save the sleep screen setting\"}");
+    return;
+  }
+  forcedFetchRequested = enable;
   server->send(200, "application/json",
-               sleepEnabled ? "{\"status\":\"ok\",\"message\":\"Terminus setup saved; fetch scheduled\"}"
-                            : "{\"status\":\"ok\",\"message\":\"Terminus setup saved\"}");
+               enable ? "{\"status\":\"ok\",\"sleep_enabled\":true,\"message\":\"The sleep screen is now TRMNL.\"}"
+                      : "{\"status\":\"ok\",\"sleep_enabled\":false,\"message\":\"The sleep screen is now Dark.\"}");
 }
 
 void handleTerminusTest(WebServer* server) {
@@ -801,12 +860,7 @@ void handleTerminusClear(WebServer* server) {
   {
     SpiBusMutex::Guard guard;
     TERMINUS_STORE.clear();
-    SETTINGS.terminusSleepEnabled = 0;
-    if (SETTINGS.sleepScreen == CrossPointSettings::TERMINUS_SLEEP) SETTINGS.sleepScreen = CrossPointSettings::DARK;
-    if (SETTINGS.sleepScreenReader == CrossPointSettings::TERMINUS_SLEEP)
-      SETTINGS.sleepScreenReader = CrossPointSettings::DARK;
-    if (SETTINGS.sleepScreenHome == CrossPointSettings::TERMINUS_SLEEP)
-      SETTINGS.sleepScreenHome = CrossPointSettings::DARK;
+    disableTerminusSleep();
     forcedFetchRequested = false;
     saved = SETTINGS.saveToFile();
   }
@@ -823,6 +877,7 @@ const core::WebRouteSpec kTerminusRoutes[] = {
     {"/api/terminus/save", HTTP_POST, handleTerminusSave, nullptr},
     {"/api/terminus/test", HTTP_POST, handleTerminusTest, nullptr},
     {"/api/terminus/clear", HTTP_POST, handleTerminusClear, nullptr},
+    {"/api/terminus/sleep", HTTP_POST, handleTerminusSleep, nullptr},
 };
 
 }  // namespace

@@ -45,6 +45,16 @@
       <div id="status-detail" class="status-detail"></div>
     </section>
 
+    <section class="sheet" id="sleep-sheet">
+      <h2>Sleep Screen</h2>
+      <p class="sheet-desc" id="sleep-state">Loading...</p>
+      <div class="actions">
+        <button type="button" class="btn btn-primary" id="sleep-toggle" onclick="toggleSleep()" disabled>Use TRMNL as sleep screen</button>
+        <a class="btn" href="/settings">Sleep settings</a>
+      </div>
+      <div class="result" id="sleep-result" role="status"></div>
+    </section>
+
     <section class="sheet">
       <h2>Credentials</h2>
       <p class="sheet-desc">Enter your Terminus API credentials from <a href="https://terminus.trmnl.com" target="_blank" rel="noopener">terminus.trmnl.com</a> or your self-hosted BYOS server.</p>
@@ -70,7 +80,6 @@
         <input type="text" id="base_url" placeholder="https://trmnl.com (leave blank for default)" />
         <p class="hint">Leave blank for Terminus cloud, or enter your BYOS server URL.</p>
       </div>
-      <label class="chk-row"><input type="checkbox" id="sleep_enabled" checked /> Enable Terminus sleep screen</label>
       <div class="field-stack">
         <label for="timed_refresh_interval">Refresh while asleep on USB power</label>
         <select id="timed_refresh_interval">
@@ -130,7 +139,19 @@
         if (d.base_url && d.base_url !== 'https://trmnl.com') {
           document.getElementById('base_url').value = d.base_url;
         }
-        document.getElementById('sleep_enabled').checked = Boolean(d.sleep_enabled);
+        sleepActive = Boolean(d.sleep_enabled);
+        const st = document.getElementById('sleep-state');
+        const tg = document.getElementById('sleep-toggle');
+        if (!d.configured) {
+          st.textContent = 'Save credentials above, then choose TRMNL as the sleep screen.';
+          tg.disabled = true;
+        } else if (sleepActive) {
+          st.textContent = 'TRMNL is the sleep screen. The dashboard is fetched before sleeping and pinned.';
+          tg.disabled = false; tg.textContent = 'Stop using TRMNL';
+        } else {
+          st.textContent = 'TRMNL is not the sleep screen. The device uses the mode chosen in Settings → Sleep.';
+          tg.disabled = false; tg.textContent = 'Use TRMNL as sleep screen';
+        }
         document.getElementById('timed_refresh_interval').value = String(d.timed_refresh_interval ?? 6);
       } catch (e) {
         document.getElementById('status-badge').textContent = 'Error loading status';
@@ -144,13 +165,26 @@
       el.style.display = 'block';
     }
 
+    let sleepActive = false;
+    async function toggleSleep() {
+      try {
+        const r = await fetch('/api/terminus/sleep', {
+          method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ enabled: !sleepActive })
+        });
+        const d = await r.json();
+        showResult('sleep-result', r.ok, r.ok ? d.message : 'Error: ' + (d.error || r.status));
+        loadStatus();
+      } catch (e) {
+        showResult('sleep-result', false, 'Network error.');
+      }
+    }
+
     async function saveCredentials() {
       const body = {
         api_key: document.getElementById('api_key').value.trim(),
         device_id: document.getElementById('device_id').value.trim(),
         device_model: document.getElementById('device_model').value,
         base_url: document.getElementById('base_url').value.trim() || 'https://trmnl.com',
-        sleep_enabled: document.getElementById('sleep_enabled').checked,
         timed_refresh_interval: Number(document.getElementById('timed_refresh_interval').value),
       };
       if (!body.api_key || !body.device_id) {
