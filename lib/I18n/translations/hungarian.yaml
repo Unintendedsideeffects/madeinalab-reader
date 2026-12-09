@@ -2,7 +2,7 @@ _language_name: "Magyar"
 _language_code: "HU"
 _order: "19"
 
-STR_CROSSPOINT: "CrossPoint"
+STR_CROSSPOINT: "MADEINALAB"
 STR_BOOTING: "INDÍTÁS"
 STR_FILE_TRANSFER: "Fájlátvitel"
 STR_SETTINGS_TITLE: "Beállítások"

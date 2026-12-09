@@ -2,7 +2,7 @@ _language_name: "Dansk"
 _language_code: "DA"
 _order: "15"
 
-STR_CROSSPOINT: "CrossPoint"
+STR_CROSSPOINT: "MADEINALAB"
 STR_BOOTING: "STARTER"
 STR_FILE_TRANSFER: "Filoverførelse"
 STR_SETTINGS_TITLE: "Indstillinger"

@@ -892,9 +892,13 @@ void MadeInALabTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, cons
   const int heroH = hasShelf ? std::max(160, usableH - shelfH - shelfGap) : std::min(usableH, 320);
 
   const Rect heroRect{cardX, body.y + topGap, cardW, heroH};
-  const int heroCoverH = std::max(100, heroRect.height - 24);
-  const int heroCoverW = std::min(cardW * 38 / 100, heroCoverH * 2 / 3);
-  const Rect heroWell{heroRect.x + 12, heroRect.y + (heroRect.height - heroCoverH) / 2, heroCoverW, heroCoverH};
+  // heroCol is the full-height left column; the cover well inside it keeps a 2:3 book shape
+  // (centred vertically) so the frame hugs the art instead of leaving an empty box.
+  const int heroColH = std::max(100, heroRect.height - 24);
+  const Rect heroCol{heroRect.x + 12, heroRect.y + (heroRect.height - heroColH) / 2, 0, heroColH};
+  const int heroCoverW = std::min(cardW * 38 / 100, heroColH * 2 / 3);
+  const int heroCoverH = std::min(heroColH, heroCoverW * 3 / 2);
+  const Rect heroWell{heroCol.x, heroCol.y + (heroColH - heroCoverH) / 2, heroCoverW, heroCoverH};
 
   constexpr int shelfSlots = 3;
   constexpr int colGap = 12;
@@ -953,7 +957,7 @@ void MadeInALabTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, cons
   // Right editorial metadata column
   const int metaX = heroWell.x + heroWell.width + 16;
   const int metaW = std::max(40, heroRect.x + heroRect.width - metaX - 14);
-  int metaY = heroWell.y;
+  int metaY = heroCol.y;
 
   // Index stamp: "01 / 04" (inverted black chip when focused, crisp ruled tag when unfocused)
   char indexStamp[16];
@@ -977,7 +981,7 @@ void MadeInALabTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, cons
   const int progressReserve = 34;
   const int authorReserve = recentBooks[0].author.empty() ? 0 : (renderer.getLineHeight(UI_10_FONT_ID) + 16);
   const int maxTitleH =
-      std::max(heroTitleLineH, (heroWell.y + heroWell.height) - metaY - progressReserve - authorReserve);
+      std::max(heroTitleLineH, (heroCol.y + heroCol.height) - metaY - progressReserve - authorReserve);
   const int maxTitleLines = std::max(1, std::min(3, maxTitleH / (heroTitleLineH + 2)));
   const auto heroLines =
       wrapTextLines(renderer, UI_12_FONT_ID, EpdFontFamily::BOLD, recentBooks[0].title, metaW, maxTitleLines);
@@ -987,7 +991,7 @@ void MadeInALabTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, cons
   }
 
   // Short structural rule + author
-  if (!recentBooks[0].author.empty() && metaY + 12 < heroWell.y + heroWell.height - 20) {
+  if (!recentBooks[0].author.empty() && metaY + 12 < heroCol.y + heroCol.height - 20) {
     metaY += 6;
     renderer.fillRect(metaX, metaY, 24, 2, true);
     metaY += 8;
@@ -997,7 +1001,7 @@ void MadeInALabTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, cons
   }
 
   // Bottom reading progress gauge inside Hero Card
-  const int gaugeBottomY = heroWell.y + heroWell.height - 8;
+  const int gaugeBottomY = heroCol.y + heroCol.height - 8;
   if (progressPercent >= 0.0f) {
     const int pct = std::max(0, std::min(100, static_cast<int>(std::lround(progressPercent))));
     char pctBuf[8];

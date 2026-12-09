@@ -2,7 +2,7 @@ _language_name: "Čeština"
 _language_code: "CZECH"
 _order: "4"
 
-STR_CROSSPOINT: "CrossPoint"
+STR_CROSSPOINT: "MADEINALAB"
 STR_BOOTING: "SPUŠTĚNÍ"
 STR_FILE_TRANSFER: "Přenos souborů"
 STR_SETTINGS_TITLE: "Nastavení"

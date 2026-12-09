@@ -2,7 +2,7 @@ _language_name: "Nederlands"
 _language_code: "NL"
 _order: "16"
 
-STR_CROSSPOINT: "CrossPoint"
+STR_CROSSPOINT: "MADEINALAB"
 STR_BOOTING: "OPSTARTEN"
 STR_FILE_TRANSFER: "Bestandsoverdracht"
 STR_SETTINGS_TITLE: "Instellingen"

@@ -24,7 +24,8 @@ constexpr ThemeMetrics values = {
     .scrollBarWidth = 4,
     .scrollBarRightOffset = 6,
     .homeTopPadding = 0,
-    .homeCoverHeight = 200,
+    // Baked thumbnail height: at least the tallest cover well, because drawBitmap only scales down.
+    .homeCoverHeight = 320,
     .homeCoverTileHeight = 456,
     .homeRecentBooksCount = 4,
     .homeContinueReadingInMenu = false,

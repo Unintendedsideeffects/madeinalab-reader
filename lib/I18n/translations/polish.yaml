@@ -2,7 +2,7 @@ _language_name: "Polski"
 _language_code: "PL"
 _order: "13"
 
-STR_CROSSPOINT: "CrossPoint"
+STR_CROSSPOINT: "MADEINALAB"
 STR_BOOTING: "Bootowanie"
 STR_FILE_TRANSFER: "Transfer plików"
 STR_SETTINGS_TITLE: "Ustawienia"
