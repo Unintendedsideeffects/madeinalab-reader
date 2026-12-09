@@ -265,7 +265,8 @@ bool drawCoverBitmap(const GfxRenderer& renderer, const std::string& coverBmpPat
       const float ratio = imgW / imgH;
       const float wellRatio = static_cast<float>(well.width) / static_cast<float>(well.height);
       const float cropX = std::max(0.0f, 1.0f - (wellRatio / ratio));
-      renderer.drawBitmap(bitmap, well.x, well.y, well.width, well.height, cropX);
+      const float cropY = std::max(0.0f, 1.0f - (ratio / wellRatio));
+      renderer.drawBitmap(bitmap, well.x, well.y, well.width, well.height, cropX, cropY);
       drawn = true;
     }
   }
@@ -956,15 +957,16 @@ void MadeInALabTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, cons
   const int usableH = std::max(140, body.height - topGap - 4);
   const int heroH = std::max(160, usableH - shelfH - shelfGap);
   const Rect heroRect{cardX, body.y + topGap, cardW, heroH};
-  // heroCol is the full-height left column; the cover well inside it keeps a 2:3 book shape
-  // (centred vertically). Wells must stay within homeCoverHeight: drawBitmap only scales down.
-  const int heroColH = std::max(100, heroRect.height - 28);
-  const Rect heroCol{heroRect.x + 14, heroRect.y + 12, 0, heroColH};
-  const int heroCoverW = std::min(cardW / 2, heroColH * 2 / 3);
-  const int heroCoverH = std::min(heroColH, heroCoverW * 3 / 2);
-  const Rect heroWell{heroCol.x, heroCol.y + (heroColH - heroCoverH) / 2, heroCoverW, heroCoverH};
+  // No card around the hero: the cover is the object and carries the selection, and the
+  // text column sits right against it. The well keeps a 2:3 book shape and must stay within
+  // homeCoverHeight (drawBitmap only scales down).
+  const int heroCoverMaxH = std::max(100, heroH - kShadow);
+  const int heroCoverW = std::min(cardW * 60 / 100, heroCoverMaxH * 2 / 3);
+  const int heroCoverH = std::min(heroCoverMaxH, heroCoverW * 3 / 2);
+  const Rect heroWell{cardX, heroRect.y, heroCoverW, heroCoverH};
+  const Rect heroCol{cardX, heroRect.y, 0, heroCoverH};  // text column spans the cover height
 
-  const int shelfY = heroRect.y + heroRect.height + shelfGap;
+  const int shelfY = heroRect.y + heroCoverH + kShadow + shelfGap;
   const auto shelfWell = [&](const int i) {
     const int sx = cardX + (i - 1) * (slotW + colGap);
     return Rect{sx + (slotW - shelfCoverW - kShadow) / 2, shelfY, shelfCoverW, shelfCoverH};
@@ -991,18 +993,13 @@ void MadeInALabTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, cons
     coverRendered = coverBufferStored;
   }
 
-  // --- Hero card (Book 0) ---
+  // --- Hero (Book 0) ---
   const bool heroSelected = (selectorIndex == 0);
-  if (heroSelected) {
-    renderer.drawRect(heroRect.x, heroRect.y, heroRect.width, heroRect.height, 3, true);
-  } else {
-    renderer.drawRect(heroRect.x, heroRect.y, heroRect.width, heroRect.height, true);
-  }
-  drawCoverChrome(renderer, heroWell, false, kShadow);
+  drawCoverChrome(renderer, heroWell, heroSelected, kShadow);
 
   // Right editorial metadata column
-  const int metaX = heroWell.x + heroWell.width + kShadow + 14;
-  const int metaW = std::max(40, heroRect.x + heroRect.width - metaX - 14);
+  const int metaX = heroWell.x + heroWell.width + kShadow + 12;
+  const int metaW = std::max(40, heroRect.x + heroRect.width - metaX);
   int metaY = heroCol.y;
 
   // Index stamp: "01 / 04" (inverted black chip when focused, crisp ruled tag when unfocused)
@@ -1051,7 +1048,7 @@ void MadeInALabTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, cons
   }
 
   // Bottom reading progress gauge inside Hero Card
-  const int gaugeBottomY = heroCol.y + heroCol.height - 8;
+  const int gaugeBottomY = heroCol.y + heroCol.height - 1;
   if (progressPercent >= 0.0f) {
     const int pct = std::max(0, std::min(100, static_cast<int>(std::lround(progressPercent))));
     char pctBuf[8];
