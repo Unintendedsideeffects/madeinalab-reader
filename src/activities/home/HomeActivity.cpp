@@ -1778,7 +1778,11 @@ void HomeActivity::onAssignPokemonOpen() {
 }
 
 void HomeActivity::runPartySpritesSync() {
-  if (isPokemonPartyHomeMode() && !recentBooks.empty()) {
+  // The flagship theme badges each cover with its Pokémon, so it needs the sprites too.
+  const bool wantsSprites =
+      isPokemonPartyHomeMode() || (SETTINGS.uiTheme == CrossPointSettings::MADEINALAB &&
+                                   core::FeatureModules::hasCapability(core::Capability::PokemonParty));
+  if (wantsSprites && !recentBooks.empty()) {
     PokemonPartyTheme::invalidateCache();
     std::vector<RecentBook> deviceBooks;
     deviceBooks.reserve(recentBooks.size());
