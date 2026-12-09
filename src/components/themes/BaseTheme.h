@@ -27,6 +27,9 @@ enum class HomeNavigationMode : uint8_t {
   CoverMenu,
   CoverGridDualFocus,
   CarouselUnified,
+  // One centred-cover carousel above a vertical menu: Left/Right always turn the carousel,
+  // Up/Down always move in the menu, Confirm acts on whichever was moved last.
+  CoverCarouselAxisSplit,
 };
 
 struct ThemeMetrics {

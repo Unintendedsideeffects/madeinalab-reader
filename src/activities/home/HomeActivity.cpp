@@ -38,6 +38,7 @@
 #include "OpdsServerStore.h"
 #include "SpiBusMutex.h"
 #include "activities/browser/OpdsBookBrowserActivity.h"
+#include "activities/util/ListPickerActivity.h"
 #if ENABLE_BOOKS_TAB_UI
 #include "activities/books/BooksTabActivity.h"
 #endif
@@ -47,6 +48,7 @@
 #include "activities/util/ExtrasActivity.h"
 #include "components/ScreenComponents.h"
 #include "components/UITheme.h"
+#include "components/themes/HomeCarouselSelector.h"
 #include "components/themes/lyra/LyraCarouselTheme.h"
 #include "core/features/FeatureModules.h"
 #include "core/registries/HeapReclaimRegistry.h"
@@ -70,6 +72,8 @@ bool homeUsesDualSizeCoverThumbs() { return homeMetrics().homeUsesDualSizeCoverT
 bool homeIsCarouselNav() { return homeMetrics().homeNavigationMode == HomeNavigationMode::CarouselUnified; }
 
 bool homeIsGridNav() { return homeMetrics().homeNavigationMode == HomeNavigationMode::CoverGridDualFocus; }
+
+bool homeIsAxisCarouselNav() { return homeMetrics().homeNavigationMode == HomeNavigationMode::CoverCarouselAxisSplit; }
 
 void getCarouselThumbSizes(int& centerW, int& centerH, int& sideW, int& sideH) {
   const ThemeMetrics& metrics = homeMetrics();
@@ -257,12 +261,12 @@ void HomeActivity::populateMenuModel() {
 
   // Grid (Made in a Lab / Pokémon party): cover grid handles books; the button row
   // holds the actions. Composition matches what the grid actually renders.
-  if (homeIsGridNav()) {
+  if (homeIsGridNav() || homeIsAxisCarouselNav()) {
 #if ENABLE_BOOKS_TAB_UI
     menuModel.push_back(HomeMenuId::BooksTab);  // unified Library (Recent|Files|OPDS|Settings)
 #else
+    // One Books entry: OPDS catalogs are a submenu of it (onMyLibraryOpen), not siblings.
     menuModel.push_back(HomeMenuId::MyLibrary);
-    if (library) menuModel.push_back(HomeMenuId::Library);
 #endif
     if (extras) menuModel.push_back(HomeMenuId::Extras);
     menuModel.push_back(HomeMenuId::FileTransfer);
@@ -1188,6 +1192,34 @@ void HomeActivity::loop() {
     // inButtonGrid is the single focus flag shared by nav, Confirm, and render;
     // bookCount == 0 forces menu focus so themes that don't start-in-menu when
     // empty are still navigable. (Carousel keeps its own linear-selector path.)
+    if (homeIsAxisCarouselNav()) {
+      const int bookCount = static_cast<int>(recentBooks.size());
+      if ((leftPressed || rightPressed) && bookCount > 0) {
+        // Horizontal ALWAYS turns the carousel, wherever the focus was.
+        selectedBookIndex = std::min(std::max(selectedBookIndex, 0), bookCount - 1);
+        selectedBookIndex = (selectedBookIndex + (rightPressed ? 1 : bookCount - 1)) % bookCount;
+        inButtonGrid = false;
+        coverRendered = false;  // new centre book: the cover snapshot is stale
+        requestUpdate();
+      } else if ((upPressed || downPressed) && menuItemCount > 0) {
+        // Vertical ALWAYS moves in the menu. The first press lands on the top (Down) or
+        // bottom (Up) item; after that it steps, clamped at the ends.
+        if (!inButtonGrid) {
+          inButtonGrid = true;
+          selectedMenuIndex = downPressed ? 0 : menuItemCount - 1;
+        } else if (downPressed && selectedMenuIndex < menuItemCount - 1) {
+          selectedMenuIndex++;
+        } else if (upPressed && selectedMenuIndex > 0) {
+          selectedMenuIndex--;
+        }
+        requestUpdate();
+      } else if (inButtonGrid && bookCount > 0 && mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+        inButtonGrid = false;  // Back hands focus back to the carousel
+        requestUpdate();
+      }
+      return;
+    }
+
     if (!carouselNav) {
       const ThemeMetrics& navMetrics = homeMetrics();
       const int coverCols = navMetrics.homeCoverGridColumns;
@@ -1377,6 +1409,7 @@ void HomeActivity::render(RenderLock&&) {
   const bool mediaPickerEnabled = core::FeatureModules::hasCapability(core::Capability::HomeMediaPicker);
   if (mediaPickerEnabled) {
     const bool gridNav = homeIsGridNav();
+    const bool axisNav = homeIsAxisCarouselNav();
     const bool carouselNav = homeIsCarouselNav();
     // Grid and CoverMenu split into cover + menu with inButtonGrid focus.
     // Carousel uses unified selectorIndex for both regions in nav and render.
@@ -1385,7 +1418,9 @@ void HomeActivity::render(RenderLock&&) {
     // always sits on the region Confirm will act on (no books => menu focused).
     const bool menuFocused = inButtonGrid || recentBooks.empty();
     const int bookCountRender = static_cast<int>(recentBooks.size());
-    const int coverSelector = carouselNav ? selectorIndex : (regionFocusNav && menuFocused ? -1 : selectedBookIndex);
+    const int coverSelector = carouselNav ? selectorIndex
+                              : axisNav   ? home_carousel::selector(selectedBookIndex, !menuFocused)
+                                          : (regionFocusNav && menuFocused ? -1 : selectedBookIndex);
     const int menuSelector = carouselNav ? (selectorIndex >= bookCountRender ? selectorIndex - bookCountRender : -1)
                                          : (regionFocusNav && !menuFocused ? -1 : selectedMenuIndex);
     const int singleRowH = metrics.homeCoverTileHeight / metrics.homeCoverGridRows;
@@ -1397,7 +1432,12 @@ void HomeActivity::render(RenderLock&&) {
     const int menuMinH = metrics.verticalSpacing * 2 + metrics.buttonHintsHeight +
                          menuRowsForLayout * metrics.menuRowHeight +
                          std::max(0, menuRowsForLayout - 1) * metrics.menuSpacing;
-    const int coverTileH = gridNav ? std::min(coverTileH_raw, usablePageHeight - menuMinH) : coverTileH_raw;
+    // Axis carousel: the menu sits on the bottom edge and the covers take everything above it.
+    const int hiddenHintsH = (axisNav && !SETTINGS.showButtonHints) ? metrics.buttonHintsHeight : 0;
+    constexpr int kMenuRuleSlack = 8;  // drawButtonMenu spends a few px on its top rule
+    const int coverTileH = axisNav   ? usablePageHeight - menuMinH + hiddenHintsH - kMenuRuleSlack
+                           : gridNav ? std::min(coverTileH_raw, usablePageHeight - menuMinH)
+                                     : coverTileH_raw;
 
     GUI.drawRecentBookCover(
         renderer, Rect(0, topInset, pageWidth, coverTileH), recentBooks, coverSelector, coverRendered,
@@ -1413,14 +1453,14 @@ void HomeActivity::render(RenderLock&&) {
     menuLabels.reserve(menuModel.size());
     menuIcons.reserve(menuModel.size());
     for (const HomeMenuId id : menuModel) {
-      menuLabels.push_back(menuIdLabel(id, gridNav));
+      menuLabels.push_back(menuIdLabel(id, gridNav || axisNav));
       menuIcons.push_back(menuIdIcon(id));
     }
 
     GUI.drawButtonMenu(
         renderer,
         Rect{0, topInset + coverTileH + metrics.verticalSpacing, pageWidth,
-             usablePageHeight - (coverTileH + metrics.verticalSpacing * 2 + metrics.buttonHintsHeight)},
+             usablePageHeight - (coverTileH + metrics.verticalSpacing * 2 + metrics.buttonHintsHeight) + hiddenHintsH},
         static_cast<int>(menuLabels.size()), menuSelector, [&menuLabels](const int index) { return menuLabels[index]; },
         [&menuIcons](const int index) { return menuIcons[index]; });
 
@@ -1731,7 +1771,41 @@ void HomeActivity::render(RenderLock&&) {
 
 void HomeActivity::onContinueReading() { activityManager.goToReader(APP_STATE.openEpubPath); }
 
-void HomeActivity::onMyLibraryOpen() { activityManager.goToMyLibrary(); }
+void HomeActivity::onMyLibraryOpen() {
+  // Grid/carousel themes have a single Books entry; OPDS catalogs live inside it. With no
+  // catalog configured it goes straight to the files on the SD card.
+  const auto& servers = OPDS_STORE.getServers();
+  const bool offerCatalogs = (homeIsGridNav() || homeIsAxisCarouselNav()) && !servers.empty() &&
+                             core::HomeActionRegistry::shouldExpose("opds_browser", {hasOpdsServers});
+  if (!offerCatalogs) {
+    activityManager.goToMyLibrary();
+    return;
+  }
+  std::vector<std::string> items;
+  items.reserve(servers.size() + 1);
+  items.emplace_back(tr(STR_SD_CARD));
+  for (const auto& server : servers) {
+    items.push_back(server.name.empty() ? std::string(tr(STR_OPDS_BROWSER)) : server.name);
+  }
+  const size_t serverCount = servers.size();
+  startActivityForResult(
+      std::make_unique<ListPickerActivity>(renderer, mappedInput, StrId::STR_BOOKS, std::move(items), 0),
+      [this, serverCount](const ActivityResult& result) {
+        const auto* picked = std::get_if<ListPickerResult>(&result.data);
+        if (result.isCancelled || picked == nullptr || picked->selectedIndex < 0) {
+          requestUpdate();
+          return;
+        }
+        const auto idx = static_cast<size_t>(picked->selectedIndex);
+        const auto& current = OPDS_STORE.getServers();
+        if (idx == 0 || idx > serverCount || idx > current.size()) {
+          activityManager.goToMyLibrary();
+          return;
+        }
+        activityManager.replaceActivity(
+            std::make_unique<OpdsBookBrowserActivity>(renderer, mappedInput, current[idx - 1]));
+      });
+}
 
 #if ENABLE_BOOKS_TAB_UI
 void HomeActivity::onBooksTabOpen() {

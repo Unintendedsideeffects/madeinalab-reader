@@ -18,6 +18,7 @@
 
 #include "CrossPointSettings.h"
 #include "components/UITheme.h"
+#include "components/themes/HomeCarouselSelector.h"
 #include "core/features/FeatureModules.h"
 #include "fontIds.h"
 #include "util/BookProgressDataStore.h"
@@ -909,7 +910,7 @@ void MadeInALabTheme::drawList(const GfxRenderer& renderer, Rect rect, const int
 void MadeInALabTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std::vector<RecentBook>& recentBooks,
                                           const int selectorIndex, bool& coverRendered, bool& coverBufferStored,
                                           bool& /*bufferRestored*/, const std::function<bool()>& storeCoverBuffer,
-                                          const float progressPercent) const {
+                                          const float /*progressPercent*/) const {
   int contentTop = rect.y;
 
   // When the global status bar is disabled (rect.y == 0), draw a compact 26px
@@ -937,153 +938,103 @@ void MadeInALabTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, cons
   }
 
   const int bookCount = std::min(static_cast<int>(recentBooks.size()), MadeInALabMetrics::values.homeRecentBooksCount);
-  const bool hasShelf = (bookCount > 1);
-  const int cardX = body.x + kPad;
-  const int cardW = body.width - kPad * 2;
-  const int topGap = 10;
-  const int shelfGap = hasShelf ? 14 : 0;
   constexpr int kShadow = 4;
+  constexpr int kFocusOutset = 4;
 
-  // Shelf of up to three covers (books 2..4): no boxes, the covers are the objects.
-  constexpr int shelfSlots = 3;
-  constexpr int colGap = 12;
-  const int slotW = (cardW - colGap * (shelfSlots - 1)) / shelfSlots;
-  const int smallLineH = renderer.getLineHeight(SMALL_FONT_ID);
-  const int shelfCoverW = slotW * 62 / 100;
-  const int shelfCoverH = shelfCoverW * 3 / 2;
-  const int shelfH = hasShelf ? shelfCoverH + kShadow + 8 + smallLineH + 4 : 0;
+  // Carousel: Left/Right turn it, the menu below has its own (vertical) cursor. The
+  // selector carries both the centred book and whether the carousel holds focus.
+  const bool focused = selectorIndex >= 0;
+  int center = focused ? selectorIndex : home_carousel::unfocusedCenter(selectorIndex);
+  center = std::max(0, std::min(center, bookCount - 1));
+  const RecentBook& book = recentBooks[center];
 
-  // The hero card takes everything else, so a single book gets a big cover instead of white space.
-  const int usableH = std::max(140, body.height - topGap - 4);
-  const int heroH = std::max(160, usableH - shelfH - shelfGap);
-  const Rect heroRect{cardX, body.y + topGap, cardW, heroH};
-  // No card around the hero: the cover is the object and carries the selection, and the
-  // text column sits right against it. The well keeps a 2:3 book shape and must stay within
-  // homeCoverHeight (drawBitmap only scales down).
-  const int heroCoverMaxH = std::max(100, heroH - kShadow);
-  const int heroCoverW = std::min(cardW * 60 / 100, heroCoverMaxH * 2 / 3);
-  const int heroCoverH = std::min(heroCoverMaxH, heroCoverW * 3 / 2);
-  const Rect heroWell{cardX, heroRect.y, heroCoverW, heroCoverH};
-  const Rect heroCol{cardX, heroRect.y, 0, heroCoverH};  // text column spans the cover height
+  // Title block at the bottom of the area; every pixel above it belongs to the covers.
+  const int titleLineH = renderer.getLineHeight(UI_12_FONT_ID);
+  const int metaLineH = renderer.getLineHeight(UI_10_FONT_ID);
+  const int infoH = titleLineH + 4 + metaLineH + 8;
+  const int infoY = body.y + body.height - infoH;
+  const int zoneTop = body.y + 10;
+  const int zoneBottom = infoY - 10 - kShadow - kFocusOutset;
+  const int zoneH = std::max(60, zoneBottom - zoneTop);
 
-  const int shelfY = heroRect.y + heroCoverH + kShadow + shelfGap;
-  const auto shelfWell = [&](const int i) {
-    const int sx = cardX + (i - 1) * (slotW + colGap);
-    return Rect{sx + (slotW - shelfCoverW - kShadow) / 2, shelfY, shelfCoverW, shelfCoverH};
+  const int centerW = std::min(body.width * 62 / 100, zoneH * 2 / 3);
+  const int centerH = std::min(zoneH, centerW * 3 / 2);
+  const Rect centerWell{body.x + (body.width - centerW - kShadow) / 2, zoneBottom - centerH, centerW, centerH};
+
+  // Neighbours peek in on either side, bottom-aligned like books on a shelf.
+  constexpr int kSideGap = 10;
+  const int sideAvail = centerWell.x - kFocusOutset - kSideGap - 6 - kShadow;
+  const int sideW = std::max(0, std::min(sideAvail, centerH * 2 / 5));
+  const int sideH = sideW * 3 / 2;
+  const int sideY = centerWell.y + centerWell.height - sideH;
+  const Rect leftWell{centerWell.x - kFocusOutset - kSideGap - kShadow - sideW, sideY, sideW, sideH};
+  const Rect rightWell{centerWell.x + centerWell.width + kShadow + kFocusOutset + kSideGap, sideY, sideW, sideH};
+  const int prevIdx = (center + bookCount - 1) % bookCount;
+  const int nextIdx = (center + 1) % bookCount;
+  const bool showNext = bookCount >= 2 && sideW >= 24;
+  const bool showPrev = bookCount >= 3 && sideW >= 24;
+
+  const auto drawCover = [&](const int idx, const Rect& well, const bool hero) {
+    const RecentBook& b = recentBooks[idx];
+    bool drawn = false;
+    if (!b.coverBmpPath.empty()) {
+      const std::string p = UITheme::getCoverThumbPath(b.coverBmpPath, MadeInALabMetrics::values.homeCoverHeight);
+      drawn = Storage.exists(p.c_str()) &&
+              drawCoverBitmap(renderer, b.coverBmpPath, MadeInALabMetrics::values.homeCoverHeight, well);
+    }
+    if (!drawn) {
+      drawMonographCover(renderer, well, b.title, idx + 1, hero);
+    }
+    drawCoverChrome(renderer, well, false, kShadow);
+    drawPokemonBadge(renderer, b, well, hero ? 64 : 32);
   };
 
-  // Expensive pass, once per book/progress change: cover art (or the monograph face) plus the
-  // Pokémon badge, then the PackBits snapshot. Cursor moves restore it and redraw chrome only.
+  // Expensive pass, once per centred book: covers, badges and the title block, then the
+  // PackBits snapshot. Menu moves restore it and only redraw the focus frame.
   if (!coverRendered) {
-    for (int i = 0; i < bookCount; ++i) {
-      const Rect well = (i == 0) ? heroWell : shelfWell(i);
-      bool drawn = false;
-      if (!recentBooks[i].coverBmpPath.empty()) {
-        const std::string p =
-            UITheme::getCoverThumbPath(recentBooks[i].coverBmpPath, MadeInALabMetrics::values.homeCoverHeight);
-        drawn = Storage.exists(p.c_str()) &&
-                drawCoverBitmap(renderer, recentBooks[i].coverBmpPath, MadeInALabMetrics::values.homeCoverHeight, well);
-      }
-      if (!drawn) {
-        drawMonographCover(renderer, well, recentBooks[i].title, i + 1, i == 0);
-      }
-      drawPokemonBadge(renderer, recentBooks[i], well, i == 0 ? 64 : 32);
+    if (showPrev) drawCover(prevIdx, leftWell, false);
+    if (showNext) drawCover(nextIdx, rightWell, false);
+    drawCover(center, centerWell, true);
+
+    const int textX = body.x + kPad;
+    const int textW = body.width - kPad * 2;
+    char pos[16];
+    std::snprintf(pos, sizeof(pos), "%02d / %02d", center + 1, bookCount);
+    const int posW = renderer.getTextWidth(SMALL_FONT_ID, pos, EpdFontFamily::BOLD);
+    const int titleY = infoY + 4;
+    renderer.drawText(SMALL_FONT_ID, textX + textW - posW,
+                      titleY + (titleLineH - renderer.getLineHeight(SMALL_FONT_ID)) / 2, pos, true,
+                      EpdFontFamily::BOLD);
+    const std::string title =
+        renderer.truncatedText(UI_12_FONT_ID, book.title.c_str(), textW - posW - 12, EpdFontFamily::BOLD);
+    renderer.drawText(UI_12_FONT_ID, textX, titleY, title.c_str(), true, EpdFontFamily::BOLD);
+
+    BookProgressDataStore::ProgressData progress{};
+    char pct[8] = "";
+    if (!book.path.empty() && book.path.rfind("opds://", 0) != 0 &&
+        BookProgressDataStore::loadProgress(book.path, progress) && progress.percent > 0.0f) {
+      std::snprintf(pct, sizeof(pct), "%d%%",
+                    std::max(0, std::min(100, static_cast<int>(std::lround(progress.percent)))));
     }
+    const int pctW = pct[0] ? renderer.getTextWidth(UI_10_FONT_ID, pct, EpdFontFamily::BOLD) : 0;
+    const int metaY = titleY + titleLineH + 4;
+    if (pct[0]) {
+      renderer.drawText(UI_10_FONT_ID, textX + textW - pctW, metaY, pct, true, EpdFontFamily::BOLD);
+    }
+    if (!book.author.empty()) {
+      const std::string author = renderer.truncatedText(UI_10_FONT_ID, book.author.c_str(),
+                                                        textW - (pctW ? pctW + 12 : 0), EpdFontFamily::REGULAR);
+      renderer.drawText(UI_10_FONT_ID, textX, metaY, author.c_str(), true, EpdFontFamily::REGULAR);
+    }
+
     coverBufferStored = storeCoverBuffer();
     coverRendered = coverBufferStored;
   }
 
-  // --- Hero (Book 0) ---
-  const bool heroSelected = (selectorIndex == 0);
-  drawCoverChrome(renderer, heroWell, heroSelected, kShadow);
-
-  // Right editorial metadata column
-  const int metaX = heroWell.x + heroWell.width + kShadow + 12;
-  const int metaW = std::max(40, heroRect.x + heroRect.width - metaX);
-  int metaY = heroCol.y;
-
-  // Index stamp: "01 / 04" (inverted black chip when focused, crisp ruled tag when unfocused)
-  char indexStamp[16];
-  std::snprintf(indexStamp, sizeof(indexStamp), "01 / %02d", bookCount);
-  const int stampW = renderer.getTextWidth(SMALL_FONT_ID, indexStamp, EpdFontFamily::BOLD) + 12;
-  const int stampH = renderer.getLineHeight(SMALL_FONT_ID) + 6;
-  if (heroSelected) {
-    renderer.fillRect(metaX, metaY, stampW, stampH, true);
-    renderer.drawText(SMALL_FONT_ID, metaX + 6, metaY + 3, indexStamp, false, EpdFontFamily::BOLD);
-  } else {
-    renderer.drawRect(metaX, metaY, stampW, stampH, true);
-    renderer.drawText(SMALL_FONT_ID, metaX + 6, metaY + 3, indexStamp, true, EpdFontFamily::BOLD);
-  }
-  if (metaX + stampW + 8 < metaX + metaW) {
-    renderer.drawLine(metaX + stampW + 8, metaY + stampH / 2, metaX + metaW, metaY + stampH / 2, true);
-  }
-  metaY += stampH + 12;
-
-  // Multi-line wrapped Hero Title (up to 4 lines — never chops to 10 characters)
-  const int heroTitleLineH = renderer.getLineHeight(UI_12_FONT_ID);
-  const int progressReserve = 34;
-  const int authorReserve = recentBooks[0].author.empty() ? 0 : (renderer.getLineHeight(UI_10_FONT_ID) + 16);
-  const int maxTitleH =
-      std::max(heroTitleLineH, (heroCol.y + heroCol.height) - metaY - progressReserve - authorReserve);
-  const int maxTitleLines = std::max(1, std::min(4, maxTitleH / (heroTitleLineH + 2)));
-  const auto heroLines =
-      wrapTextLines(renderer, UI_12_FONT_ID, EpdFontFamily::BOLD, recentBooks[0].title, metaW, maxTitleLines);
-  for (const auto& line : heroLines) {
-    renderer.drawText(UI_12_FONT_ID, metaX, metaY, line.c_str(), true, EpdFontFamily::BOLD);
-    metaY += heroTitleLineH + 2;
-  }
-
-  // Short structural rule + author
-  if (!recentBooks[0].author.empty() && metaY + 12 < heroCol.y + heroCol.height - 20) {
-    metaY += 6;
-    renderer.fillRect(metaX, metaY, 24, 2, true);
-    metaY += 8;
-    const int authorLineH = renderer.getLineHeight(UI_10_FONT_ID);
-    const int authorLines = (metaY + authorLineH * 2 + 2 < heroCol.y + heroCol.height - progressReserve) ? 2 : 1;
-    for (const auto& line :
-         wrapTextLines(renderer, UI_10_FONT_ID, EpdFontFamily::REGULAR, recentBooks[0].author, metaW, authorLines)) {
-      renderer.drawText(UI_10_FONT_ID, metaX, metaY, line.c_str(), true, EpdFontFamily::REGULAR);
-      metaY += authorLineH + 2;
-    }
-  }
-
-  // Bottom reading progress gauge inside Hero Card
-  const int gaugeBottomY = heroCol.y + heroCol.height - 1;
-  if (progressPercent >= 0.0f) {
-    const int pct = std::max(0, std::min(100, static_cast<int>(std::lround(progressPercent))));
-    char pctBuf[8];
-    std::snprintf(pctBuf, sizeof(pctBuf), "%d%%", pct);
-    const int pctW = renderer.getTextWidth(SMALL_FONT_ID, pctBuf, EpdFontFamily::BOLD);
-    const int pctH = renderer.getLineHeight(SMALL_FONT_ID);
-    const int barW = std::max(24, metaW - pctW - 10);
-    constexpr int barH = 6;
-    const int barY = gaugeBottomY - barH;
-    renderer.drawRect(metaX, barY, barW, barH, true);
-    const int fillW = ((barW - 2) * pct) / 100;
-    if (fillW > 0) {
-      renderer.fillRect(metaX + 1, barY + 1, fillW, barH - 2, true);
-    }
-    renderer.drawText(SMALL_FONT_ID, metaX + metaW - pctW, barY - (pctH - barH) / 2, pctBuf, true, EpdFontFamily::BOLD);
-  } else {
-    renderer.drawLine(metaX, gaugeBottomY, metaX + metaW, gaugeBottomY, true);
-    renderer.fillRect(metaX, gaugeBottomY - 2, 18, 2, true);
-  }
-
-  // --- Shelf (Books 1..3): cover, shadow, one-line title; selection = heavy frame + bold title ---
-  for (int i = 1; i < bookCount; ++i) {
-    const bool selected = (selectorIndex == i);
-    const Rect well = shelfWell(i);
-    drawCoverChrome(renderer, well, selected, kShadow);
-
-    const int labelY = well.y + well.height + kShadow + 8;
-    const EpdFontFamily::Style style = selected ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
-    const int slotRight = cardX + (i - 1) * (slotW + colGap) + slotW;
-    const std::string label =
-        renderer.truncatedText(SMALL_FONT_ID, recentBooks[i].title.c_str(), slotRight - well.x, style);
-    renderer.drawText(SMALL_FONT_ID, well.x, labelY, label.c_str(), true, style);
-    if (selected) {
-      renderer.fillRect(well.x, labelY + smallLineH + 1, std::min(well.width, 28), 3, true);
-    }
+  if (focused) {
+    renderer.drawRect(centerWell.x - kFocusOutset, centerWell.y - kFocusOutset,
+                      centerWell.width + kFocusOutset * 2 + kShadow, centerWell.height + kFocusOutset * 2 + kShadow, 2,
+                      true);
   }
 }
 
