@@ -18,6 +18,8 @@
 #include "MappedInputManager.h"
 #include "SilentRestart.h"
 #include "SpiBusMutex.h"
+#include "activities/home/LibraryTabs.h"
+#include "activities/home/MyLibraryActivity.h"
 #include "activities/network/WifiSelectionActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
@@ -38,8 +40,8 @@
 namespace {
 // Rows per page for side-button page jumps; must match what GUI.drawList shows
 // for the same content rect (header + button hints, no subtitles).
-int pageItems(const GfxRenderer& renderer) {
-  return UITheme::getNumberOfItemsPerPage(renderer, true, false, true, false);
+int pageItems(const GfxRenderer& renderer, const bool withTabBar) {
+  return UITheme::getNumberOfItemsPerPage(renderer, true, withTabBar, true, false);
 }
 
 StrId messageForFetchReason(const http_fetch::Reason reason) {
@@ -145,6 +147,13 @@ void OpdsBookBrowserActivity::loop() {
     consumeConfirm = false;
     return;
   }
+
+  // Library strip: Left always returns to the Books tab (except mid-download).
+  if (libraryTab && state != BrowserState::DOWNLOADING && mappedInput.wasReleased(MappedInputManager::Button::Left)) {
+    activityManager.replaceActivity(
+        std::make_unique<MyLibraryActivity>(renderer, mappedInput, "/", false, MyLibraryActivity::Tab::Files));
+    return;
+  }
   if (consumeBack && mappedInput.wasReleased(MappedInputManager::Button::Back)) {
     consumeBack = false;
     return;
@@ -196,7 +205,8 @@ void OpdsBookBrowserActivity::loop() {
       }
     } else if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
       navigateBack();
-    } else if (mappedInput.wasReleased(MappedInputManager::Button::Left)) {
+    } else if (mappedInput.wasReleased(libraryTab ? MappedInputManager::Button::Right
+                                                  : MappedInputManager::Button::Left)) {
       if (canSearch() && selectorIndex == 0) launchSearch();
     }
 
@@ -210,11 +220,12 @@ void OpdsBookBrowserActivity::loop() {
         requestUpdate();
       });
       buttonNavigator.onNextContinuous([this] {
-        selectorIndex = ButtonNavigator::nextPageIndex(selectorIndex, entries.size(), pageItems(renderer));
+        selectorIndex = ButtonNavigator::nextPageIndex(selectorIndex, entries.size(), pageItems(renderer, libraryTab));
         requestUpdate();
       });
       buttonNavigator.onPreviousContinuous([this] {
-        selectorIndex = ButtonNavigator::previousPageIndex(selectorIndex, entries.size(), pageItems(renderer));
+        selectorIndex =
+            ButtonNavigator::previousPageIndex(selectorIndex, entries.size(), pageItems(renderer, libraryTab));
         requestUpdate();
       });
     }
@@ -233,6 +244,10 @@ void OpdsBookBrowserActivity::render(RenderLock&&) {
   const bool showTruncated = state == BrowserState::BROWSING && catalogTruncated && !entries.empty();
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, headerTitle,
                  showTruncated ? tr(STR_CATALOG_TRUNCATED) : nullptr);
+  if (libraryTab) {
+    GUI.drawTabBar(renderer, Rect{0, metrics.topPadding + metrics.headerHeight, pageWidth, metrics.tabBarHeight},
+                   library_tabs::tabs(library_tabs::Tab::Catalog), false);
+  }
 
   if (state == BrowserState::CHECK_WIFI || state == BrowserState::LOADING) {
     renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2, statusMessage.c_str());
@@ -265,14 +280,17 @@ void OpdsBookBrowserActivity::render(RenderLock&&) {
 
   const char* confirmLabel =
       (!entries.empty() && entries[selectorIndex].type == OpdsEntryType::BOOK) ? tr(STR_DOWNLOAD) : tr(STR_OPEN);
-  const char* searchLabel = (canSearch() && selectorIndex == 0) ? tr(STR_SEARCH) : tr(STR_DIR_UP);
-  const auto labels = mappedInput.mapLabels(tr(STR_BACK), confirmLabel, searchLabel, tr(STR_DIR_DOWN));
+  const bool searchHint = canSearch() && selectorIndex == 0;
+  const char* leftLabel = libraryTab ? tr(STR_BOOKS) : (searchHint ? tr(STR_SEARCH) : tr(STR_DIR_UP));
+  const char* rightLabel = (libraryTab && searchHint) ? tr(STR_SEARCH) : tr(STR_DIR_DOWN);
+  const auto labels = mappedInput.mapLabels(tr(STR_BACK), confirmLabel, leftLabel, rightLabel);
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 
   if (entries.empty()) {
     renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2, tr(STR_NO_ENTRIES));
   } else {
-    const int contentTop = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing;
+    const int contentTop =
+        metrics.topPadding + metrics.headerHeight + (libraryTab ? metrics.tabBarHeight : 0) + metrics.verticalSpacing;
     const int contentHeight = pageHeight - contentTop - metrics.buttonHintsHeight - metrics.verticalSpacing;
     GUI.drawList(
         renderer, Rect{0, contentTop, pageWidth, contentHeight}, static_cast<int>(entries.size()), selectorIndex,

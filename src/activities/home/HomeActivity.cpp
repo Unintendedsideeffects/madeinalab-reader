@@ -38,7 +38,6 @@
 #include "OpdsServerStore.h"
 #include "SpiBusMutex.h"
 #include "activities/browser/OpdsBookBrowserActivity.h"
-#include "activities/util/ListPickerActivity.h"
 #if ENABLE_BOOKS_TAB_UI
 #include "activities/books/BooksTabActivity.h"
 #endif
@@ -265,7 +264,7 @@ void HomeActivity::populateMenuModel() {
 #if ENABLE_BOOKS_TAB_UI
     menuModel.push_back(HomeMenuId::BooksTab);  // unified Library (Recent|Files|OPDS|Settings)
 #else
-    // One Books entry: OPDS catalogs are a submenu of it (onMyLibraryOpen), not siblings.
+    // One Books entry: the library's tab strip is Recents | Books | <OPDS catalog>.
     menuModel.push_back(HomeMenuId::MyLibrary);
 #endif
     if (extras) menuModel.push_back(HomeMenuId::Extras);
@@ -1771,41 +1770,7 @@ void HomeActivity::render(RenderLock&&) {
 
 void HomeActivity::onContinueReading() { activityManager.goToReader(APP_STATE.openEpubPath); }
 
-void HomeActivity::onMyLibraryOpen() {
-  // Grid/carousel themes have a single Books entry; OPDS catalogs live inside it. With no
-  // catalog configured it goes straight to the files on the SD card.
-  const auto& servers = OPDS_STORE.getServers();
-  const bool offerCatalogs = (homeIsGridNav() || homeIsAxisCarouselNav()) && !servers.empty() &&
-                             core::HomeActionRegistry::shouldExpose("opds_browser", {hasOpdsServers});
-  if (!offerCatalogs) {
-    activityManager.goToMyLibrary();
-    return;
-  }
-  std::vector<std::string> items;
-  items.reserve(servers.size() + 1);
-  items.emplace_back(tr(STR_SD_CARD));
-  for (const auto& server : servers) {
-    items.push_back(server.name.empty() ? std::string(tr(STR_OPDS_BROWSER)) : server.name);
-  }
-  const size_t serverCount = servers.size();
-  startActivityForResult(
-      std::make_unique<ListPickerActivity>(renderer, mappedInput, StrId::STR_BOOKS, std::move(items), 0),
-      [this, serverCount](const ActivityResult& result) {
-        const auto* picked = std::get_if<ListPickerResult>(&result.data);
-        if (result.isCancelled || picked == nullptr || picked->selectedIndex < 0) {
-          requestUpdate();
-          return;
-        }
-        const auto idx = static_cast<size_t>(picked->selectedIndex);
-        const auto& current = OPDS_STORE.getServers();
-        if (idx == 0 || idx > serverCount || idx > current.size()) {
-          activityManager.goToMyLibrary();
-          return;
-        }
-        activityManager.replaceActivity(
-            std::make_unique<OpdsBookBrowserActivity>(renderer, mappedInput, current[idx - 1]));
-      });
-}
+void HomeActivity::onMyLibraryOpen() { activityManager.goToMyLibrary(); }
 
 #if ENABLE_BOOKS_TAB_UI
 void HomeActivity::onBooksTabOpen() {
