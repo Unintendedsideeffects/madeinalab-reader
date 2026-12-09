@@ -33,8 +33,10 @@ class RecentBooksGridActivity final : public Activity, public TabView {
   void ensureProgressLoaded(int index);
 
  public:
-  explicit RecentBooksGridActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
-      : Activity("RecentBooksGrid", renderer, mappedInput) {}
+  // hostedInStrip: the library strip owns Left/Right, so Up/Down step through the covers in
+  // reading order instead of by row (otherwise the middle columns would be unreachable).
+  explicit RecentBooksGridActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, bool hostedInStrip = false)
+      : Activity("RecentBooksGrid", renderer, mappedInput), hostedInStrip(hostedInStrip) {}
   void onEnter() override;
   void onExit() override;
   void loop() override;
@@ -42,5 +44,10 @@ class RecentBooksGridActivity final : public Activity, public TabView {
   void enter() override { onEnter(); }
   void exit() override { onExit(); }
   Activity* asActivity() override { return this; }
-  bool atNavigationTop() const override { return recentBooks.empty() || selectorIndex / 3 == 0; }
+  bool atNavigationTop() const override {
+    return recentBooks.empty() || (hostedInStrip ? selectorIndex == 0 : selectorIndex / 3 == 0);
+  }
+
+ private:
+  bool hostedInStrip = false;
 };

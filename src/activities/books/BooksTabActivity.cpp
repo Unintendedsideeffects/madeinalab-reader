@@ -15,8 +15,11 @@
 void BooksTabActivity::onEnter() {
   Activity::onEnter();
   OPDS_STORE.loadFromFile();
-  tabs = books_tab_model::make(tr(STR_BOOKS_TAB_RECENT), tr(STR_BOOKS_TAB_FILES), tr(STR_BOOKS_TAB_OPDS),
-                               tr(STR_BOOKS_TAB_SETTINGS));
+  // Recents | Books | <catalog> | Settings: the catalog tab is named after the first OPDS server.
+  const auto& servers = OPDS_STORE.getServers();
+  catalogLabel =
+      servers.empty() || servers.front().name.empty() ? std::string(tr(STR_BOOKS_TAB_OPDS)) : servers.front().name;
+  tabs = books_tab_model::make(tr(STR_RECENTS), tr(STR_BOOKS), catalogLabel.c_str(), tr(STR_BOOKS_TAB_SETTINGS));
   selectedTab = kRecentTab;
   stripFocused = false;
   createChild();
@@ -47,6 +50,7 @@ void BooksTabActivity::launchEmbedded(void* context, std::unique_ptr<Activity>&&
 }
 
 void BooksTabActivity::destroyChild() {
+  catalogChild = nullptr;
   if (activeChild) {
     activeChild->exit();
     activeChild.reset();
@@ -57,13 +61,15 @@ void BooksTabActivity::createChild() {
   destroyChild();
 
   if (selectedTab == kRecentTab) {
-    activeChild = std::make_unique<RecentBooksGridActivity>(renderer, mappedInput);
+    activeChild = std::make_unique<RecentBooksGridActivity>(renderer, mappedInput, /*hostedInStrip=*/true);
   } else if (selectedTab == kFilesTab) {
     activeChild = std::make_unique<MyLibraryActivity>(renderer, mappedInput, "/", /*embedded=*/true);
   } else if (selectedTab == kOpdsTab) {
     const auto& servers = OPDS_STORE.getServers();
     const OpdsServer server = servers.empty() ? OpdsServer{} : servers.front();
-    activeChild = std::make_unique<OpdsBookBrowserActivity>(renderer, mappedInput, server);
+    auto catalog = std::make_unique<OpdsBookBrowserActivity>(renderer, mappedInput, server);
+    catalogChild = catalog.get();
+    activeChild = std::move(catalog);
   } else if (selectedTab == kSettingsTab) {
     activeChild =
         std::make_unique<OpdsServerListActivity>(renderer, mappedInput, /*pickerMode=*/false, /*embedded=*/true);
@@ -101,9 +107,23 @@ void BooksTabActivity::loop() {
     return;
   }
 
+  // Left/Right ALWAYS switch tabs; children never see them.
+  if (mappedInput.wasReleased(MappedInputManager::Button::Left)) {
+    selectAdjacentTab(-1);
+    return;
+  }
+  if (mappedInput.wasReleased(MappedInputManager::Button::Right)) {
+    selectAdjacentTab(1);
+    return;
+  }
+
+  // Up at the top of a list: the catalog opens search (its old Left gesture); elsewhere it
+  // focuses the strip, which Confirm/Down leave again.
   if (activeChild && activeChild->atNavigationTop() && mappedInput.wasReleased(MappedInputManager::Button::Up)) {
-    stripFocused = true;
-    requestUpdate();
+    if (!(catalogChild != nullptr && catalogChild->openSearch())) {
+      stripFocused = true;
+      requestUpdate();
+    }
     return;
   }
 

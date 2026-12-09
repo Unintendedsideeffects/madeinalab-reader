@@ -20,18 +20,16 @@ class OpdsBookBrowserActivity final : public Activity, public TabView {
  public:
   enum class BrowserState { CHECK_WIFI, WIFI_SELECTION, LOADING, BROWSING, DOWNLOADING, ERROR, SEARCH_INPUT };
 
-  explicit OpdsBookBrowserActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, OpdsServer server,
-                                   bool libraryTab = false)
-      : Activity("OpdsBookBrowser", renderer, mappedInput),
-        buttonNavigator(),
-        server(std::move(server)),
-        libraryTab(libraryTab) {}
+  explicit OpdsBookBrowserActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, OpdsServer server)
+      : Activity("OpdsBookBrowser", renderer, mappedInput), buttonNavigator(), server(std::move(server)) {}
 
   void onEnter() override;
   void onExit() override;
   void loop() override;
   void render(RenderLock&&) override;
   void enter() override { onEnter(); }
+  // Library strip hook: open catalog search if this feed supports it. Returns false otherwise.
+  bool openSearch();
   void exit() override { onExit(); }
   Activity* asActivity() override { return this; }
   bool atNavigationTop() const override { return state == BrowserState::BROWSING && selectorIndex == 0; }
@@ -63,9 +61,6 @@ class OpdsBookBrowserActivity final : public Activity, public TabView {
   ButtonNavigator buttonNavigator;
 
   OpdsServer server;  // Copied at construction — safe even if the store changes during browsing
-  // Shown as the catalog tab of the library strip (Recents | Books | <catalog>): draws the
-  // strip and Left returns to Books; search moves to Right on the first row.
-  bool libraryTab = false;
 
   void checkAndConnectWifi();
   void launchWifiSelection();

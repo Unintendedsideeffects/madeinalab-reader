@@ -68,9 +68,8 @@ class MyLibraryActivity final : public Activity, public TabView {
 
  public:
   explicit MyLibraryActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string initialPath = "/",
-                             bool embedded = false, Tab initialTab = Tab::Recent)
+                             bool embedded = false)
       : Activity("MyLibrary", renderer, mappedInput),
-        currentTab(initialTab),
         embedded(embedded),
         basepath(initialPath.empty() ? "/" : std::move(initialPath)) {}
   void onEnter() override;

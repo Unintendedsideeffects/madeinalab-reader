@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <vector>
 
@@ -17,13 +18,7 @@ inline std::vector<BooksTab> make(const char* recent, const char* files, const c
 }
 
 inline size_t selectableCount(const std::vector<BooksTab>& tabs) {
-  size_t count = 0;
-  for (const auto& tab : tabs) {
-    if (tab.enabled) {
-      ++count;
-    }
-  }
-  return count;
+  return static_cast<size_t>(std::count_if(tabs.begin(), tabs.end(), [](const BooksTab& tab) { return tab.enabled; }));
 }
 
 inline size_t move(const std::vector<BooksTab>& tabs, size_t current, int delta) {

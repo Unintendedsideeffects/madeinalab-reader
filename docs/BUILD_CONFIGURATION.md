@@ -243,18 +243,18 @@ BookLore server integration for OPDS browsing and downloads.
 
 ---
 
-### Books Tab UI (Phase 2 skeleton)
+### Books Tab UI
 
 **Flag:** `ENABLE_BOOKS_TAB_UI`
 **CLI key:** `books_tab_ui`
-**Size Impact:** ~0KB (unmeasured skeleton)
-**Default:** Disabled
+**Size Impact:** ~2KB
+**Default:** Enabled in the device build (`env:default`) and the `full` profile
 **Depends on:** `ENABLE_OPDS`
 
-Opt-in Books container with a tab strip hosting the recent-books grid and OPDS
-browser. Recent, Files, and Settings remain reserved and hidden until later
-phases. The ON build is intentionally operator-gated while lifecycle and
-device memory behavior are validated.
+Home's Books entry opens one tab strip: **Recents | Books | <first OPDS catalog> |
+Settings** (the catalog tab is named after the server, e.g. "Arrakis"). Left/Right
+always switch tabs; Up at the top of the catalog opens its search, and Up at the
+top of the other tabs focuses the strip.
 
 ---
 

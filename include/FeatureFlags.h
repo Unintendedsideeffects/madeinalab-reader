@@ -256,8 +256,8 @@
 #define ENABLE_OPDS 0
 #endif
 
-// Phase 2 Books tab container. It is deliberately opt-in until the operator
-// completes the dual-state build and simulator/device validation.
+// Books tab strip. Needs OPDS, so the header default stays 0; the device build
+// (env:default) and the full profile turn it on.
 #ifndef ENABLE_BOOKS_TAB_UI
 #define ENABLE_BOOKS_TAB_UI 0
 #endif

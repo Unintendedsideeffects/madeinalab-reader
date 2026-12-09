@@ -5,6 +5,7 @@
 #if ENABLE_BOOKS_TAB_UI
 
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "activities/Activity.h"
@@ -30,7 +31,9 @@ class BooksTabActivity final : public Activity {
   static constexpr size_t kSettingsTab = 3;
 
   std::vector<books_tab_model::BooksTab> tabs;
+  std::string catalogLabel;  // backs the catalog tab's label (first OPDS server's name)
   std::unique_ptr<TabView> activeChild;
+  class OpdsBookBrowserActivity* catalogChild = nullptr;  // activeChild when the catalog tab is open
   size_t selectedTab = kRecentTab;
   bool stripFocused = false;
 

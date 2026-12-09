@@ -14,11 +14,9 @@
 
 #include "../util/ConfirmationActivity.h"
 #include "CrossPointSettings.h"
-#include "LibraryTabs.h"
 #include "MappedInputManager.h"
 #include "SpiBusMutex.h"
 #include "activities/TaskShutdown.h"
-#include "activities/browser/OpdsBookBrowserActivity.h"
 #include "components/ScreenComponents.h"
 #include "components/UITheme.h"
 #include "core/features/FeatureModules.h"
@@ -386,11 +384,6 @@ void MyLibraryActivity::loop() {
       requestUpdate();
       return;
     }
-    if (!embedded && library_tabs::hasCatalog() && mappedInput.wasReleased(MappedInputManager::Button::Right)) {
-      activityManager.replaceActivity(std::make_unique<OpdsBookBrowserActivity>(
-          renderer, mappedInput, OPDS_STORE.getServers().front(), /*libraryTab=*/true));
-      return;
-    }
   }
 
   if (core::FeatureModules::hasCapability(core::Capability::VisualCoverPicker) && mappedInput.getHeldTime() >= 500 &&
@@ -453,13 +446,14 @@ void MyLibraryActivity::render(RenderLock&&) {
   } else {
     // Own the string: `basepath.substr(...).c_str()` would dangle (points into a
     // temporary destroyed at the end of the statement) before drawHeader reads it.
-    const std::string folderName = currentTab == Tab::Recent ? std::string(tr(STR_LIBRARY))
-                                   : basepath == "/"         ? std::string(tr(STR_SD_CARD))
-                                                             : utf8ComposeNfc(basepath.substr(basepath.rfind('/') + 1));
+    const std::string folderName =
+        basepath == "/" ? std::string(tr(STR_SD_CARD)) : utf8ComposeNfc(basepath.substr(basepath.rfind('/') + 1));
     GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, folderName.c_str());
 
-    const std::vector<TabInfo> tabs =
-        library_tabs::tabs(currentTab == Tab::Recent ? library_tabs::Tab::Recents : library_tabs::Tab::Books);
+    std::vector<TabInfo> tabs = {
+        {tr(STR_RECENTS), currentTab == Tab::Recent},
+        {tr(STR_BOOKS), currentTab == Tab::Files},
+    };
     GUI.drawTabBar(renderer, Rect{0, metrics.topPadding + metrics.headerHeight, pageWidth, metrics.tabBarHeight}, tabs,
                    false);
 

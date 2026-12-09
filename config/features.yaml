@@ -223,10 +223,10 @@ features:
     macro: ENABLE_BOOKS_TAB_UI
     origin: madeinalab
     label: Books Tab UI
-    description: Opt-in Books tab container skeleton hosting the recent-books grid and OPDS browser
+    description: Books tab strip (Recents | Books | OPDS catalog | Settings) behind Home's Books entry
     estimated_size_kib: 2
     implemented: true
-    stable: false
+    stable: true
     requires_all:
       - opds
     requires_any: []
@@ -235,9 +235,9 @@ features:
     default: 0
     track_override: true
     in_catalog: true
-    default_comment: 'Phase 2 Books tab container. It is deliberately opt-in until the operator
+    default_comment: 'Books tab strip. Needs OPDS, so the header default stays 0; the device build
 
-      completes the dual-state build and simulator/device validation.'
+      (env:default) and the full profile turn it on.'
     owner: ''
     category: ''
     user_selectable: true

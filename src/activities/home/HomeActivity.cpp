@@ -264,7 +264,7 @@ void HomeActivity::populateMenuModel() {
 #if ENABLE_BOOKS_TAB_UI
     menuModel.push_back(HomeMenuId::BooksTab);  // unified Library (Recent|Files|OPDS|Settings)
 #else
-    // One Books entry: the library's tab strip is Recents | Books | <OPDS catalog>.
+    // One Books entry; OPDS catalogs are a tab of the library, not a Home sibling.
     menuModel.push_back(HomeMenuId::MyLibrary);
 #endif
     if (extras) menuModel.push_back(HomeMenuId::Extras);

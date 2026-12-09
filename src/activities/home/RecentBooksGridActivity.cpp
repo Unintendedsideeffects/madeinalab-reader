@@ -275,12 +275,14 @@ void RecentBooksGridActivity::loop() {
     requestUpdate();
   });
   buttonNavigator.onRelease({MappedInputManager::Button::Down}, [this, listSize] {
-    selectorIndex = moveVerticalInGrid(selectorIndex, listSize, kGridColumns, BOOKS_PER_PAGE, true);
+    selectorIndex = hostedInStrip ? moveHorizontalInGrid(selectorIndex, listSize, true)
+                                  : moveVerticalInGrid(selectorIndex, listSize, kGridColumns, BOOKS_PER_PAGE, true);
     ensureProgressLoaded(selectorIndex);
     requestUpdate();
   });
   buttonNavigator.onRelease({MappedInputManager::Button::Up}, [this, listSize] {
-    selectorIndex = moveVerticalInGrid(selectorIndex, listSize, kGridColumns, BOOKS_PER_PAGE, false);
+    selectorIndex = hostedInStrip ? moveHorizontalInGrid(selectorIndex, listSize, false)
+                                  : moveVerticalInGrid(selectorIndex, listSize, kGridColumns, BOOKS_PER_PAGE, false);
     ensureProgressLoaded(selectorIndex);
     requestUpdate();
   });
@@ -296,12 +298,14 @@ void RecentBooksGridActivity::loop() {
     requestUpdate();
   });
   buttonNavigator.onContinuous({MappedInputManager::Button::Down}, [this, listSize] {
-    selectorIndex = moveVerticalInGrid(selectorIndex, listSize, kGridColumns, BOOKS_PER_PAGE, true);
+    selectorIndex = hostedInStrip ? moveHorizontalInGrid(selectorIndex, listSize, true)
+                                  : moveVerticalInGrid(selectorIndex, listSize, kGridColumns, BOOKS_PER_PAGE, true);
     ensureProgressLoaded(selectorIndex);
     requestUpdate();
   });
   buttonNavigator.onContinuous({MappedInputManager::Button::Up}, [this, listSize] {
-    selectorIndex = moveVerticalInGrid(selectorIndex, listSize, kGridColumns, BOOKS_PER_PAGE, false);
+    selectorIndex = hostedInStrip ? moveHorizontalInGrid(selectorIndex, listSize, false)
+                                  : moveVerticalInGrid(selectorIndex, listSize, kGridColumns, BOOKS_PER_PAGE, false);
     ensureProgressLoaded(selectorIndex);
     requestUpdate();
   });
