@@ -25,6 +25,7 @@
 #endif
 #include "activities/util/ConfirmationActivity.h"
 #include "components/UITheme.h"
+#include "core/features/FeatureModules.h"
 #include "fontIds.h"
 #include "util/RecentBooksStore.h"
 
@@ -292,6 +293,7 @@ void FileBrowserActivity::toggleEpubCompleted(const std::string& fullPath, const
     }
 
     RECENT_BOOKS.updatePath(fullPath, dstPath, oldCachePath, newCachePath);
+    core::FeatureModules::updateFavoritePath(fullPath, dstPath);
     if (APP_STATE.openEpubPath == fullPath) {
       APP_STATE.openEpubPath = dstPath;
       APP_STATE.saveToFile();

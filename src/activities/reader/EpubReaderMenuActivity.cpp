@@ -10,6 +10,7 @@
 #include "ReaderOptionsMemoryPolicy.h"
 #include "components/UITheme.h"
 #include "core/features/FeatureCatalog.h"
+#include "core/features/FeatureModules.h"
 #include "features/status_overlay/Layout.h"
 #include "fontIds.h"
 
@@ -17,14 +18,14 @@ EpubReaderMenuActivity::EpubReaderMenuActivity(GfxRenderer& renderer, MappedInpu
                                                const std::string& title, const int currentPage, const int totalPages,
                                                const int bookProgressPercent, const uint8_t currentOrientation,
                                                const bool hasFootnotes, const bool isBookCompleted,
-                                               ReaderPreviewRefreshFn previewRefresh
+                                               const bool isBookFavorite, ReaderPreviewRefreshFn previewRefresh
 #if ENABLE_BOOKMARKS
                                                ,
                                                const bool hasBookmarks, const bool isCurrentPageBookmarked
 #endif
                                                )
     : Activity("EpubReaderMenu", renderer, mappedInput),
-      menuItems(buildMenuItems(hasFootnotes, isBookCompleted
+      menuItems(buildMenuItems(hasFootnotes, isBookCompleted, isBookFavorite
 #if ENABLE_BOOKMARKS
                                ,
                                hasBookmarks, isCurrentPageBookmarked
@@ -39,7 +40,8 @@ EpubReaderMenuActivity::EpubReaderMenuActivity(GfxRenderer& renderer, MappedInpu
 }
 
 std::vector<EpubReaderMenuActivity::MenuItem> EpubReaderMenuActivity::buildMenuItems(bool hasFootnotes,
-                                                                                     bool isBookCompleted
+                                                                                     bool isBookCompleted,
+                                                                                     bool isBookFavorite
 #if ENABLE_BOOKMARKS
                                                                                      ,
                                                                                      bool hasBookmarks,
@@ -47,7 +49,7 @@ std::vector<EpubReaderMenuActivity::MenuItem> EpubReaderMenuActivity::buildMenuI
 #endif
 ) {
   std::vector<MenuItem> items;
-  items.reserve(15);
+  items.reserve(16);
   items.push_back({MenuAction::SELECT_CHAPTER, StrId::STR_SELECT_CHAPTER});
 #if ENABLE_TEXT_SELECTION
   items.push_back({MenuAction::SELECT_TEXT, StrId::STR_SELECT_TEXT});
@@ -66,6 +68,10 @@ std::vector<EpubReaderMenuActivity::MenuItem> EpubReaderMenuActivity::buildMenuI
   items.push_back({MenuAction::SYNC, StrId::STR_SYNC_PROGRESS});
   items.push_back(
       {MenuAction::TOGGLE_COMPLETED, isBookCompleted ? StrId::STR_MARK_UNFINISHED : StrId::STR_MARK_FINISHED});
+  if (core::FeatureModules::hasCapability(core::Capability::Favorites)) {
+    items.push_back(
+        {MenuAction::TOGGLE_FAVORITE, isBookFavorite ? StrId::STR_REMOVE_FAVORITE : StrId::STR_ADD_FAVORITE});
+  }
 #if ENABLE_DICTIONARY
   if (Storage.exists("/dictionary/en.dict")) {
     items.push_back({MenuAction::DICTIONARY, StrId::STR_DICTIONARY});

@@ -25,6 +25,7 @@
 
 #include "AnkiAddActivity.h"
 #include "core/features/FeatureCatalog.h"
+#include "core/features/FeatureModules.h"
 #include "core/registries/HeapReclaimRegistry.h"
 #include "simulator/SimulatorEnv.h"
 #if ENABLE_TEXT_SELECTION
@@ -674,6 +675,7 @@ void EpubReaderActivity::loop() {
 #else
             false,
 #endif
+            core::FeatureModules::isFavoriteBook(epub->getPath()),
             [this](uint8_t* buffer, const size_t bufferSize) { refreshReaderPreviewBuffer(buffer, bufferSize); }
 #if ENABLE_BOOKMARKS
             ,
@@ -1478,6 +1480,18 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
       break;
     }
 #endif  // ENABLE_READING_STATS
+    case EpubReaderMenuActivity::MenuAction::TOGGLE_FAVORITE: {
+      if (epub && !core::FeatureModules::toggleFavoriteBook(epub->getPath(), epub->getTitle(), epub->getAuthor())) {
+        {
+          RenderLock lock(*this);
+          GUI.drawPopup(renderer, tr(STR_FAILED_LOWER));
+          renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+        }
+        delay(700);
+      }
+      requestUpdate();
+      break;
+    }
     case EpubReaderMenuActivity::MenuAction::SCREENSHOT: {
       {
         RenderLock lock(*this);
@@ -3306,6 +3320,7 @@ void EpubReaderActivity::moveReadFolder(ReadFolderMoveParams* params) {
   }
 
   RECENT_BOOKS.updatePath(params->epubPath, dstEpubPath, oldCachePath, newCachePath);
+  core::FeatureModules::updateFavoritePath(params->epubPath, dstEpubPath);
 
   if (APP_STATE.openEpubPath == params->epubPath) {
     APP_STATE.openEpubPath = dstEpubPath;
