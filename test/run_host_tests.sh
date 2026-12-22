@@ -185,6 +185,7 @@ g++ -std=c++20 -O0 -g -Wno-narrowing \
   "$ROOT_DIR/src/util/StringUtils.cpp" \
   "$ROOT_DIR/src/util/OpdsFilename.cpp" \
   "$ROOT_DIR/src/util/OpdsDownloadFolder.cpp" \
+  "$ROOT_DIR/src/util/OpdsPageSpill.cpp" \
   "$ROOT_DIR/lib/HttpHeader/HttpHeader.cpp" \
   "$ROOT_DIR/lib/KOReaderSync/KOReaderJsonIO.cpp" \
   "$ROOT_DIR/lib/KOReaderSync/KOReaderCredentialStore.cpp" \

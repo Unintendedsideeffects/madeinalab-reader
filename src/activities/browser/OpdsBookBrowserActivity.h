@@ -70,6 +70,7 @@ class OpdsBookBrowserActivity final : public Activity, public TabView {
   void checkAndConnectWifi();
   void launchWifiSelection();
   void onWifiSelectionComplete(bool connected);
+  void releaseEntries();
   void fetchFeed(const std::string& path);
   bool canSearch() const { return !searchTemplate.empty() || !searchDescriptionUrl.empty(); }
   http_fetch::Reason resolveSearchTemplate();
@@ -85,6 +86,8 @@ class OpdsBookBrowserActivity final : public Activity, public TabView {
   PendingAction pendingAction = PendingAction::None;
   OpdsEntry pendingEntry;    // params for a deferred Download / Navigate
   std::string pendingQuery;  // param for a deferred Search
+  bool lastErrorWasDownload = false;
+  OpdsEntry lastDownloadEntry;
   bool showingCachedCatalog = false;
   unsigned long confirmPressStartMs = 0;  // for long-press-Confirm = SYNC
 
