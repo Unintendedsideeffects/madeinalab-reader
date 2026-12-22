@@ -7,23 +7,15 @@
 #include <HeapGuard.h>
 #include <Logging.h>
 #include <Memory.h>
-#include <PNGdec.h>
-
-#include <cstdlib>
-#include <memory>
-#include <new>
 
 #include "DirectPixelWriter.h"
 #include "DitherUtils.h"
 #include "PixelCache.h"
-#include "PngLineConversion.h"
-#include "PngRowExpansion.h"
 #include "PngStreamDecoder.h"
 
 namespace {
 
-// Context struct shared by both the low-memory streaming decoder and the
-// interlaced PNGdec fallback.
+// Context struct for the low-memory streaming PNG decoder.
 struct PngContext {
   GfxRenderer* renderer{nullptr};
   const RenderConfig* config{nullptr};
@@ -40,8 +32,6 @@ struct PngContext {
 
   PixelCache cache;
   bool caching{false};
-
-  uint8_t* grayLineBuffer{nullptr};
 };
 
 // HalFile adapter for pngstream::ByteSource.
@@ -58,61 +48,6 @@ bool halFileSkip(void* ctx, size_t delta) {
   if (delta > 0x7FFFFFFFu) return false;
   return f->seekCur(static_cast<int32_t>(delta));
 }
-
-// File I/O callbacks for PNGdec (interlaced fallback).
-void* pngOpenWithHandle(const char* filename, int32_t* size) {
-  HalFile* f = new (std::nothrow) HalFile();
-  if (!f) {
-    return nullptr;
-  }
-  if (!Storage.openFileForRead("PNG", std::string(filename), *f)) {
-    delete f;
-    return nullptr;
-  }
-  *size = f->size();
-  return f;
-}
-
-void pngCloseWithHandle(void* handle) {
-  HalFile* f = reinterpret_cast<HalFile*>(handle);
-  if (f) {
-    f->close();
-    delete f;
-  }
-}
-
-int32_t pngReadWithHandle(PNGFILE* pFile, uint8_t* pBuf, int32_t len) {
-  HalFile* f = reinterpret_cast<HalFile*>(pFile->fHandle);
-  if (!f) return 0;
-  return f->read(pBuf, len);
-}
-
-int32_t pngSeekWithHandle(PNGFILE* pFile, int32_t pos) {
-  HalFile* f = reinterpret_cast<HalFile*>(pFile->fHandle);
-  if (!f) return -1;
-  return f->seek(pos);
-}
-
-// PNGdec embeds its zlib dictionary, inflate state, scanline buffers, palette,
-// and file buffer directly in PNG. Used only as fallback for interlaced PNGs.
-constexpr size_t PNG_DECODER_ALLOCATION_SIZE = sizeof(PNG);
-constexpr size_t PNG_DECODER_HEADROOM = 16 * 1024;
-
-bool hasPngDecoderHeap(const char* operation) {
-  if (heapguard::canAllocate(PNG_DECODER_ALLOCATION_SIZE, PNG_DECODER_HEADROOM)) {
-    return true;
-  }
-  LOG_ERR("PNG", "Not enough contiguous heap for PNG %s (free=%u largest=%u need=%u + %u headroom)", operation,
-          static_cast<unsigned>(heapguard::freeBytes()), static_cast<unsigned>(heapguard::largestBlock()),
-          static_cast<unsigned>(PNG_DECODER_ALLOCATION_SIZE), static_cast<unsigned>(PNG_DECODER_HEADROOM));
-  return false;
-}
-
-#ifdef SIMULATOR
-constexpr int pngDrawBitsPerSample(const PNGDRAW*) { return 8; }
-#else
-inline int pngDrawBitsPerSample(const PNGDRAW* pDraw) { return pDraw->iBpp; }
-#endif
 
 // Emit one expanded grayscale scanline across destination rows [firstDstY, endDstY)
 // into the framebuffer and optional 1-row streaming pixel cache.
@@ -210,114 +145,6 @@ void computeOutputDimensions(PngContext& ctx, const RenderConfig& config, const 
   ctx.lastDstY = -1;
 }
 
-int pngDrawCallback(PNGDRAW* pDraw) {
-  auto* ctx = static_cast<PngContext*>(pDraw->pUser);
-  if (!ctx || !ctx->renderer || !ctx->config || !ctx->grayLineBuffer) return 0;
-
-  const int srcWidth = pDraw->iWidth;
-  const pngrow::LineWriteRange range = pngrow::prepareGrayLine(
-      pDraw->y, srcWidth, ctx->srcHeight, ctx->dstHeight, ctx->lastDstY, pDraw->pPixels, pDraw->iPixelType,
-      pngDrawBitsPerSample(pDraw), pDraw->pPalette, pDraw->iHasAlpha, ctx->grayLineBuffer);
-  if (range.firstDstY >= range.endDstY) return 1;
-
-  blitGrayLineToOutput(*ctx, range.firstDstY, range.endDstY, ctx->grayLineBuffer);
-  return 1;
-}
-
-bool decodeInterlacedWithPngdec(const std::string& imagePath, GfxRenderer& renderer, const RenderConfig& config,
-                                const int expectedWidth, const int expectedHeight) {
-  if (!hasPngDecoderHeap("interlaced decode")) {
-    return false;
-  }
-
-  std::unique_ptr<PNG> png(new (std::nothrow) PNG());
-  if (!png) {
-    LOG_ERR("PNG", "Failed to allocate PNG decoder");
-    return false;
-  }
-
-  PngContext ctx;
-  ctx.renderer = &renderer;
-  ctx.config = &config;
-  ctx.screenWidth = renderer.getScreenWidth();
-  ctx.screenHeight = renderer.getScreenHeight();
-
-  int rc = png->open(imagePath.c_str(), pngOpenWithHandle, pngCloseWithHandle, pngReadWithHandle, pngSeekWithHandle,
-                     pngDrawCallback);
-  const ScopedCleanup cleanup{[&png]() { png->close(); }};
-  if (rc != PNG_SUCCESS) {
-    LOG_ERR("PNG", "Failed to open PNG: %d", rc);
-    return false;
-  }
-
-  if (png->getWidth() != expectedWidth || png->getHeight() != expectedHeight) {
-    LOG_ERR("PNG", "Interlaced PNG dimensions changed between probe and decode");
-    return false;
-  }
-
-  computeOutputDimensions(ctx, config, png->getWidth(), png->getHeight());
-
-  const int pixelType = png->getPixelType();
-  const int bitsPerSample = png->getBpp();
-  const size_t requiredInternal = pngrow::requiredPngInternalBufferBytes(ctx.srcWidth, pixelType, bitsPerSample);
-  if (requiredInternal > PNG_MAX_BUFFERED_PIXELS) {
-    LOG_ERR("PNG",
-            "PNG row buffer too small: need %u bytes for width=%d type=%d bpp=%d, configured "
-            "PNG_MAX_BUFFERED_PIXELS=%d",
-            static_cast<unsigned>(requiredInternal), ctx.srcWidth, pixelType, bitsPerSample, PNG_MAX_BUFFERED_PIXELS);
-    return false;
-  }
-
-  if (!pngrow::isSupportedBitDepth(pixelType, bitsPerSample)) {
-    LOG_ERR("PNG", "Unsupported PNG bit depth %d for type %d", bitsPerSample, pixelType);
-    return false;
-  }
-
-  constexpr size_t MAX_GRAY_LINE_BUFFER_BYTES = PNG_MAX_BUFFERED_PIXELS / 2;
-  const size_t grayBufSize = static_cast<size_t>(ctx.srcWidth);
-  if (grayBufSize > MAX_GRAY_LINE_BUFFER_BYTES) {
-    LOG_ERR("PNG", "Expanded gray row too wide: need %u bytes for width=%d, max=%u", static_cast<unsigned>(grayBufSize),
-            ctx.srcWidth, static_cast<unsigned>(MAX_GRAY_LINE_BUFFER_BYTES));
-    return false;
-  }
-  if (!heapguard::canAllocate(grayBufSize, heapguard::kCriticalFloorBytes)) {
-    LOG_ERR("PNG", "Not enough heap for gray line buffer (%u bytes, free=%u)", static_cast<unsigned>(grayBufSize),
-            static_cast<unsigned>(heapguard::freeBytes()));
-    return false;
-  }
-  auto grayLineBuffer = makeUniqueNoThrow<uint8_t[]>(grayBufSize);
-  if (!grayLineBuffer) {
-    LOG_ERR("PNG", "Failed to allocate gray line buffer");
-    return false;
-  }
-  ctx.grayLineBuffer = grayLineBuffer.get();
-
-  ctx.caching = !config.cachePath.empty();
-  if (ctx.caching) {
-    if (!ctx.cache.begin(config.cachePath, ctx.dstWidth, ctx.dstHeight, config.x, config.y, 1)) {
-      LOG_ERR("PNG", "Failed to start cache stream, continuing without caching");
-      ctx.caching = false;
-    }
-  }
-
-  const unsigned long decodeStart = millis();
-  rc = png->decode(&ctx, 0);
-  const unsigned long decodeTime = millis() - decodeStart;
-  ctx.grayLineBuffer = nullptr;
-
-  if (rc != PNG_SUCCESS) {
-    LOG_ERR("PNG", "Interlaced PNG decode failed: %d", rc);
-    if (ctx.caching) ctx.cache.abort();
-    return false;
-  }
-
-  LOG_DBG("PNG", "Interlaced PNG decoding complete - render time: %lu ms", decodeTime);
-  if (ctx.caching) {
-    ctx.cache.finalize();
-  }
-  return true;
-}
-
 }  // namespace
 
 bool PngToFramebufferConverter::getDimensionsStatic(const std::string& imagePath, ImageDimensions& out) {
@@ -365,14 +192,11 @@ bool PngToFramebufferConverter::decodeToFramebuffer(const std::string& imagePath
     return false;
   }
 
-  // Interlaced (Adam7) PNGs require random-pass assembly; fall back to PNGdec
-  // only when the heap can accommodate its 59 KB struct.
   if (hdr.interlace != 0) {
     file.close();
-    LOG_DBG("PNG", "Interlaced PNG (%ux%u), attempting PNGdec fallback", static_cast<unsigned>(hdr.width),
-            static_cast<unsigned>(hdr.height));
-    return decodeInterlacedWithPngdec(imagePath, renderer, config, static_cast<int>(hdr.width),
-                                      static_cast<int>(hdr.height));
+    LOG_ERR("PNG", "Interlaced PNG not supported (%ux%u): %s", static_cast<unsigned>(hdr.width),
+            static_cast<unsigned>(hdr.height), imagePath.c_str());
+    return false;
   }
 
   const ScopedCleanup closeFile{[&file]() { file.close(); }};

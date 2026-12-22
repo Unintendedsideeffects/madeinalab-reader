@@ -11,12 +11,23 @@
 #include "core/registries/HeapReclaimRegistry.h"
 
 #if ENABLE_IMAGE_SLEEP
+#include <Epub/converters/PngLineConversion.h>
+#include <Epub/converters/PngRowExpansion.h>
+#include <Epub/converters/PngStreamDecoder.h>
+#include <Epub/converters/PngToFramebufferConverter.h>
 #include <PNGdec.h>
 
+#include <cstdint>
 #include <new>
 #include <string>
 
 namespace {
+
+static_assert(PNG_PIXEL_GRAYSCALE == pngrow::kColorGrayscale, "PNG pixel type mismatch");
+static_assert(PNG_PIXEL_TRUECOLOR == pngrow::kColorTruecolor, "PNG pixel type mismatch");
+static_assert(PNG_PIXEL_INDEXED == pngrow::kColorIndexed, "PNG pixel type mismatch");
+static_assert(PNG_PIXEL_GRAY_ALPHA == pngrow::kColorGrayAlpha, "PNG pixel type mismatch");
+static_assert(PNG_PIXEL_TRUECOLOR_ALPHA == pngrow::kColorTruecolorAlpha, "PNG pixel type mismatch");
 
 constexpr size_t PNG_DECODER_SIZE = sizeof(PNG);
 constexpr size_t PNG_DECODER_MIN_FREE_SIZE = PNG_DECODER_SIZE + 8192;
@@ -32,8 +43,23 @@ struct PngOverlayCtx {
   float yScale;
   int lastDstY;
   int32_t transparentColor;
+  int bitsPerSample;
   PNG* pngObj;
 };
+
+int32_t pngSleepStreamRead(void* ctx, uint8_t* dst, size_t len) {
+  auto* f = static_cast<HalFile*>(ctx);
+  if (!f || len == 0) return 0;
+  return static_cast<int32_t>(f->read(dst, len));
+}
+
+bool pngSleepStreamSkip(void* ctx, size_t delta) {
+  auto* f = static_cast<HalFile*>(ctx);
+  if (!f) return false;
+  if (delta == 0) return true;
+  if (delta > 0x7FFFFFFFu) return false;
+  return f->seekCur(static_cast<int32_t>(delta));
+}
 
 void* pngSleepOpen(const char* filename, int32_t* size) {
   auto* f = new (std::nothrow) HalFile();
@@ -84,69 +110,10 @@ int pngOverlayDraw(PNGDRAW* pDraw) {
   ctx->lastDstY = destY;
   if (destY < 0 || destY >= ctx->screenH) return 1;
 
-  const uint8_t* pixels = pDraw->pPixels;
-  const int pixelType = pDraw->iPixelType;
-  const int hasAlpha = pDraw->iHasAlpha;
-
-  int srcX = 0;
-  int error = 0;
-  for (int dstX = 0; dstX < ctx->dstWidth; dstX++) {
-    const int outX = ctx->dstX + dstX;
-    if (outX >= 0 && outX < ctx->screenW) {
-      uint8_t alpha = 255;
-      uint8_t gray = 0;
-
-      switch (pixelType) {
-        case PNG_PIXEL_TRUECOLOR_ALPHA: {
-          const uint8_t* p = &pixels[srcX * 4];
-          alpha = p[3];
-          gray = static_cast<uint8_t>((p[0] * 77 + p[1] * 150 + p[2] * 29) >> 8);
-          break;
-        }
-        case PNG_PIXEL_GRAY_ALPHA:
-          gray = pixels[srcX * 2];
-          alpha = pixels[srcX * 2 + 1];
-          break;
-        case PNG_PIXEL_TRUECOLOR: {
-          const uint8_t* p = &pixels[srcX * 3];
-          gray = static_cast<uint8_t>((p[0] * 77 + p[1] * 150 + p[2] * 29) >> 8);
-          if (ctx->transparentColor >= 0 && p[0] == static_cast<uint8_t>((ctx->transparentColor >> 16) & 0xFF) &&
-              p[1] == static_cast<uint8_t>((ctx->transparentColor >> 8) & 0xFF) &&
-              p[2] == static_cast<uint8_t>(ctx->transparentColor & 0xFF)) {
-            alpha = 0;
-          }
-          break;
-        }
-        case PNG_PIXEL_GRAYSCALE:
-          gray = pixels[srcX];
-          if (ctx->transparentColor >= 0 && gray == static_cast<uint8_t>(ctx->transparentColor & 0xFF)) {
-            alpha = 0;
-          }
-          break;
-        case PNG_PIXEL_INDEXED:
-          if (pDraw->pPalette) {
-            const uint8_t idx = pixels[srcX];
-            const uint8_t* p = &pDraw->pPalette[idx * 3];
-            gray = static_cast<uint8_t>((p[0] * 77 + p[1] * 150 + p[2] * 29) >> 8);
-            if (hasAlpha) alpha = pDraw->pPalette[768 + idx];
-          }
-          break;
-        default:
-          gray = pixels[srcX];
-          break;
-      }
-
-      if (alpha >= 128) {
-        ctx->renderer->drawPixel(outX, destY, gray < 128);
-      }
-    }
-
-    error += ctx->srcWidth;
-    while (error >= ctx->dstWidth) {
-      error -= ctx->dstWidth;
-      srcX++;
-    }
-  }
+  pngrow::renderOverlayRow(
+      pDraw->pPixels, ctx->srcWidth, ctx->dstWidth, ctx->dstX, ctx->screenW, pDraw->iPixelType, ctx->bitsPerSample,
+      pDraw->pPalette, pDraw->iHasAlpha, ctx->transparentColor,
+      [ctx, destY](const int outX, const bool isBlack) { ctx->renderer->drawPixel(outX, destY, isBlack); });
 
   return 1;
 }
@@ -171,7 +138,52 @@ bool ensurePngDecoderHeap(const GfxRenderer& renderer) {
 
 bool PngSleepRenderer::drawTransparentPng(const std::string& path, const GfxRenderer& renderer, const int targetX,
                                           const int targetY, const int targetWidth, const int targetHeight) {
-  if (targetWidth <= 0 || targetHeight <= 0 || !ensurePngDecoderHeap(renderer)) {
+  if (targetWidth <= 0 || targetHeight <= 0) {
+    return false;
+  }
+
+  pngstream::PngHeader hdr{};
+  {
+    HalFile probeFile;
+    if (!Storage.openFileForRead("SLP", path, probeFile)) {
+      return false;
+    }
+    pngstream::ByteSource src{&probeFile, pngSleepStreamRead, pngSleepStreamSkip};
+    const bool probed = pngstream::probePngHeader(src, hdr);
+    probeFile.close();
+    if (!probed) {
+      LOG_ERR("SLP", "Invalid, zero, or over-limit PNG overlay header: %s", path.c_str());
+      return false;
+    }
+  }
+
+  if (hdr.interlace != 0) {
+    LOG_ERR("SLP", "Interlaced PNG overlay not supported: %s", path.c_str());
+    return false;
+  }
+  if (hdr.bitDepth == 16 || !pngrow::isSupportedBitDepth(hdr.colorType, hdr.bitDepth)) {
+    LOG_ERR("SLP", "Unsupported PNG overlay bit depth %u (colorType=%u): %s", static_cast<unsigned>(hdr.bitDepth),
+            static_cast<unsigned>(hdr.colorType), path.c_str());
+    return false;
+  }
+  if (hdr.width > static_cast<uint32_t>(INT16_MAX) || hdr.height > static_cast<uint32_t>(INT16_MAX) ||
+      !PngToFramebufferConverter::validateDimensions(static_cast<int>(hdr.width), static_cast<int>(hdr.height),
+                                                     "PNG")) {
+    LOG_ERR("SLP", "PNG overlay dimensions rejected (%ux%u): %s", static_cast<unsigned>(hdr.width),
+            static_cast<unsigned>(hdr.height), path.c_str());
+    return false;
+  }
+#ifdef PNG_MAX_BUFFERED_PIXELS
+  const size_t requiredInternal =
+      pngrow::requiredPngInternalBufferBytes(static_cast<int>(hdr.width), hdr.colorType, hdr.bitDepth);
+  if (requiredInternal > PNG_MAX_BUFFERED_PIXELS) {
+    LOG_ERR("SLP", "PNG overlay row buffer too large (%u > %d) for %ux%u: %s", static_cast<unsigned>(requiredInternal),
+            PNG_MAX_BUFFERED_PIXELS, static_cast<unsigned>(hdr.width), static_cast<unsigned>(hdr.height), path.c_str());
+    return false;
+  }
+#endif
+
+  if (!ensurePngDecoderHeap(renderer)) {
     return false;
   }
 
@@ -191,6 +203,13 @@ bool PngSleepRenderer::drawTransparentPng(const std::string& path, const GfxRend
 
   const int srcW = png->getWidth();
   const int srcH = png->getHeight();
+  if (srcW <= 0 || srcH <= 0 || srcW != static_cast<int>(hdr.width) || srcH != static_cast<int>(hdr.height)) {
+    LOG_ERR("SLP", "PNG overlay dimensions changed or invalid (%dx%d vs %ux%u): %s", srcW, srcH,
+            static_cast<unsigned>(hdr.width), static_cast<unsigned>(hdr.height), path.c_str());
+    png->close();
+    delete png;
+    return false;
+  }
   int dstW = srcW;
   int dstH = srcH;
   float yScale = 1.0f;
@@ -203,6 +222,12 @@ bool PngSleepRenderer::drawTransparentPng(const std::string& path, const GfxRend
     dstH = static_cast<int>(srcH * scale);
     yScale = static_cast<float>(dstH) / static_cast<float>(srcH);
   }
+  if (dstW <= 0 || dstH <= 0) {
+    LOG_ERR("SLP", "PNG overlay scaled to empty output (%dx%d): %s", dstW, dstH, path.c_str());
+    png->close();
+    delete png;
+    return false;
+  }
 
   PngOverlayCtx ctx{&renderer,
                     renderer.getScreenWidth(),
@@ -214,6 +239,7 @@ bool PngSleepRenderer::drawTransparentPng(const std::string& path, const GfxRend
                     yScale,
                     -1,
                     -2,
+                    static_cast<int>(hdr.bitDepth),
                     png};
 
   rc = png->decode(&ctx, 0);
