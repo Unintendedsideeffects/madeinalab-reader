@@ -20,6 +20,7 @@
 #include "Epub/FootnoteVectorGrowth.h"
 #include "Epub/Page.h"
 #include "Epub/ReaderFontScale.h"
+#include "Epub/RubyCjkLayoutUtils.h"
 #include "Epub/VisibleTextUtils.h"
 #include "Epub/converters/ImageDecoderFactory.h"
 #include "Epub/converters/ImageDimsProbe.h"
@@ -1245,7 +1246,13 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
   }
 
   if (strcmp(name, "ruby") == 0) {
-    self->flushPartWordBuffer();
+    // <ruby> is an inline element: a base that follows text with no whitespace between them
+    // continues the same visual word without inserting a synthetic space.
+    const auto transition = RubyCjkLayoutUtils::onRubyOpen(self->partWordBufferIndex > 0, self->nextWordContinues);
+    if (transition.flushBuffer) {
+      self->flushPartWordBuffer();
+    }
+    self->nextWordContinues = transition.nextWordContinues;
     self->inRuby = true;
     self->rubyStartWordIndex = self->currentTextBlock ? static_cast<int>(self->currentTextBlock->size()) : 0;
     if (self->currentTextBlock) self->currentTextBlock->ensureRubyCapacity();
@@ -1254,7 +1261,9 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
     return;
   }
   if (strcmp(name, "rt") == 0) {
-    self->flushPartWordBuffer();
+    if (self->partWordBufferIndex > 0) {
+      self->flushPartWordBuffer();
+    }
     self->collectingRubyText = true;
     self->rubyTextBuffer.clear();
     self->depth += 1;
@@ -1873,7 +1882,9 @@ void XMLCALL ChapterHtmlSlimParser::characterData(void* userData, const XML_Char
   // There should be enough here to build out 1-2 full pages and doing this will free up a lot of
   // memory.
   // Spotted when reading Intermezzo, there are some really long text blocks in there.
-  if (self->currentTextBlock && self->currentTextBlock->size() > 750) {
+  // Do not split while inside <ruby>, or erasing consumed words invalidates rubyStartWordIndex.
+  if (self->currentTextBlock &&
+      RubyCjkLayoutUtils::shouldSplitLongTextBlock(self->inRuby, self->currentTextBlock->size(), 750)) {
     LOG_DBG("EHP", "Text block too long, splitting into multiple pages");
     const int horizontalInset = self->currentTextBlock->getBlockStyle().totalHorizontalInset();
     const uint16_t effectiveWidth = (horizontalInset < self->viewportWidth)
@@ -1922,12 +1933,21 @@ void XMLCALL ChapterHtmlSlimParser::endElement(void* userData, const XML_Char* n
                                                static_cast<size_t>(baseWordCount), cleanRuby);
         self->rubyStartWordIndex = currentWordCount;
       }
+      if (baseWordCount > 0) {
+        self->nextWordContinues = true;
+      }
     }
     self->rubyTextBuffer.clear();
     self->depth -= 1;
     return;
   }
   if (strcmp(name, "ruby") == 0 && self->inRuby) {
+    const bool hasPriorWords = self->currentTextBlock && !self->currentTextBlock->isEmpty();
+    const auto transition = RubyCjkLayoutUtils::onRubyClose(self->partWordBufferIndex > 0, hasPriorWords);
+    if (transition.flushBuffer) {
+      self->flushPartWordBuffer();
+    }
+    self->nextWordContinues = transition.nextWordContinues;
     self->inRuby = false;
     self->rubyStartWordIndex = -1;
     self->rubyTextBuffer.clear();

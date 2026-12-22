@@ -47,8 +47,11 @@ int GfxRenderer::getSpaceAdvance(int, uint32_t, uint32_t, EpdFontFamily::Style) 
 
 int GfxRenderer::getKerning(int, uint32_t, uint32_t, EpdFontFamily::Style) const { return 0; }
 
-int GfxRenderer::getTextAdvanceX(int fontId, const char* text, EpdFontFamily::Style) const {
-  const int px = fontId == 1 ? kPixelsPerCodepoint : kPixelsPerCodepoint + 4;
+int GfxRenderer::getTextAdvanceX(int fontId, const char* text, EpdFontFamily::Style style) const {
+  int px = fontId == 1 ? kPixelsPerCodepoint : kPixelsPerCodepoint + 4;
+  if ((style & (EpdFontFamily::SUP | EpdFontFamily::SUB)) != 0) {
+    px /= 2;
+  }
   return codepointCount(text) * px;
 }
 

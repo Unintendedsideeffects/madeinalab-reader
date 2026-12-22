@@ -114,16 +114,16 @@ Maximum size is **14 bytes**. Missing, truncated, oversized, version-mismatched,
 
 ## 2. Section Layout Cache (`section.bin`)
 
-### Version 39
+### Version 45
 
-The `section.bin` caches pre-computed typesetting details (word positions, styles, line breaks, page sizes) for a single spine section under a specific set of layout parameters. It is recalculated automatically if any cache-busting setting is altered. Version 38 invalidates cached word lists (wrap-carried NBSP omitted, only stretchable literal spaces counted including after visual reorder, tokens split after explicit hyphens/dashes, figure containers apply publisher alignment/spacing). Version 39 stores a per-`TextBlock` `fontId` so heading/CSS block sizes render with an already-registered face, and adds a per-page visible-text offset LUT (`u32[pageCount]` after `liLut`) so resume and KOSync land on a content coordinate rather than a page fraction. Header grows by one `u32` (`visibleLutOffset`). Version 40 changes no fields: sections that lost words to the heap guard rebuild lazily. Version 41 changes no fields: SD-font layout now snaps each glyph advance like `drawText` (and halves SUP/SUB), and blocks inside `h1`-`h6` are not hyphenated, so cached line breaks are stale.
+The `section.bin` caches pre-computed typesetting details (word positions, styles, line breaks, page sizes) for a single spine section under a specific set of layout parameters. It is recalculated automatically if any cache-busting setting is altered. Version 38 invalidates cached word lists (wrap-carried NBSP omitted, only stretchable literal spaces counted including after visual reorder, tokens split after explicit hyphens/dashes, figure containers apply publisher alignment/spacing). Version 39 stores a per-`TextBlock` `fontId` so heading/CSS block sizes render with an already-registered face, and adds a per-page visible-text offset LUT (`u32[pageCount]` after `liLut`) so resume and KOSync land on a content coordinate rather than a page fraction. Header grows by one `u32` (`visibleLutOffset`). Version 40 changes no fields: sections that lost words to the heap guard rebuild lazily. Version 41 changes no fields: SD-font layout now snaps each glyph advance like `drawText` (and halves SUP/SUB), and blocks inside `h1`-`h6` are not hyphenated, so cached line breaks are stale. Version 42 changes no fields: blockquotes get a default inset, figure/blockquote/pre keep CSS text-align over the user's preference, CSS image dimensions resolve `auto`/`vh`/`vw`, and Focus Reading bolds half the word. Version 43 adds optional per-word ruby annotations (`hasRubyAnnotations` + `rubyTexts`) to `TextBlock` and `RUBY_CONTINUE=64` to `wordStyles`. Version 44 appends `altText` (`String`) to `PageImage`. Version 45 changes no fields: ruby bookkeeping across hyphenation/prefix-erase/guide/focus paths, inline continuation across `<ruby>`/`</ruby>`, and wide-ruby width reservation change cached word positions and line breaks.
 
 ### File Structure Layout
 
 ```text
 ┌─────────────────────────────────────────────────────────┐
 │ HEADER (43 bytes)                                       │
-│ - version (u8) [value = 39]                             │
+│ - version (u8) [value = 45]                             │
 │ - fontId (s32)                                          │
 │ - lineCompression (float)                               │
 │ - ... (other layout/typesetting flags)                  │
@@ -156,7 +156,7 @@ The header contains all rendering and layout parameters. Any mismatch during loa
 
 | Offset | Field Name | Type | Description |
 |---|---|---|---|
-| 0 | `version` | `u8` | Format version. Must be **`39`**. |
+| 0 | `version` | `u8` | Format version. Must be **`45`**. |
 | 1 | `fontId` | `s32` | Built-in or custom font ID. |
 | 5 | `lineCompression` | `float` | Line spacing factor (tight, normal, wide compression). |
 | 9 | `extraParagraphSpacing` | `bool` (u8) | Extra space added between paragraphs. |
@@ -214,10 +214,12 @@ Every typeset element begins with a **`u8 tag`** defining its layout subclass:
 | `wordCount` | `u16` | Number of words in the text block. |
 | `words` | `String[wordCount]` | Array of words. |
 | `wordXpos` | `s16[wordCount]` | Absolute typesetting offsets for each word relative to `xPos`. |
-| `wordStyles` | `u8[wordCount]` | EpdFontFamily styles for each word. Bitmask values: `REGULAR=0`, `BOLD=1`, `ITALIC=2`, `UNDERLINE=4`, `STRIKETHROUGH=8`, `SUP=16`, `SUB=32`. |
+| `wordStyles` | `u8[wordCount]` | EpdFontFamily styles for each word. Bitmask values: `REGULAR=0`, `BOLD=1`, `ITALIC=2`, `UNDERLINE=4`, `STRIKETHROUGH=8`, `SUP=16`, `SUB=32`, `RUBY_CONTINUE=64`. |
 | `hasFocus` | `u8` | Focus/Bionic splitting presence flag (`1` = yes, `0` = no). |
 | `wordFocusBoundary` | `u8[wordCount]` | *Only if `hasFocus == 1`*. Byte length of the bolded prefix for each word. |
 | `wordFocusSuffixX` | `u16[wordCount]` | *Only if `hasFocus == 1`*. Pixel offset to start drawing the regular suffix style. |
+| `hasRubyAnnotations` | `u8` | Ruby annotation presence flag (`1` = yes, `0` = no). Added in v43. |
+| `rubyTexts` | `String[wordCount]` | *Only if `hasRubyAnnotations == 1`*. Per-word ruby annotation string (empty for unannotated or continuation words). Added in v43. |
 | `alignment` | `u8` | Typesetting alignment. |
 | `textAlignDefined` | `bool` (u8) | True if text-align CSS was set. |
 | `marginTop` | `s16` | Top margin in pixels. |
@@ -245,6 +247,7 @@ Every typeset element begins with a **`u8 tag`** defining its layout subclass:
 | `imagePath` | `String` | Relative path to image file in EPUB zip. |
 | `width` | `s16` | typeset image width. |
 | `height` | `s16` | typeset image height. |
+| `altText` | `String` | Sanitized alt-text fallback label for placeholder rendering. Added in v44. |
 
 *Note: The actual decoded grayscale/dithered image pixels are stored separately as a compressed pixel cache file (`.pxc`) with a `width` (uint16), `height` (uint16), and packed 2-bit pixels (4 pixels/byte).*
 
