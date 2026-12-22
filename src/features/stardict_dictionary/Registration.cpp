@@ -4,7 +4,7 @@
 
 #include "core/features/FeatureCatalog.h"
 
-#if ENABLE_DICTIONARY_LOOKUP && ENABLE_STARDICT_DICTIONARY
+#if ENABLE_DICTIONARY && ENABLE_STARDICT_DICTIONARY
 #include "features/stardict_dictionary/DictionaryStore.h"
 #endif
 
@@ -13,25 +13,30 @@ namespace features::stardict_dictionary {
 void registerFeature() {}
 
 bool hasAvailableDictionary() {
-#if ENABLE_DICTIONARY_LOOKUP && ENABLE_STARDICT_DICTIONARY
+#if ENABLE_DICTIONARY && ENABLE_STARDICT_DICTIONARY
   if (!core::FeatureCatalog::isEnabled("stardict_dictionary")) {
     return false;
   }
   DICTIONARIES.ensureScanned();
-  return DICTIONARIES.hasActiveDictionary() || !DICTIONARIES.getEntries().empty();
+  return DICTIONARIES.hasActiveDictionary();
 #else
   return false;
 #endif
 }
 
 bool lookupWord(const std::string& word, std::string& outDefinition) {
-#if ENABLE_DICTIONARY_LOOKUP && ENABLE_STARDICT_DICTIONARY
+#if ENABLE_DICTIONARY && ENABLE_STARDICT_DICTIONARY
   if (!core::FeatureCatalog::isEnabled("stardict_dictionary")) {
     return false;
   }
   DICTIONARIES.ensureScanned();
-  if (!DICTIONARIES.hasActiveDictionary() && !DICTIONARIES.getEntries().empty()) {
-    DICTIONARIES.setActiveIndex(0);
+  if (!DICTIONARIES.hasActiveDictionary()) {
+    const auto& entries = DICTIONARIES.getEntries();
+    for (size_t i = 0; i < entries.size(); ++i) {
+      if (DICTIONARIES.setActiveIndex(static_cast<int>(i))) {
+        break;
+      }
+    }
   }
   if (!DICTIONARIES.hasActiveDictionary()) {
     return false;

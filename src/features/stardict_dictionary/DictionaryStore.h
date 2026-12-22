@@ -14,6 +14,7 @@ struct DictionaryEntry {
   std::string dictPath;
   std::string synPath;
   std::string cachePath;
+  std::string synCachePath;
   std::string name;
   std::string lang;
   std::string sameTypeSequence;
@@ -24,6 +25,9 @@ struct DictionaryEntry {
   mutable std::vector<uint32_t> checkpoints;
   mutable std::vector<uint32_t> ordinals;
   mutable uint32_t totalWords = 0;
+  mutable std::vector<uint32_t> synCheckpoints;
+  mutable uint32_t synFileSize = 0;
+  mutable uint32_t totalSynWords = 0;
 };
 
 struct DictionaryLookupResult {
@@ -44,6 +48,9 @@ class DictionaryStore {
 
   static DictionaryStore& getInstance();
 
+#ifdef CROSSPOINT_HOST_BUILD
+  void reset();
+#endif
   void loadConfig();
   bool saveConfig() const;
   void scan();
@@ -78,6 +85,7 @@ class DictionaryStore {
   static constexpr const char* CONFIG_PATH = "/.crosspoint/dictionary_config.json";
   static constexpr const char* HISTORY_PATH = "/.crosspoint/dictionary_history.txt";
   static constexpr int CHECKPOINT_INTERVAL = 1024;
+  static constexpr int SYN_CHECKPOINT_INTERVAL = 256;
   static constexpr size_t MAX_CHECKPOINT_COUNT = 4096;
   static constexpr size_t MAX_SCAN_ENTRIES = 64;
   static constexpr size_t MAX_DEFINITION_BYTES = 8192;
@@ -101,6 +109,9 @@ class DictionaryStore {
   bool ensurePrepared(DictionaryEntry& entry, const std::function<void(int percent)>& onProgress = nullptr);
   bool loadCheckpointCache(DictionaryEntry& entry);
   bool saveCheckpointCache(const DictionaryEntry& entry) const;
+  bool ensureSynPrepared(const DictionaryEntry& entry) const;
+  bool loadSynCheckpointCache(const DictionaryEntry& entry) const;
+  bool saveSynCheckpointCache(const DictionaryEntry& entry) const;
   bool findIndexHit(const DictionaryEntry& entry, const std::string& word, IndexHit& hit) const;
   bool lookupSynonym(const DictionaryEntry& entry, const std::string& word, std::string& canonical) const;
   std::string headwordAtOrdinal(const DictionaryEntry& entry, uint32_t ordinal) const;

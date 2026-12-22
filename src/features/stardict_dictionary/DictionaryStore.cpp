@@ -2,14 +2,18 @@
 #if ENABLE_STARDICT_DICTIONARY
 #include <ArduinoJson.h>
 #include <Epub/htmlEntities.h>
+#ifdef CROSSPOINT_HOST_BUILD
+#include <Arduino.h>
+#else
 #include <Esp.h>
+#endif
 #include <FsHelpers.h>
 #include <HalStorage.h>
 #include <I18n.h>
 #include <Logging.h>
 
 #include "DictionaryStore.h"
-#ifndef SIMULATOR
+#if !defined(SIMULATOR) && !defined(CROSSPOINT_HOST_BUILD)
 #include <esp_heap_caps.h>
 #endif
 
@@ -23,7 +27,10 @@
 #include "DictionaryFontSelection.h"
 
 namespace {
-constexpr uint32_t CACHE_MAGIC = 0x44435458;  // DCTX
+constexpr uint32_t CACHE_MAGIC = 0x44435458;      // DCTX
+constexpr uint32_t SYN_CACHE_MAGIC = 0x4453594E;  // DSYN
+constexpr uint32_t SYN_CACHE_VERSION = 1;
+constexpr size_t SYN_CACHE_HEADER_BYTES = 24;
 constexpr uint8_t NULL_TERMINATED_TYPES[] = {'m', 'l', 'g', 't', 'x', 'y', 'k', 'w', 'h', 'n', 'r'};
 constexpr uint8_t DEFINITION_TEXT_SIZE_CONFIG_VERSION = 4;
 constexpr size_t MAX_METADATA_TEXT_BYTES = 96;
@@ -35,8 +42,10 @@ constexpr uint32_t HEAP_SCAN_GUARD_BYTES = 32 * 1024;
 constexpr uint32_t HEAP_SMALL_GUARD_BYTES = 16 * 1024;
 
 uint32_t largestFreeBlock() {
-#ifndef SIMULATOR
+#if !defined(SIMULATOR) && !defined(CROSSPOINT_HOST_BUILD)
   return heap_caps_get_largest_free_block(MALLOC_CAP_8BIT | MALLOC_CAP_DEFAULT);
+#elif defined(CROSSPOINT_HOST_BUILD)
+  return static_cast<uint32_t>(ESP.getMaxAllocHeap());
 #else
   return 256 * 1024;
 #endif
@@ -187,9 +196,9 @@ std::string lowercaseLatinUtf8(const std::string& input) {
         ++i;
         continue;
       }
-      if (n == 0x9C) {
+      if (n >= 0x98 && n <= 0x9E) {
         out.push_back(static_cast<char>(0xC3));
-        out.push_back(static_cast<char>(0xBC));
+        out.push_back(static_cast<char>(n + 0x20));
         ++i;
         continue;
       }
@@ -231,6 +240,51 @@ bool isUtf8TrimSuffix(const std::string& text, const size_t end, size_t& tokenLe
     }
   }
   return false;
+}
+
+std::string trimWordPreserveCase(const std::string& word) {
+  if (word.empty()) return "";
+
+  size_t start = 0;
+  while (start < word.size()) {
+    const unsigned char c = static_cast<unsigned char>(word[start]);
+    if (c < 0x80 && isAsciiTrimChar(c)) {
+      ++start;
+      continue;
+    }
+    size_t tokenLen = 0;
+    if (isUtf8TrimPrefix(word, start, tokenLen)) {
+      start += tokenLen;
+      continue;
+    }
+    break;
+  }
+
+  size_t end = word.size();
+  while (end > start) {
+    const unsigned char c = static_cast<unsigned char>(word[end - 1]);
+    if (c < 0x80 && isAsciiTrimChar(c)) {
+      --end;
+      continue;
+    }
+    size_t tokenLen = 0;
+    if (isUtf8TrimSuffix(word, end, tokenLen)) {
+      end -= tokenLen;
+      continue;
+    }
+    break;
+  }
+  if (start >= end) return "";
+
+  std::string out = word.substr(start, end - start);
+  for (size_t i = 0; i + 1 < out.size();) {
+    if (static_cast<unsigned char>(out[i]) == 0xC2 && static_cast<unsigned char>(out[i + 1]) == 0xAD) {
+      out.erase(i, 2);
+    } else {
+      ++i;
+    }
+  }
+  return out;
 }
 
 void appendWithSeparator(std::string& out, const char* data, size_t len) {
@@ -397,9 +451,52 @@ std::string sanitizeDefinitionGlyphs(const std::string& input) {
   return out;
 }
 
-std::string ensureUtf8Text(const char* data, const size_t len) {
+size_t trimmedUtf8PrefixLength(const char* data, const size_t len) {
+  if (len == 0) return 0;
+  size_t pos = len;
+  size_t contBytes = 0;
+  while (pos > 0 && contBytes < 3 && (static_cast<unsigned char>(data[pos - 1]) & 0xC0) == 0x80) {
+    --pos;
+    ++contBytes;
+  }
+  if (pos == 0) return len;
+
+  const unsigned char lead = static_cast<unsigned char>(data[pos - 1]);
+  size_t expectedLen = 0;
+  if (lead >= 0xC2 && lead <= 0xDF) {
+    expectedLen = 2;
+  } else if (lead >= 0xE0 && lead <= 0xEF) {
+    expectedLen = 3;
+  } else if (lead >= 0xF0 && lead <= 0xF4) {
+    expectedLen = 4;
+  } else {
+    return len;
+  }
+
+  if (contBytes >= 1) {
+    const unsigned char firstCont = static_cast<unsigned char>(data[pos]);
+    if ((lead == 0xE0 && firstCont < 0xA0) || (lead == 0xED && firstCont > 0x9F) ||
+        (lead == 0xF0 && firstCont < 0x90) || (lead == 0xF4 && firstCont > 0x8F)) {
+      return len;
+    }
+  }
+
+  const size_t presentLen = contBytes + 1;
+  if (presentLen < expectedLen) {
+    return pos - 1;
+  }
+  return len;
+}
+
+std::string ensureUtf8Text(const char* data, const size_t len, const bool allowTrailingUtf8Trim = false) {
   if (len == 0) return "";
   if (isValidUtf8(data, len)) return std::string(data, len);
+  if (allowTrailingUtf8Trim) {
+    const size_t trimmedLen = trimmedUtf8PrefixLength(data, len);
+    if (trimmedLen < len && isValidUtf8(data, trimmedLen)) {
+      return std::string(data, trimmedLen);
+    }
+  }
 
   std::string out;
   out.reserve(len * 2);
@@ -412,8 +509,9 @@ std::string ensureUtf8Text(const char* data, const size_t len) {
   return out;
 }
 
-void appendNormalizedField(std::string& out, const char* data, const size_t len) {
-  const std::string normalized = ensureUtf8Text(data, len);
+void appendNormalizedField(std::string& out, const char* data, const size_t len,
+                           const bool allowTrailingUtf8Trim = false) {
+  const std::string normalized = ensureUtf8Text(data, len, allowTrailingUtf8Trim);
   appendWithSeparator(out, normalized.data(), normalized.size());
 }
 
@@ -809,12 +907,14 @@ bool isDisplayDefinitionType(uint8_t type) {
   }
 }
 
-void appendTypedField(std::string& out, uint8_t type, const char* data, size_t len) {
+void appendTypedField(std::string& out, uint8_t type, const char* data, size_t len,
+                      const bool allowTrailingUtf8Trim = false) {
   if (!isDisplayDefinitionType(type)) return;
-  appendNormalizedField(out, data, len);
+  appendNormalizedField(out, data, len, allowTrailingUtf8Trim);
 }
 
-std::string decodeStarDictData(const std::string& raw, const std::string& sameTypeSequence) {
+std::string decodeStarDictData(const std::string& raw, const std::string& sameTypeSequence,
+                               const bool rawTruncated = false) {
   if (raw.empty()) return "";
   if (!sameTypeSequence.empty()) {
     std::string out;
@@ -825,7 +925,8 @@ std::string decodeStarDictData(const std::string& raw, const std::string& sameTy
       if (isNullTerminatedType(type)) {
         const size_t start = pos;
         while (pos < raw.size() && raw[pos] != '\0') ++pos;
-        appendTypedField(out, type, raw.data() + start, pos - start);
+        const bool fieldTruncated = rawTruncated && pos == raw.size();
+        appendTypedField(out, type, raw.data() + start, pos - start, fieldTruncated);
         if (pos < raw.size() && raw[pos] == '\0') ++pos;
         continue;
       }
@@ -833,11 +934,11 @@ std::string decodeStarDictData(const std::string& raw, const std::string& sameTy
         const uint32_t fieldSize = readBE32(reinterpret_cast<const uint8_t*>(raw.data() + pos));
         pos += 4;
         if (pos + fieldSize > raw.size()) break;
-        appendTypedField(out, type, raw.data() + pos, fieldSize);
+        appendTypedField(out, type, raw.data() + pos, fieldSize, false);
         pos += fieldSize;
         continue;
       }
-      appendTypedField(out, type, raw.data() + pos, raw.size() - pos);
+      appendTypedField(out, type, raw.data() + pos, raw.size() - pos, rawTruncated);
       pos = raw.size();
     }
     return out;
@@ -850,7 +951,8 @@ std::string decodeStarDictData(const std::string& raw, const std::string& sameTy
     if (isNullTerminatedType(type)) {
       const size_t start = pos;
       while (pos < raw.size() && raw[pos] != '\0') ++pos;
-      appendTypedField(out, type, raw.data() + start, pos - start);
+      const bool fieldTruncated = rawTruncated && pos == raw.size();
+      appendTypedField(out, type, raw.data() + start, pos - start, fieldTruncated);
       if (pos < raw.size() && raw[pos] == '\0') ++pos;
       continue;
     }
@@ -858,7 +960,7 @@ std::string decodeStarDictData(const std::string& raw, const std::string& sameTy
       const uint32_t fieldSize = readBE32(reinterpret_cast<const uint8_t*>(raw.data() + pos));
       pos += 4;
       if (pos + fieldSize > raw.size()) break;
-      appendTypedField(out, type, raw.data() + pos, fieldSize);
+      appendTypedField(out, type, raw.data() + pos, fieldSize, false);
       pos += fieldSize;
       continue;
     }
@@ -1002,12 +1104,34 @@ bool isEnglishLanguage(const DictionaryEntry& entry) {
   return id == "english" || id == "en" || startsWithAsciiPrefix(lang, "en");
 }
 
+bool entryFilesPresent(const DictionaryEntry& entry) {
+  return !entry.ifoPath.empty() && Storage.exists(entry.ifoPath.c_str()) && Storage.exists(entry.idxPath.c_str()) &&
+         Storage.exists(entry.dictPath.c_str());
+}
+
+bool isUsableEntry(const DictionaryEntry& entry) {
+  return !entry.compressed && !entry.missingFiles && entryFilesPresent(entry);
+}
+
 }  // namespace
 
 DictionaryStore& DictionaryStore::getInstance() {
   static DictionaryStore instance;
   return instance;
 }
+
+#ifdef CROSSPOINT_HOST_BUILD
+void DictionaryStore::reset() {
+  entries.clear();
+  activeOnlyEntry = DictionaryEntry{};
+  activeIfoPath.clear();
+  activeIndex = -1;
+  configLoaded = false;
+  scanned = false;
+  activeOnlyLoaded = false;
+  definitionTextSize = DEF_TEXT_SMALL;
+}
+#endif
 
 void DictionaryStore::loadConfig() {
   configLoaded = true;
@@ -1019,7 +1143,7 @@ void DictionaryStore::loadConfig() {
   if (json.isEmpty()) return;
 
   JsonDocument doc;
-  if (deserializeJson(doc, json) != DeserializationError::Ok) return;
+  if (deserializeJson(doc, json.c_str()) != DeserializationError::Ok) return;
   activeIfoPath = doc["activeIfoPath"] | std::string("");
   const int storedSize = doc["definitionTextSize"] | static_cast<int>(definitionTextSize);
   const uint8_t sizeVersion = doc["definitionTextSizeVersion"] | static_cast<uint8_t>(0);
@@ -1063,7 +1187,7 @@ void DictionaryStore::clearActiveOnlyEntry() {
 }
 
 bool DictionaryStore::loadEntryFromIfoPath(const std::string& ifoPath, DictionaryEntry& entry) const {
-  if (!hasExtension(ifoPath, ".ifo")) return false;
+  if (!hasExtension(ifoPath, ".ifo") || !Storage.exists(ifoPath.c_str())) return false;
 
   entry = DictionaryEntry{};
   entry.ifoPath = ifoPath;
@@ -1076,6 +1200,7 @@ bool DictionaryStore::loadEntryFromIfoPath(const std::string& ifoPath, Dictionar
   entry.dictPath = base + ".dict";
   entry.synPath = base + ".syn";
   entry.cachePath = base + ".cpridx";
+  entry.synCachePath = base + ".cprsyn";
 
   HalFile ifo;
   if (Storage.openFileForRead("DICT", entry.ifoPath, ifo)) {
@@ -1103,6 +1228,7 @@ bool DictionaryStore::loadEntryFromIfoPath(const std::string& ifoPath, Dictionar
   }
   if (!Storage.exists(entry.synPath.c_str())) {
     entry.synPath.clear();
+    entry.synCachePath.clear();
   }
 
   if (entry.idxFileSize == 0 && Storage.exists(entry.idxPath.c_str())) {
@@ -1118,6 +1244,7 @@ bool DictionaryStore::loadEntryFromIfoPath(const std::string& ifoPath, Dictionar
 
 void DictionaryStore::scan() {
   if (!configLoaded) loadConfig();
+  const std::string previousActiveIfoPath = activeIfoPath;
   clearActiveOnlyEntry();
   std::vector<DictionaryEntry>().swap(entries);
   activeIndex = -1;
@@ -1169,7 +1296,13 @@ void DictionaryStore::scan() {
   auto root = Storage.open(dictionaryRoot);
   if (!root || !root.isDirectory()) {
     if (root) root.close();
-    if (!entries.empty() && entries[0].ifoPath == activeIfoPath) activeIndex = 0;
+    if (!entries.empty() && entries[0].ifoPath == activeIfoPath && isUsableEntry(entries[0])) {
+      activeIndex = 0;
+    } else {
+      activeIndex = -1;
+      activeIfoPath.clear();
+      if (activeIfoPath != previousActiveIfoPath) saveConfig();
+    }
     return;
   }
 
@@ -1218,22 +1351,32 @@ void DictionaryStore::scan() {
 
   for (int i = 0; i < static_cast<int>(entries.size()); ++i) {
     if (entries[i].ifoPath == activeIfoPath) {
-      activeIndex = i;
+      if (isUsableEntry(entries[i])) {
+        activeIndex = i;
+      }
       break;
     }
   }
 
-  if (activeIndex < 0 && entries.size() == 1 && !entries[0].compressed && !entries[0].missingFiles) {
-    activeIndex = 0;
-    activeIfoPath = entries[0].ifoPath;
-    saveConfig();
+  if (activeIndex < 0) {
+    activeIfoPath.clear();
+    for (int i = 0; i < static_cast<int>(entries.size()); ++i) {
+      if (isUsableEntry(entries[i])) {
+        activeIndex = i;
+        activeIfoPath = entries[i].ifoPath;
+        break;
+      }
+    }
+    if (activeIfoPath != previousActiveIfoPath) {
+      saveConfig();
+    }
   }
 }
 
 bool DictionaryStore::setActiveIndex(const int index) {
   if (!scanned) scan();
   if (index < 0 || index >= static_cast<int>(entries.size())) return false;
-  if (entries[index].compressed || entries[index].missingFiles) return false;
+  if (!isUsableEntry(entries[index])) return false;
   activeIndex = index;
   activeIfoPath = entries[index].ifoPath;
   clearActiveOnlyEntry();
@@ -1272,7 +1415,11 @@ void DictionaryStore::ensureScanned() {
 
 bool DictionaryStore::ensureActiveEntryLoaded() {
   if (!configLoaded) loadConfig();
-  if (activeEntry()) return true;
+  if (DictionaryEntry* current = activeEntry()) {
+    if (isUsableEntry(*current)) return true;
+    scan();
+    return activeEntry() != nullptr;
+  }
 
   if (activeIfoPath.empty()) {
     if (!scanned) scan();
@@ -1281,7 +1428,11 @@ bool DictionaryStore::ensureActiveEntryLoaded() {
 
   if (!activeOnlyLoaded || activeOnlyEntry.ifoPath != activeIfoPath) {
     clearActiveOnlyEntry();
-    if (!loadEntryFromIfoPath(activeIfoPath, activeOnlyEntry)) return false;
+    if (!loadEntryFromIfoPath(activeIfoPath, activeOnlyEntry) || !isUsableEntry(activeOnlyEntry)) {
+      clearActiveOnlyEntry();
+      scan();
+      return activeEntry() != nullptr;
+    }
     activeOnlyLoaded = true;
   }
   return activeEntry() != nullptr;
@@ -1570,65 +1721,248 @@ std::string DictionaryStore::headwordAtOrdinal(const DictionaryEntry& entry, uin
   return headword;
 }
 
+bool DictionaryStore::loadSynCheckpointCache(const DictionaryEntry& entry) const {
+  entry.synCheckpoints.clear();
+  entry.totalSynWords = 0;
+  if (entry.synCachePath.empty() || entry.synFileSize == 0) return false;
+
+  HalFile file;
+  if (!Storage.openFileForRead("DICT", entry.synCachePath, file)) return false;
+  uint8_t header[SYN_CACHE_HEADER_BYTES];
+  if (file.read(header, sizeof(header)) != static_cast<int>(sizeof(header))) {
+    file.close();
+    return false;
+  }
+
+  const uint32_t magic = readU32(header);
+  const uint32_t version = readU32(header + 4);
+  const uint32_t cachedSynSize = readU32(header + 8);
+  const uint32_t count = readU32(header + 12);
+  const uint32_t interval = readU32(header + 16);
+  const uint32_t totalSynWords = readU32(header + 20);
+
+  if (magic != SYN_CACHE_MAGIC || version != SYN_CACHE_VERSION || cachedSynSize != entry.synFileSize || count == 0 ||
+      count > MAX_CHECKPOINT_COUNT || interval != static_cast<uint32_t>(SYN_CHECKPOINT_INTERVAL) ||
+      totalSynWords == 0) {
+    file.close();
+    return false;
+  }
+
+  const size_t expectedBytes = SYN_CACHE_HEADER_BYTES + static_cast<size_t>(count) * sizeof(uint32_t);
+  if (file.fileSize() != expectedBytes ||
+      !hasHeapHeadroom(static_cast<size_t>(count) * sizeof(uint32_t), HEAP_SMALL_GUARD_BYTES)) {
+    file.close();
+    return false;
+  }
+
+  std::vector<uint32_t> checkpoints;
+  checkpoints.reserve(count);
+  uint8_t buf[4];
+  for (uint32_t i = 0; i < count; ++i) {
+    if (file.read(buf, sizeof(buf)) != static_cast<int>(sizeof(buf))) {
+      file.close();
+      return false;
+    }
+    const uint32_t offset = readU32(buf);
+    if (offset >= entry.synFileSize || (i == 0 && offset != 0) || (i > 0 && offset <= checkpoints.back())) {
+      file.close();
+      return false;
+    }
+    checkpoints.push_back(offset);
+  }
+  file.close();
+
+  entry.synCheckpoints = std::move(checkpoints);
+  entry.totalSynWords = totalSynWords;
+  return true;
+}
+
+bool DictionaryStore::saveSynCheckpointCache(const DictionaryEntry& entry) const {
+  if (entry.synCachePath.empty() || entry.synCheckpoints.empty() || entry.totalSynWords == 0) return false;
+  const std::string tempPath = entry.synCachePath + ".tmp";
+  Storage.remove(tempPath.c_str());
+
+  HalFile file;
+  if (!Storage.openFileForWrite("DICT", tempPath, file)) return false;
+
+  uint8_t header[SYN_CACHE_HEADER_BYTES];
+  writeU32(header, SYN_CACHE_MAGIC);
+  writeU32(header + 4, SYN_CACHE_VERSION);
+  writeU32(header + 8, entry.synFileSize);
+  writeU32(header + 12, static_cast<uint32_t>(entry.synCheckpoints.size()));
+  writeU32(header + 16, static_cast<uint32_t>(SYN_CHECKPOINT_INTERVAL));
+  writeU32(header + 20, entry.totalSynWords);
+  if (file.write(header, sizeof(header)) != sizeof(header)) {
+    file.close();
+    Storage.remove(tempPath.c_str());
+    return false;
+  }
+
+  uint8_t buf[4];
+  for (uint32_t value : entry.synCheckpoints) {
+    writeU32(buf, value);
+    if (file.write(buf, sizeof(buf)) != sizeof(buf)) {
+      file.close();
+      Storage.remove(tempPath.c_str());
+      return false;
+    }
+  }
+
+  file.flush();
+  file.close();
+  Storage.remove(entry.synCachePath.c_str());
+  if (!Storage.rename(tempPath.c_str(), entry.synCachePath.c_str())) {
+    Storage.remove(tempPath.c_str());
+    return false;
+  }
+  return true;
+}
+
+bool DictionaryStore::ensureSynPrepared(const DictionaryEntry& entry) const {
+  if (entry.synPath.empty()) return false;
+
+  HalFile syn;
+  if (!Storage.openFileForRead("DICT", entry.synPath, syn)) return false;
+  const uint32_t actualSize = static_cast<uint32_t>(syn.fileSize());
+  if (actualSize == 0) {
+    syn.close();
+    return false;
+  }
+  if (!entry.synCheckpoints.empty() && entry.synFileSize == actualSize) {
+    syn.close();
+    return true;
+  }
+
+  entry.synCheckpoints.clear();
+  entry.totalSynWords = 0;
+  entry.synFileSize = actualSize;
+  if (loadSynCheckpointCache(entry)) {
+    syn.close();
+    return true;
+  }
+
+  if (!hasHeapHeadroom(128 * sizeof(uint32_t), HEAP_SCAN_GUARD_BYTES)) {
+    syn.close();
+    return false;
+  }
+
+  std::vector<uint32_t> checkpoints;
+  checkpoints.reserve(128);
+  uint32_t pos = 0;
+  uint32_t count = 0;
+  bool limitReached = false;
+
+  while (pos < actualSize) {
+    const uint32_t entryPos = pos;
+    int c = 0;
+    do {
+      c = syn.read();
+      if (c < 0) {
+        pos = actualSize;
+        break;
+      }
+      ++pos;
+    } while (c != 0);
+    if (pos >= actualSize) break;
+
+    uint8_t skip[4];
+    if (syn.read(skip, sizeof(skip)) != static_cast<int>(sizeof(skip))) break;
+    pos += sizeof(skip);
+
+    if (count % SYN_CHECKPOINT_INTERVAL == 0 && !limitReached) {
+      if (checkpoints.size() >= MAX_CHECKPOINT_COUNT) {
+        limitReached = true;
+      } else {
+        if (checkpoints.size() == checkpoints.capacity()) {
+          const size_t nextCapacity =
+              std::min<size_t>(MAX_CHECKPOINT_COUNT, checkpoints.empty() ? 128 : checkpoints.capacity() * 2);
+          if (!hasHeapHeadroom(nextCapacity * sizeof(uint32_t), HEAP_SCAN_GUARD_BYTES)) {
+            if (checkpoints.empty()) {
+              syn.close();
+              return false;
+            }
+            limitReached = true;
+          } else {
+            checkpoints.reserve(nextCapacity);
+          }
+        }
+        if (!limitReached) {
+          checkpoints.push_back(entryPos);
+        }
+      }
+    }
+    ++count;
+  }
+  syn.close();
+
+  if (checkpoints.empty() || count == 0) return false;
+  entry.synCheckpoints = std::move(checkpoints);
+  entry.totalSynWords = count;
+  saveSynCheckpointCache(entry);
+  return true;
+}
+
 bool DictionaryStore::lookupSynonym(const DictionaryEntry& entry, const std::string& word,
                                     std::string& canonical) const {
   if (entry.synPath.empty()) return false;
+
+  const bool hasCheckpoints = ensureSynPrepared(entry);
+
   HalFile syn;
   if (!Storage.openFileForRead("DICT", entry.synPath, syn)) return false;
 
   const size_t fileSize = syn.fileSize();
-  size_t lo = 0;
-  size_t hi = fileSize;
   bool found = false;
   uint32_t ordinal = 0;
 
-  while (hi > lo && hi - lo > 1024) {
-    const size_t mid = lo + (hi - lo) / 2;
-    const size_t scanFrom = mid > 260 ? mid - 260 : 0;
-    if (!syn.seekSet(scanFrom)) break;
-
-    int guard = 260;
-    while (guard-- > 0) {
-      const int c = syn.read();
-      if (c < 0) goto linearSyn;
-      if (c == 0) break;
-    }
-    if (!syn.seekCur(4)) break;
-
-    const size_t entryStart = syn.position();
-    if (entryStart >= hi) {
-      hi = mid;
-      continue;
+  if (hasCheckpoints && !entry.synCheckpoints.empty()) {
+    int lo = 0;
+    int hi = static_cast<int>(entry.synCheckpoints.size()) - 1;
+    while (lo < hi) {
+      const int mid = lo + (hi - lo + 1) / 2;
+      if (!syn.seekSet(entry.synCheckpoints[mid])) {
+        syn.close();
+        return false;
+      }
+      const std::string key = readIndexWord(syn);
+      if (compareWords(key, word) <= 0) {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
     }
 
-    const std::string key = readIndexWord(syn);
-    if (key.empty()) goto linearSyn;
-    uint8_t raw[4];
-    if (syn.read(raw, 4) != 4) goto linearSyn;
-    const int cmp = compareWords(key, word);
-    if (cmp == 0) {
-      ordinal = readBE32(raw);
-      found = true;
-      break;
-    }
-    if (cmp < 0) {
-      lo = syn.position();
-    } else {
-      hi = entryStart;
-    }
-  }
-
-linearSyn:
-  if (!found) {
-    if (!syn.seekSet(lo)) {
+    if (!syn.seekSet(entry.synCheckpoints[lo])) {
       syn.close();
       return false;
     }
-    while (syn.position() < hi) {
+
+    const size_t endPos = (lo + 1 < static_cast<int>(entry.synCheckpoints.size()))
+                              ? static_cast<size_t>(entry.synCheckpoints[lo + 1])
+                              : fileSize;
+    while (syn.position() < endPos) {
       const std::string key = readIndexWord(syn);
-      if (key.empty() && syn.position() >= hi) break;
       uint8_t raw[4];
-      if (syn.read(raw, 4) != 4) break;
+      if (syn.read(raw, sizeof(raw)) != static_cast<int>(sizeof(raw))) break;
+      if (key.empty()) continue;
+      const int cmp = compareWords(key, word);
+      if (cmp == 0) {
+        ordinal = readBE32(raw);
+        found = true;
+        break;
+      }
+      if (cmp > 0) break;
+    }
+  } else {
+    if (!syn.seekSet(0)) {
+      syn.close();
+      return false;
+    }
+    while (syn.position() < fileSize) {
+      const std::string key = readIndexWord(syn);
+      uint8_t raw[4];
+      if (syn.read(raw, sizeof(raw)) != static_cast<int>(sizeof(raw))) break;
+      if (key.empty()) continue;
       const int cmp = compareWords(key, word);
       if (cmp == 0) {
         ordinal = readBE32(raw);
@@ -1661,13 +1995,13 @@ std::string DictionaryStore::readDefinition(const DictionaryEntry& entry, const 
   dict.close();
   if (bytesRead <= 0) return "";
   raw.resize(static_cast<size_t>(bytesRead));
+  if (static_cast<size_t>(bytesRead) < hit.dictSize) truncated = true;
 
-  std::string decoded = decodeStarDictData(raw, entry.sameTypeSequence);
+  std::string decoded = decodeStarDictData(raw, entry.sameTypeSequence, truncated);
   raw.clear();
   std::string().swap(raw);
   if (decoded.size() > MAX_DEFINITION_BYTES) {
-    decoded.resize(MAX_DEFINITION_BYTES);
-    while (!decoded.empty() && (static_cast<unsigned char>(decoded.back()) & 0xC0) == 0x80) decoded.pop_back();
+    decoded.resize(trimmedUtf8PrefixLength(decoded.data(), MAX_DEFINITION_BYTES));
     truncated = true;
   }
   return stripHtmlAndEntities(decoded);
@@ -1742,7 +2076,8 @@ std::vector<std::string> DictionaryStore::getFallbackForms(const DictionaryEntry
 DictionaryLookupResult DictionaryStore::lookup(const std::string& rawWord, const bool includeSuggestions) {
   DictionaryLookupResult result;
   ensureActiveEntryLoaded();
-  result.query = cleanWord(rawWord);
+  const std::string trimmed = trimWordPreserveCase(rawWord);
+  result.query = trimmed;
   if (result.query.empty()) {
     result.status = DictionaryLookupResult::Status::NotFound;
     return result;
@@ -1768,23 +2103,26 @@ DictionaryLookupResult DictionaryStore::lookup(const std::string& rawWord, const
   };
 
   IndexHit hit;
-  if (findIndexHit(*entry, result.query, hit)) {
-    finishFound(hit);
-    return result;
-  }
-
   std::string canonical;
-  if (lookupSynonym(*entry, result.query, canonical) && findIndexHit(*entry, canonical, hit)) {
+  auto tryTerm = [&](const std::string& term) {
+    if (findIndexHit(*entry, term, hit)) return true;
+    return lookupSynonym(*entry, term, canonical) && findIndexHit(*entry, canonical, hit);
+  };
+
+  if (tryTerm(trimmed)) {
     finishFound(hit);
     return result;
   }
 
-  for (const std::string& fallback : getFallbackForms(*entry, result.query)) {
-    if (findIndexHit(*entry, fallback, hit)) {
-      finishFound(hit);
-      return result;
-    }
-    if (lookupSynonym(*entry, fallback, canonical) && findIndexHit(*entry, canonical, hit)) {
+  const std::string lower = lowercaseLatinUtf8(trimmed);
+  if (lower != trimmed && tryTerm(lower)) {
+    finishFound(hit);
+    return result;
+  }
+
+  for (const std::string& fallback : getFallbackForms(*entry, trimmed)) {
+    if (fallback == trimmed || fallback == lower) continue;
+    if (tryTerm(fallback)) {
       finishFound(hit);
       return result;
     }
@@ -1792,7 +2130,7 @@ DictionaryLookupResult DictionaryStore::lookup(const std::string& rawWord, const
 
   result.status = DictionaryLookupResult::Status::NotFound;
   if (includeSuggestions) {
-    result.suggestions = findSuggestions(*entry, result.query, 8);
+    result.suggestions = findSuggestions(*entry, trimmed, 8);
   }
   return result;
 }
@@ -1899,48 +2237,7 @@ std::vector<std::string> DictionaryStore::findSuggestions(const DictionaryEntry&
 }
 
 std::string DictionaryStore::cleanWord(const std::string& word) {
-  if (word.empty()) return "";
-
-  size_t start = 0;
-  while (start < word.size()) {
-    const unsigned char c = static_cast<unsigned char>(word[start]);
-    if (c < 0x80 && isAsciiTrimChar(c)) {
-      ++start;
-      continue;
-    }
-    size_t tokenLen = 0;
-    if (isUtf8TrimPrefix(word, start, tokenLen)) {
-      start += tokenLen;
-      continue;
-    }
-    break;
-  }
-
-  size_t end = word.size();
-  while (end > start) {
-    const unsigned char c = static_cast<unsigned char>(word[end - 1]);
-    if (c < 0x80 && isAsciiTrimChar(c)) {
-      --end;
-      continue;
-    }
-    size_t tokenLen = 0;
-    if (isUtf8TrimSuffix(word, end, tokenLen)) {
-      end -= tokenLen;
-      continue;
-    }
-    break;
-  }
-  if (start >= end) return "";
-
-  std::string out = word.substr(start, end - start);
-  for (size_t i = 0; i + 1 < out.size();) {
-    if (static_cast<unsigned char>(out[i]) == 0xC2 && static_cast<unsigned char>(out[i + 1]) == 0xAD) {
-      out.erase(i, 2);
-    } else {
-      ++i;
-    }
-  }
-  return lowercaseLatinUtf8(out);
+  return lowercaseLatinUtf8(trimWordPreserveCase(word));
 }
 
 std::vector<std::string> DictionaryStore::getHistory() {

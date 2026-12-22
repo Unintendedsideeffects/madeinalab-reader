@@ -1119,13 +1119,15 @@ features:
     estimated_size_kib: 32
     implemented: true
     stable: true
-    requires_all: []
+    requires_all:
+      - dictionary_lookup
     requires_any: []
     conflicts: []
     recommends: []
     default: 0
     track_override: true
     in_catalog: true
+    catalog_requires_all: []
     owner: ''
     category: ''
     user_selectable: true
