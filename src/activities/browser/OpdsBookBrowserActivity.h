@@ -20,8 +20,12 @@ class OpdsBookBrowserActivity final : public Activity, public TabView {
  public:
   enum class BrowserState { CHECK_WIFI, WIFI_SELECTION, LOADING, BROWSING, DOWNLOADING, ERROR, SEARCH_INPUT };
 
-  explicit OpdsBookBrowserActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, OpdsServer server)
-      : Activity("OpdsBookBrowser", renderer, mappedInput), buttonNavigator(), server(std::move(server)) {}
+  explicit OpdsBookBrowserActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, OpdsServer server,
+                                   bool hosted = false)
+      : Activity("OpdsBookBrowser", renderer, mappedInput),
+        buttonNavigator(),
+        server(std::move(server)),
+        hosted(hosted) {}
 
   void onEnter() override;
   void onExit() override;
@@ -61,6 +65,7 @@ class OpdsBookBrowserActivity final : public Activity, public TabView {
   ButtonNavigator buttonNavigator;
 
   OpdsServer server;  // Copied at construction — safe even if the store changes during browsing
+  bool hosted = false;
 
   void checkAndConnectWifi();
   void launchWifiSelection();

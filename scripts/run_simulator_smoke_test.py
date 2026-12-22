@@ -67,11 +67,11 @@ THEMES = {
 }
 
 
-def resolve_program() -> Path:
+def resolve_program(env_name: str = "simulator") -> Path:
     """Resolve the simulator binary from the same build-dir policy as PlatformIO."""
     candidates: list[Path] = []
     if build_dir := os.environ.get("PLATFORMIO_BUILD_DIR"):
-        candidates.append(Path(build_dir).expanduser() / "simulator" / "program")
+        candidates.append(Path(build_dir).expanduser() / env_name / "program")
 
     local_config = ROOT / "platformio.local.ini"
     if local_config.is_file():
@@ -81,18 +81,18 @@ def resolve_program() -> Path:
             configured = parser.get("platformio", "build_dir")
             configured = configured.replace("${sysenv.HOME}", str(Path.home()))
             configured = configured.replace("${PROJECT_DIR}", str(ROOT))
-            candidates.append(Path(configured).expanduser() / "simulator" / "program")
+            candidates.append(Path(configured).expanduser() / env_name / "program")
 
-    candidates.append(ROOT / ".pio" / "build" / "simulator" / "program")
+    candidates.append(ROOT / ".pio" / "build" / env_name / "program")
     return next((candidate for candidate in candidates if candidate.is_file()), candidates[0])
 
 
 PROGRAM = resolve_program()
 
 
-def build_simulator() -> None:
-    print("Building simulator...", flush=True)
-    proc = subprocess.run(["bash", "scripts/pio-locked.sh", "run", "-e", "simulator"], cwd=ROOT)
+def build_simulator(env_name: str = "simulator") -> None:
+    print(f"Building {env_name}...", flush=True)
+    proc = subprocess.run(["bash", "scripts/pio-locked.sh", "run", "-e", env_name], cwd=ROOT)
     if proc.returncode != 0:
         raise SystemExit(proc.returncode)
 
@@ -147,9 +147,9 @@ def base_env(args: argparse.Namespace) -> dict[str, str]:
     return env
 
 
-def run_program(env: dict[str, str], cwd: Path, timeout: int) -> int:
+def run_program(program: Path, env: dict[str, str], cwd: Path, timeout: int, forbid_wifi_selection: bool = False) -> int:
     proc = subprocess.run(
-        [str(PROGRAM)],
+        [str(program)],
         cwd=cwd,
         env=env,
         text=True,
@@ -169,6 +169,10 @@ def run_program(env: dict[str, str], cwd: Path, timeout: int) -> int:
             print(f"Simulator smoke test output contained crash pattern: {pattern}", file=sys.stderr)
             return 2
 
+    if forbid_wifi_selection and "WifiSelection" in proc.stdout:
+        print("Simulator smoke test unexpectedly opened WifiSelection", file=sys.stderr)
+        return 2
+
     if "Simulator smoke test passed" not in proc.stdout:
         print("Simulator smoke test did not print its success marker", file=sys.stderr)
         return 2
@@ -177,12 +181,14 @@ def run_program(env: dict[str, str], cwd: Path, timeout: int) -> int:
 
 
 def run_smoke(args: argparse.Namespace) -> int:
+    env_name = "simulator-tabs" if args.library_tabs else "simulator"
     if args.build:
-        build_simulator()
+        build_simulator(env_name)
 
-    if not PROGRAM.exists():
-        print(f"Simulator binary not found: {PROGRAM}", file=sys.stderr)
-        print("Run: uv run pio run -e simulator", file=sys.stderr)
+    program = resolve_program(env_name)
+    if not program.exists():
+        print(f"Simulator binary not found: {program}", file=sys.stderr)
+        print(f"Run: uv run pio run -e {env_name}", file=sys.stderr)
         return 2
 
     env = base_env(args)
@@ -200,6 +206,8 @@ def run_smoke(args: argparse.Namespace) -> int:
         env["MADEINALAB_SIMULATOR_SMOKE_CONTROLS_OPTIONS"] = "1"
     if args.terminus_setup:
         env["MADEINALAB_SIMULATOR_TERMINUS_SETUP"] = "1"
+    if args.library_tabs:
+        env["MADEINALAB_SIMULATOR_LIBRARY_TABS"] = "1"
     needs_book = not (args.recovery or args.sd_fail or args.terminus_setup)
 
     # Persistent, caller-supplied file tree: run the simulator against it in place
@@ -220,7 +228,7 @@ def run_smoke(args: argparse.Namespace) -> int:
 
         env["CROSSPOINT_SIM_SD"] = str(fs_root)
         print(f"Running simulator smoke test against fs root: {fs_root}", flush=True)
-        return run_program(env, cwd=fs_root, timeout=args.timeout)
+        return run_program(program, env, cwd=fs_root, timeout=args.timeout, forbid_wifi_selection=args.library_tabs)
 
     # Default: throwaway isolated fs_ (seeded with a single copied book unless a
     # boot-flow mode that opens no book is selected).
@@ -229,7 +237,7 @@ def run_smoke(args: argparse.Namespace) -> int:
             temp_root = Path(temp_dir_name)
             (temp_root / "fs_" / "books").mkdir(parents=True, exist_ok=True)
             print(f"Running simulator smoke test with isolated fs_: {temp_root / 'fs_'}", flush=True)
-            return run_program(env, cwd=temp_root, timeout=args.timeout)
+            return run_program(program, env, cwd=temp_root, timeout=args.timeout, forbid_wifi_selection=args.library_tabs)
 
     book = Path(args.book).resolve()
     if not book.exists():
@@ -243,7 +251,7 @@ def run_smoke(args: argparse.Namespace) -> int:
         # keeps direct-binary and future seeded-temp runs deterministic.
         env["MADEINALAB_SIMULATOR_RESET_BOOK_STATE"] = "1"
         print(f"Running simulator smoke test with isolated fs_: {temp_root / 'fs_'}", flush=True)
-        return run_program(env, cwd=temp_root, timeout=args.timeout)
+        return run_program(program, env, cwd=temp_root, timeout=args.timeout, forbid_wifi_selection=args.library_tabs)
 
 
 def parse_args() -> argparse.Namespace:
@@ -275,6 +283,8 @@ def parse_args() -> argparse.Namespace:
                         help="Drive reader menu -> Controls options -> select row")
     parser.add_argument("--terminus-setup", action="store_true",
                         help="Drive on-device Terminus URL/token setup and verify persisted identity (no book)")
+    parser.add_argument("--library-tabs", action="store_true",
+                        help="Build/run simulator-tabs, open Library tabs, rapid-press Right, and assert no Wi-Fi setup")
     parser.set_defaults(build=True, headless=True)
     return parser.parse_args()
 
