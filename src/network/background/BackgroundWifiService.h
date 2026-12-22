@@ -3,6 +3,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
+#include <atomic>
 #include <cstdint>
 
 #include "network/background/BackgroundServerPolicy.h"
@@ -34,7 +35,7 @@ class BackgroundWifiService {
   volatile uint32_t requestCount = 0;
   volatile unsigned long nextStartAllowedMs = 0;
   volatile bool shelfRefreshAttempted = false;
-  volatile background_server::ServiceState serviceState = background_server::ServiceState::Stopped;
+  std::atomic<background_server::ServiceState> serviceState{background_server::ServiceState::Stopped};
 
   // FreeRTOS task entry point
   static void taskEntry(void* arg);
@@ -80,8 +81,8 @@ class BackgroundWifiService {
   bool isConnected() const { return connected; }
   bool isServing() const { return serving; }
   static constexpr uint32_t taskStackBytes() { return TASK_STACK; }
-  background_server::ServiceState getServiceState() const { return serviceState; }
-  bool isWedged() const { return serviceState == background_server::ServiceState::Wedged; }
+  background_server::ServiceState getServiceState() const { return serviceState.load(std::memory_order_acquire); }
+  bool isWedged() const { return getServiceState() == background_server::ServiceState::Wedged; }
   uint32_t getRequestCount() const { return requestCount; }
   bool hadApiActivity() const { return requestCount > 0; }
 };

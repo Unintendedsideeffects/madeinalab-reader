@@ -35,6 +35,8 @@ src/network/html/*.cache.json
 
 # Project-local dependencies and assets
 docs/configurator/node_modules/
+test/models/node_modules/
+test/models/states/
 lib/EpdFont/fontsrc
 
 # Device walk test output

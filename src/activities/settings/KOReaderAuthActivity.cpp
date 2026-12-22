@@ -47,14 +47,25 @@ void KOReaderAuthActivity::onWifiSelectionComplete(const bool success) {
   requestUpdate();
 
   authTaskExited.store(false);
-  xTaskCreate(
+  const BaseType_t created = xTaskCreate(
       [](void* param) {
         auto* self = static_cast<KOReaderAuthActivity*>(param);
         self->performAuthentication();
         self->authTaskExited.store(true);
         vTaskDelete(nullptr);
       },
-      "AuthTask", 4096, this, 1, &authTaskHandle);
+      "AuthTask", BackgroundWifiService::taskStackBytes(), this, 1, &authTaskHandle);
+  if (created != pdPASS) {
+    authTaskHandle = nullptr;
+    authTaskExited.store(true);
+    LOG_ERR("KOAUTH", "Failed to create auth task (heap: %u)", static_cast<unsigned int>(ESP.getFreeHeap()));
+    {
+      RenderLock lock(*this);
+      state = FAILED;
+      errorMessage = KOReaderSyncClient::errorString(KOReaderSyncClient::LOW_MEMORY);
+    }
+    requestUpdate();
+  }
 }
 
 void KOReaderAuthActivity::performAuthentication() {
@@ -102,9 +113,10 @@ void KOReaderAuthActivity::onEnter() {
     statusMessage = "Authenticating...";
     requestUpdate();
 
-    // Perform authentication in a separate task
+    // Perform authentication in a separate task. Uses the shared 8 KB stack
+    // size: 4 KB overflowed mid-TLS handshake on device (see koreader_sync/Registration.cpp).
     authTaskExited.store(false);
-    xTaskCreate(
+    const BaseType_t created = xTaskCreate(
         [](void* param) {
           auto* self = static_cast<KOReaderAuthActivity*>(param);
           self->performAuthentication();
@@ -113,7 +125,18 @@ void KOReaderAuthActivity::onEnter() {
           self->authTaskExited.store(true);
           vTaskDelete(nullptr);
         },
-        "AuthTask", 4096, this, 1, &authTaskHandle);
+        "AuthTask", BackgroundWifiService::taskStackBytes(), this, 1, &authTaskHandle);
+    if (created != pdPASS) {
+      authTaskHandle = nullptr;
+      authTaskExited.store(true);
+      LOG_ERR("KOAUTH", "Failed to create auth task (heap: %u)", static_cast<unsigned int>(ESP.getFreeHeap()));
+      {
+        RenderLock lock(*this);
+        state = FAILED;
+        errorMessage = KOReaderSyncClient::errorString(KOReaderSyncClient::LOW_MEMORY);
+      }
+      requestUpdate();
+    }
     return;
   }
 

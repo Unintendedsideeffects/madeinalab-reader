@@ -93,12 +93,19 @@ bool BackgroundWifiCoordinator::attemptAutoConnect(const char* logTag) {
   return false;
 }
 
-void BackgroundWifiCoordinator::applyReconcileDecision(const background_server::ReconcileDecision& decision) {
+void BackgroundWifiCoordinator::applyReconcileDecision(const background_server::ReconcileDecision& decision,
+                                                       const bool blockedByActivity) {
   switch (decision.action) {
     case background_server::ReconcileAction::None:
       return;
     case background_server::ReconcileAction::StopBgWifi:
       BG_WIFI.stop(decision.stopKeepWifi);
+      if (decision.suspendSession ||
+          background_server::shouldSuspendSessionOnStop(sessionRequested_, blockedByActivity, hasStaWifiConnection())) {
+        sessionSuspended_ = true;
+        sessionStarted_ = false;
+        wifiAutoConnectAttempted_ = false;
+      }
       return;
     case background_server::ReconcileAction::StartUsingCurrentConnection:
       BG_WIFI.startUsingCurrentConnection();
@@ -140,18 +147,41 @@ void BackgroundWifiCoordinator::endSession(const char* why) {
   }
   sessionRequested_ = false;
   sessionStarted_ = false;
+  sessionSuspended_ = false;
   wifiAutoConnectAttempted_ = false;
 }
 
 void BackgroundWifiCoordinator::reconcile(const BackgroundWifiReconcileContext& ctx) {
-  if (sessionRequested_) {
-    if (ctx.usbPowered && !BG_WIFI.isPendingOrRunning()) {
+  switch (background_server::evaluateSessionEnd(background_server::SessionEndInput{
+      .sessionRequested = sessionRequested_,
+      .sessionStarted = sessionStarted_,
+      .sessionSuspended = sessionSuspended_,
+      .usbPowered = ctx.usbPowered,
+      .usbBackgroundServerRunning = ctx.usbBackgroundServerRunning,
+      .blockedByActivity = ctx.blockedByActivity,
+      .bgWifiPendingOrRunning = BG_WIFI.isPendingOrRunning(),
+  })) {
+    case background_server::SessionEndAction::Keep:
+      break;
+    case background_server::SessionEndAction::EndForUsbAndPowerDownRadio:
+      if (WiFi.getMode() != WIFI_MODE_NULL) {
+        WiFi.disconnect(false);
+        delay(30);
+        WiFi.mode(WIFI_OFF);
+        delay(30);
+        WifiScanCache::invalidate();
+      }
       // On USB the On-Charge server is the single owner; it serves while plugged in.
       endSession("USB power: the on-charge server takes over");
-    } else if (sessionStarted_ && !BG_WIFI.isPendingOrRunning()) {
+      break;
+    case background_server::SessionEndAction::EndForUsb:
+      // On USB the On-Charge server is the single owner; it serves while plugged in.
+      endSession("USB power: the on-charge server takes over");
+      break;
+    case background_server::SessionEndAction::EndForBgWifiStopped:
       // Linger expired, a reader took the radio, or the connect failed.
       endSession("bgwifi stopped");
-    }
+      break;
   }
 
   const background_server::ReconcileDecision decision =
@@ -165,10 +195,12 @@ void BackgroundWifiCoordinator::reconcile(const BackgroundWifiReconcileContext& 
           .wifiAutoConnectAttempted = wifiAutoConnectAttempted_,
       });
 
-  applyReconcileDecision(decision);
-  if (background_server::sessionHasStarted(sessionRequested_, BG_WIFI.isRunning())) {
+  applyReconcileDecision(decision, ctx.blockedByActivity);
+  const bool bgWifiRunning = BG_WIFI.isRunning();
+  if (background_server::sessionHasStarted(sessionRequested_, bgWifiRunning)) {
     sessionStarted_ = true;
   }
+  sessionSuspended_ = background_server::sessionRemainsSuspended(sessionSuspended_, sessionRequested_, bgWifiRunning);
 }
 
 bool BackgroundWifiCoordinator::beginTimedSleepAutoConnect(const char* logTag) {
@@ -241,6 +273,9 @@ void BackgroundWifiCoordinator::endTimedSleepWifi() {
 }
 
 void BackgroundWifiCoordinator::releaseRadioForReader() {
+  // End any active or suspended session before the early return below so a
+  // suspended session can never restart Wi-Fi while a book is open.
+  endSession("reader opened");
   // An associated STA radio is not cheap on this heap. With Always mode keeping it
   // up through a book open (2026-10-26, X4), free heap fell to 28 KB mid-index --
   // under heapguard's 32 KB floor, so every chapter after the cover failed with
@@ -259,7 +294,6 @@ void BackgroundWifiCoordinator::releaseRadioForReader() {
     WifiScanCache::invalidate();
     released = true;
   }
-  wifiAutoConnectAttempted_ = false;
   if (!released) {
     return;  // already off -- the second call from EpubReaderActivity::onEnter
   }

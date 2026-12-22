@@ -278,9 +278,10 @@ void KOReaderSyncActivity::onEnter() {
     statusMessage = tr(STR_SYNCING_TIME);
     requestUpdate(true);
 
-    // Perform sync directly in a background task
+    // Perform sync directly in a background task. Uses the shared 8 KB stack
+    // size: 4 KB overflowed mid-TLS handshake on device (see koreader_sync/Registration.cpp).
     syncTaskExited.store(false);
-    xTaskCreate(
+    const BaseType_t created = xTaskCreate(
         [](void* param) {
           auto* self = static_cast<KOReaderSyncActivity*>(param);
           // Sync time first
@@ -296,7 +297,18 @@ void KOReaderSyncActivity::onEnter() {
           self->syncTaskExited.store(true);
           vTaskDelete(nullptr);
         },
-        "SyncTask", 4096, this, 1, &syncTaskHandle);
+        "SyncTask", BackgroundWifiService::taskStackBytes(), this, 1, &syncTaskHandle);
+    if (created != pdPASS) {
+      syncTaskHandle = nullptr;
+      syncTaskExited.store(true);
+      LOG_ERR("KOSync", "Failed to create sync task (heap: %u)", static_cast<unsigned int>(ESP.getFreeHeap()));
+      {
+        RenderLock lock(*this);
+        state = SYNC_FAILED;
+        statusMessage = KOReaderSyncClient::errorString(KOReaderSyncClient::LOW_MEMORY);
+      }
+      requestUpdate(true);
+    }
     return;
   }
 
