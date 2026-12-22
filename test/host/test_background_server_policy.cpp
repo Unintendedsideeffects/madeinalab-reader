@@ -53,9 +53,39 @@ TEST_CASE("background service lifecycle ignores invalid duplicate transitions") 
   using background_server::ServiceState;
 
   CHECK(background_server::requestStop(ServiceState::Stopped) == ServiceState::Stopped);
+  CHECK(background_server::requestStop(ServiceState::StopRequested) == ServiceState::StopRequested);
   CHECK(background_server::requestStop(ServiceState::Wedged) == ServiceState::Wedged);
+  CHECK(background_server::noteStopTimeout(ServiceState::Stopped) == ServiceState::Stopped);
   CHECK(background_server::noteStopTimeout(ServiceState::Running) == ServiceState::Running);
   CHECK(background_server::noteStopTimeout(ServiceState::Wedged) == ServiceState::Wedged);
+}
+
+TEST_CASE("background service atomic transitions cover every state without clobbering Stopped") {
+  using background_server::ServiceState;
+
+  const ServiceState allStates[] = {
+      ServiceState::Stopped,
+      ServiceState::Running,
+      ServiceState::StopRequested,
+      ServiceState::Wedged,
+  };
+
+  for (const ServiceState initial : allStates) {
+    std::atomic<ServiceState> stopAtom{initial};
+    const ServiceState afterStop = background_server::transitionServiceState(stopAtom, &background_server::requestStop);
+    const ServiceState expectedStop = background_server::requestStop(initial);
+    CHECK(afterStop == expectedStop);
+    CHECK(stopAtom.load() == expectedStop);
+
+    std::atomic<ServiceState> timeoutAtom{initial};
+    const ServiceState afterTimeout =
+        background_server::transitionServiceState(timeoutAtom, &background_server::noteStopTimeout);
+    const ServiceState expectedTimeout = background_server::noteStopTimeout(initial);
+    CHECK(afterTimeout == expectedTimeout);
+    CHECK(timeoutAtom.load() == expectedTimeout);
+
+    CHECK(background_server::noteCleanupComplete(initial) == ServiceState::Stopped);
+  }
 }
 
 TEST_CASE("background server session requests WiFi auto-connect") {
@@ -199,6 +229,210 @@ TEST_CASE("reconcile waits out a start back-off, then attempts again") {
   const auto retry =
       background_server::evaluateReconcile(makeReconcileInput(true, false, false, false, false, false, false));
   CHECK(retry.action == background_server::ReconcileAction::AttemptAutoConnect);
+}
+
+TEST_CASE("session suspends when a blocking screen stops connected bgwifi") {
+  using background_server::ReconcileAction;
+  using background_server::SessionEndAction;
+  using background_server::SessionEndInput;
+
+  // Blocking screen stops running bgwifi while STA is connected: keep Wi-Fi and suspend.
+  const auto stopDecision =
+      background_server::evaluateReconcile(makeReconcileInput(true, true, false, true, true, true, true));
+  CHECK(stopDecision.action == ReconcileAction::StopBgWifi);
+  CHECK(stopDecision.stopKeepWifi);
+  CHECK(stopDecision.suspendSession);
+
+  // Stopping before STA connects, or when no session is wanted, must not suspend.
+  const auto notConnected =
+      background_server::evaluateReconcile(makeReconcileInput(true, true, false, false, true, true, true));
+  CHECK(notConnected.action == ReconcileAction::StopBgWifi);
+  CHECK(notConnected.stopKeepWifi);
+  CHECK_FALSE(notConnected.suspendSession);
+
+  const auto notWanted =
+      background_server::evaluateReconcile(makeReconcileInput(false, true, false, true, true, true, false));
+  CHECK(notWanted.action == ReconcileAction::StopBgWifi);
+  CHECK_FALSE(notWanted.suspendSession);
+
+  // Stale-task stop when disconnected and unblocked does not suspend.
+  const auto staleTask =
+      background_server::evaluateReconcile(makeReconcileInput(true, false, false, false, true, false, false));
+  CHECK(staleTask.action == ReconcileAction::StopBgWifi);
+  CHECK(staleTask.stopKeepWifi);
+  CHECK_FALSE(staleTask.suspendSession);
+
+  // On the next tick while still blocked, suspended (started=false) keeps the session alive.
+  CHECK(background_server::evaluateSessionEnd(SessionEndInput{
+            .sessionRequested = true,
+            .sessionStarted = false,
+            .sessionSuspended = true,
+            .usbPowered = false,
+            .usbBackgroundServerRunning = false,
+            .blockedByActivity = true,
+            .bgWifiPendingOrRunning = false,
+        }) == SessionEndAction::Keep);
+}
+
+TEST_CASE("suspended session resumes when blocking screen closes and clears suspended once running") {
+  using background_server::ReconcileAction;
+  using background_server::SessionEndAction;
+  using background_server::SessionEndInput;
+
+  // Screen closed, STA still connected: session stays alive and restarts on current connection.
+  CHECK(background_server::evaluateSessionEnd(SessionEndInput{
+            .sessionRequested = true,
+            .sessionStarted = false,
+            .sessionSuspended = true,
+            .usbPowered = false,
+            .usbBackgroundServerRunning = false,
+            .blockedByActivity = false,
+            .bgWifiPendingOrRunning = false,
+        }) == SessionEndAction::Keep);
+
+  const auto resumeConnected =
+      background_server::evaluateReconcile(makeReconcileInput(true, false, false, true, false, false, false));
+  CHECK(resumeConnected.action == ReconcileAction::StartUsingCurrentConnection);
+
+  // While a heap retry is pending (not running yet), suspended remains set.
+  CHECK_FALSE(background_server::sessionHasStarted(true, false));
+  CHECK(background_server::sessionRemainsSuspended(true, true, false));
+
+  // Once bgwifi is running again, sessionStarted becomes true and suspended clears.
+  CHECK(background_server::sessionHasStarted(true, true));
+  CHECK_FALSE(background_server::sessionRemainsSuspended(true, true, true));
+
+  // If the blocking screen tore Wi-Fi down before closing, unblocking reconnects cleanly.
+  const auto resumeDisconnected =
+      background_server::evaluateReconcile(makeReconcileInput(true, false, false, false, false, false, false));
+  CHECK(resumeDisconnected.action == ReconcileAction::AttemptAutoConnect);
+}
+
+TEST_CASE("USB does not end a suspended session while a blocking screen is still active") {
+  using background_server::SessionEndAction;
+  using background_server::SessionEndInput;
+
+  CHECK(background_server::evaluateSessionEnd(SessionEndInput{
+            .sessionRequested = true,
+            .sessionStarted = false,
+            .sessionSuspended = true,
+            .usbPowered = true,
+            .usbBackgroundServerRunning = false,
+            .blockedByActivity = true,
+            .bgWifiPendingOrRunning = false,
+        }) == SessionEndAction::Keep);
+
+  CHECK(background_server::evaluateSessionEnd(SessionEndInput{
+            .sessionRequested = true,
+            .sessionStarted = false,
+            .sessionSuspended = true,
+            .usbPowered = true,
+            .usbBackgroundServerRunning = true,
+            .blockedByActivity = true,
+            .bgWifiPendingOrRunning = false,
+        }) == SessionEndAction::Keep);
+
+  // A non-suspended session on USB still hands over immediately when bgwifi is stopped.
+  CHECK(background_server::evaluateSessionEnd(SessionEndInput{
+            .sessionRequested = true,
+            .sessionStarted = false,
+            .sessionSuspended = false,
+            .usbPowered = true,
+            .usbBackgroundServerRunning = false,
+            .blockedByActivity = true,
+            .bgWifiPendingOrRunning = false,
+        }) == SessionEndAction::EndForUsb);
+}
+
+TEST_CASE("USB powers down radio for an unblocked suspended session unless on-charge server is running") {
+  using background_server::SessionEndAction;
+  using background_server::SessionEndInput;
+
+  // Unblocked suspended session with no on-charge server: power down radio before ending session.
+  CHECK(background_server::evaluateSessionEnd(SessionEndInput{
+            .sessionRequested = true,
+            .sessionStarted = false,
+            .sessionSuspended = true,
+            .usbPowered = true,
+            .usbBackgroundServerRunning = false,
+            .blockedByActivity = false,
+            .bgWifiPendingOrRunning = false,
+        }) == SessionEndAction::EndForUsbAndPowerDownRadio);
+
+  // If the on-charge server is already running, end the session without killing its radio.
+  CHECK(background_server::evaluateSessionEnd(SessionEndInput{
+            .sessionRequested = true,
+            .sessionStarted = false,
+            .sessionSuspended = true,
+            .usbPowered = true,
+            .usbBackgroundServerRunning = true,
+            .blockedByActivity = false,
+            .bgWifiPendingOrRunning = false,
+        }) == SessionEndAction::EndForUsb);
+
+  // Pending retry or running bgwifi defers USB takeover.
+  CHECK(background_server::evaluateSessionEnd(SessionEndInput{
+            .sessionRequested = true,
+            .sessionStarted = false,
+            .sessionSuspended = true,
+            .usbPowered = true,
+            .usbBackgroundServerRunning = false,
+            .blockedByActivity = false,
+            .bgWifiPendingOrRunning = true,
+        }) == SessionEndAction::Keep);
+}
+
+TEST_CASE("reader opening while suspended prevents Wi-Fi from restarting until book closes") {
+  using background_server::ReconcileAction;
+  using background_server::SessionEndAction;
+  using background_server::SessionEndInput;
+
+  // Session was suspended while a blocking screen ran.
+  bool sessionRequested = true;
+  bool sessionStarted = false;
+  bool sessionSuspended = true;
+  bool wifiAutoConnectAttempted = false;
+
+  // releaseRadioForReader() calls endSession() before its early return, clearing all flags.
+  sessionRequested = false;
+  sessionStarted = false;
+  sessionSuspended = false;
+  wifiAutoConnectAttempted = false;
+
+  // While the book is open, reconcile must neither end anything nor restart Wi-Fi.
+  CHECK(background_server::evaluateSessionEnd(SessionEndInput{
+            .sessionRequested = sessionRequested,
+            .sessionStarted = sessionStarted,
+            .sessionSuspended = sessionSuspended,
+            .usbPowered = false,
+            .usbBackgroundServerRunning = false,
+            .blockedByActivity = false,
+            .bgWifiPendingOrRunning = false,
+        }) == SessionEndAction::Keep);
+  const auto whileReading = background_server::evaluateReconcile(
+      makeReconcileInput(sessionRequested, false, false, false, false, false, wifiAutoConnectAttempted));
+  CHECK(whileReading.action == ReconcileAction::None);
+
+  // Closing the book requests a new session, which starts normally.
+  sessionRequested = true;
+  const auto afterClose = background_server::evaluateReconcile(
+      makeReconcileInput(sessionRequested, false, false, false, false, false, wifiAutoConnectAttempted));
+  CHECK(afterClose.action == ReconcileAction::AttemptAutoConnect);
+}
+
+TEST_CASE("started non-suspended session ends when bgwifi stops on battery") {
+  using background_server::SessionEndAction;
+  using background_server::SessionEndInput;
+
+  CHECK(background_server::evaluateSessionEnd(SessionEndInput{
+            .sessionRequested = true,
+            .sessionStarted = true,
+            .sessionSuspended = false,
+            .usbPowered = false,
+            .usbBackgroundServerRunning = false,
+            .blockedByActivity = false,
+            .bgWifiPendingOrRunning = false,
+        }) == SessionEndAction::EndForBgWifiStopped);
 }
 
 TEST_CASE("a session lingers two idle minutes, then powers the radio down") {

@@ -1,0 +1,11 @@
+{
+  "name": "madeinalab-reader-state-models",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tla stop-handshake.tla.ts -noTE -deadlock && tla session.tla.ts -noTE -deadlock"
+  },
+  "devDependencies": {
+    "tla": "0.0.24"
+  }
+}

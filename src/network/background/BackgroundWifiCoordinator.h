@@ -21,6 +21,7 @@ class BackgroundWifiCoordinator {
   bool wifiAutoConnectAttempted_ = false;
   bool sessionRequested_ = false;
   bool sessionStarted_ = false;
+  bool sessionSuspended_ = false;
   // reconcile() runs every main-loop tick, so the auto-connect skip reasons are
   // logged only when the reason CHANGES. Logging them unconditionally floods the
   // serial log — and with developer mode on it appends to the SD debug file on
@@ -29,7 +30,7 @@ class BackgroundWifiCoordinator {
 
   background_server::AutoConnectInput buildAutoConnectInput() const;
   bool attemptAutoConnect(const char* logTag);
-  void applyReconcileDecision(const background_server::ReconcileDecision& decision);
+  void applyReconcileDecision(const background_server::ReconcileDecision& decision, bool blockedByActivity);
   void endSession(const char* why);
 
  public:
