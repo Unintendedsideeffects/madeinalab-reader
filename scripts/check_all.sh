@@ -2,7 +2,7 @@
 # Single local entry point for the repo's offline gates.
 #
 #   scripts/check_all.sh          fast lints (seconds): run before every commit
-#   scripts/check_all.sh --full   + pytest suite + host C++ unit tests (minutes)
+#   scripts/check_all.sh --full   + vulture + cppcheck + pytest + host C++ unit tests (minutes)
 #
 # Firmware builds are separate (scripts/pio-locked.sh run -e default): they need
 # the PlatformIO toolchain and must never run concurrently with another build.
@@ -34,6 +34,8 @@ if command -v uv >/dev/null 2>&1; then
 fi
 
 if [[ $FULL -eq 1 ]]; then
+  run "unused python (vulture)" uv run vulture scripts
+  run "static analysis (cppcheck)" bash scripts/pio-locked.sh check -e default --fail-on-defect low --fail-on-defect medium --fail-on-defect high
   run "pytest" uv run pytest -q -p no:cacheprovider
   run "host unit tests" bash test/run_host_tests.sh
 fi
