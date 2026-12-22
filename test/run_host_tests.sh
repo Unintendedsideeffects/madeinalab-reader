@@ -91,6 +91,8 @@ g++ -std=c++20 -O0 -g -Wno-narrowing \
   -DENABLE_SMART_NETWORK=1 \
   -DENABLE_TERMINUS_SLEEP=1 \
   -DENABLE_EPUB_GIF=1 \
+  -DENABLE_DICTIONARY=1 \
+  -DENABLE_STARDICT_DICTIONARY=1 \
   -I"$ROOT_DIR" \
   -I"$ROOT_DIR/test" \
   -I"$ROOT_DIR/test/mock" \
@@ -167,6 +169,9 @@ g++ -std=c++20 -O0 -g -Wno-narrowing \
   "$ROOT_DIR/src/util/DateUtils.cpp" \
   "$ROOT_DIR/src/features/pokemon_party/Registration.cpp" \
   "$ROOT_DIR/src/features/remote_keyboard_input/Registration.cpp" \
+  "$ROOT_DIR/src/features/stardict_dictionary/DictionaryStore.cpp" \
+  "$ROOT_DIR/src/features/stardict_dictionary/Registration.cpp" \
+  "$ROOT_DIR/lib/Epub/Epub/htmlEntities.cpp" \
   "$ROOT_DIR/src/network/server/RemoteKeyboardSession.cpp" \
   "$ROOT_DIR/src/network/server/RecentBookJson.cpp" \
   "$ROOT_DIR/src/util/MadeInALabNavigation.cpp" \
