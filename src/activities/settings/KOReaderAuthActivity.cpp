@@ -47,15 +47,14 @@ void KOReaderAuthActivity::onWifiSelectionComplete(const bool success) {
   requestUpdate();
 
   authTaskExited.store(false);
-  const BaseType_t created = xTaskCreate(
-      [](void* param) {
-        auto* self = static_cast<KOReaderAuthActivity*>(param);
-        self->performAuthentication();
-        self->authTaskExited.store(true);
-        vTaskDelete(nullptr);
-      },
-      "AuthTask", BackgroundWifiService::taskStackBytes(), this, 1, &authTaskHandle);
-  if (created != pdPASS) {
+  if (xTaskCreate(
+          [](void* param) {
+            auto* self = static_cast<KOReaderAuthActivity*>(param);
+            self->performAuthentication();
+            self->authTaskExited.store(true);
+            vTaskDelete(nullptr);
+          },
+          "AuthTask", BackgroundWifiService::taskStackBytes(), this, 1, &authTaskHandle) != pdPASS) {
     authTaskHandle = nullptr;
     authTaskExited.store(true);
     LOG_ERR("KOAUTH", "Failed to create auth task (heap: %u)", static_cast<unsigned int>(ESP.getFreeHeap()));
@@ -116,17 +115,16 @@ void KOReaderAuthActivity::onEnter() {
     // Perform authentication in a separate task. Uses the shared 8 KB stack
     // size: 4 KB overflowed mid-TLS handshake on device (see koreader_sync/Registration.cpp).
     authTaskExited.store(false);
-    const BaseType_t created = xTaskCreate(
-        [](void* param) {
-          auto* self = static_cast<KOReaderAuthActivity*>(param);
-          self->performAuthentication();
-          // Signal completion before self-deleting so onExit() can free the
-          // activity without a use-after-free.
-          self->authTaskExited.store(true);
-          vTaskDelete(nullptr);
-        },
-        "AuthTask", BackgroundWifiService::taskStackBytes(), this, 1, &authTaskHandle);
-    if (created != pdPASS) {
+    if (xTaskCreate(
+            [](void* param) {
+              auto* self = static_cast<KOReaderAuthActivity*>(param);
+              self->performAuthentication();
+              // Signal completion before self-deleting so onExit() can free the
+              // activity without a use-after-free.
+              self->authTaskExited.store(true);
+              vTaskDelete(nullptr);
+            },
+            "AuthTask", BackgroundWifiService::taskStackBytes(), this, 1, &authTaskHandle) != pdPASS) {
       authTaskHandle = nullptr;
       authTaskExited.store(true);
       LOG_ERR("KOAUTH", "Failed to create auth task (heap: %u)", static_cast<unsigned int>(ESP.getFreeHeap()));
