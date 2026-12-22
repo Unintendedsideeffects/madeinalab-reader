@@ -195,6 +195,7 @@ class CrossPointWebServer {
     HalFile file;
     std::string familyName;
     std::string filePath;
+    std::string stagingPath;
     bool valid = false;
     bool magicChecked = false;
     // Accumulates the first 8 file bytes across however many write chunks the

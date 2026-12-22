@@ -158,3 +158,36 @@ TEST_CASE("fast connect failure retries once and never retries auth, status, cer
   partialBody.receivedBody = 512;
   CHECK_FALSE(shouldRetryFastConnect(partialBody));
 }
+
+TEST_CASE("downloadIsIncomplete handles chunked, Content-Length, and close-delimited replies") {
+  using namespace http_fetch;
+
+  // Chunked replies rely on esp_http_client_is_complete_data_received().
+  CHECK_FALSE(downloadIsIncomplete(/*chunked=*/true, /*expectedBytes=*/0, /*receivedBytes=*/4096,
+                                   /*clientSaysComplete=*/true));
+  // Stalled chunked reply: client did not see the terminating 0-length chunk.
+  CHECK(downloadIsIncomplete(/*chunked=*/true, /*expectedBytes=*/0, /*receivedBytes=*/4096,
+                             /*clientSaysComplete=*/false));
+  // Chunked framing takes precedence even if expectedBytes were non-zero.
+  CHECK(downloadIsIncomplete(/*chunked=*/true, /*expectedBytes=*/4096, /*receivedBytes=*/4096,
+                             /*clientSaysComplete=*/false));
+
+  // Content-Length replies require an exact byte match (short or excess fails).
+  CHECK_FALSE(downloadIsIncomplete(/*chunked=*/false, /*expectedBytes=*/1024, /*receivedBytes=*/1024,
+                                   /*clientSaysComplete=*/true));
+  CHECK_FALSE(downloadIsIncomplete(/*chunked=*/false, /*expectedBytes=*/1024, /*receivedBytes=*/1024,
+                                   /*clientSaysComplete=*/false));
+  CHECK(downloadIsIncomplete(/*chunked=*/false, /*expectedBytes=*/1024, /*receivedBytes=*/512,
+                             /*clientSaysComplete=*/false));
+  CHECK(downloadIsIncomplete(/*chunked=*/false, /*expectedBytes=*/1024, /*receivedBytes=*/512,
+                             /*clientSaysComplete=*/true));
+  CHECK(downloadIsIncomplete(/*chunked=*/false, /*expectedBytes=*/1024, /*receivedBytes=*/1200,
+                             /*clientSaysComplete=*/true));
+
+  // Close-delimited replies (neither Content-Length nor chunked): cannot be
+  // verified, so esp_http_client's false completeness flag must not reject them.
+  CHECK_FALSE(downloadIsIncomplete(/*chunked=*/false, /*expectedBytes=*/0, /*receivedBytes=*/4096,
+                                   /*clientSaysComplete=*/false));
+  CHECK_FALSE(downloadIsIncomplete(/*chunked=*/false, /*expectedBytes=*/0, /*receivedBytes=*/4096,
+                                   /*clientSaysComplete=*/true));
+}
