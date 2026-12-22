@@ -18,6 +18,7 @@
 #include "OpdsServerStore.h"
 #include "SettingsSerializer.h"
 #include "activities/reader/ReadingStatsStore.h"
+#include "util/JsonFileSave.h"
 #include "util/OpdsDownloadFolder.h"
 #include "util/RecentBooksStore.h"
 #include "util/WifiCredentialStore.h"
@@ -66,15 +67,7 @@ bool JsonSettingsIO::saveState(const CrossPointState& s, const char* path) {
     doc["pendingBookmarkProgress"] = s.pendingBookmarkProgress;
   }
 
-  String json;
-  serializeJson(doc, json);
-  // Write-then-rename: writeFile truncates in place, so a power cut mid-save left
-  // an empty settings.json. CrossPointSettings::loadFromFile promotes the temp if
-  // a crash lands between the remove and the rename (absorbed from crossink 712d1bd49).
-  const std::string tmpPath = std::string(path) + ".tmp";
-  if (!Storage.writeFile(tmpPath.c_str(), json)) return false;
-  Storage.remove(path);
-  return Storage.rename(tmpPath.c_str(), path);
+  return json_file_save::save(doc, path, "CPS");
 }
 
 bool JsonSettingsIO::loadState(CrossPointState& s, const char* json) {
@@ -98,16 +91,7 @@ bool JsonSettingsIO::loadState(CrossPointState& s, HalFile& file) {
 bool JsonSettingsIO::saveSettings(const CrossPointSettings& s, const char* path) {
   JsonDocument doc;
   settings_serializer::toDoc(s, doc);
-
-  String json;
-  serializeJson(doc, json);
-  // Write-then-rename: writeFile truncates in place, so a power cut mid-save left
-  // an empty settings.json. CrossPointSettings::loadFromFile promotes the temp if
-  // a crash lands between the remove and the rename (absorbed from crossink 712d1bd49).
-  const std::string tmpPath = std::string(path) + ".tmp";
-  if (!Storage.writeFile(tmpPath.c_str(), json)) return false;
-  Storage.remove(path);
-  return Storage.rename(tmpPath.c_str(), path);
+  return json_file_save::save(doc, path, "CPS");
 }
 
 bool JsonSettingsIO::loadSettings(CrossPointSettings& s, const char* json, bool* needsResave) {
@@ -146,8 +130,9 @@ constexpr WifiPasswordCodec HARDWARE_CODEC{&obfuscateForDisk, &deobfuscateFromDi
 }  // namespace
 
 bool JsonSettingsIO::saveWifi(const WifiCredentialStore& store, const char* path) {
-  const std::string json = wifi_credentials::serialize(store.snapshot(), HARDWARE_CODEC);
-  return Storage.writeFile(path, String(json.c_str()));
+  JsonDocument doc;
+  wifi_credentials::toDoc(store.snapshot(), HARDWARE_CODEC, doc);
+  return json_file_save::save(doc, path, "WCS");
 }
 
 bool JsonSettingsIO::loadWifi(WifiCredentialStore& store, const char* json, bool* needsResave) {
@@ -182,15 +167,7 @@ bool JsonSettingsIO::saveRecentBooks(const RecentBooksStore& store, const char* 
     obj["coverBmpPath"] = book.coverBmpPath;
   }
 
-  String json;
-  serializeJson(doc, json);
-  // Write-then-rename: writeFile truncates in place, so a power cut mid-save left
-  // an empty settings.json. CrossPointSettings::loadFromFile promotes the temp if
-  // a crash lands between the remove and the rename (absorbed from crossink 712d1bd49).
-  const std::string tmpPath = std::string(path) + ".tmp";
-  if (!Storage.writeFile(tmpPath.c_str(), json)) return false;
-  Storage.remove(path);
-  return Storage.rename(tmpPath.c_str(), path);
+  return json_file_save::save(doc, path, "RBS");
 }
 
 bool JsonSettingsIO::loadRecentBooks(RecentBooksStore& store, const char* json) {
@@ -245,15 +222,7 @@ bool JsonSettingsIO::saveOpds(const OpdsServerStore& store, const char* path) {
     }
   }
 
-  String json;
-  serializeJson(doc, json);
-  // Write-then-rename: writeFile truncates in place, so a power cut mid-save left
-  // an empty settings.json. CrossPointSettings::loadFromFile promotes the temp if
-  // a crash lands between the remove and the rename (absorbed from crossink 712d1bd49).
-  const std::string tmpPath = std::string(path) + ".tmp";
-  if (!Storage.writeFile(tmpPath.c_str(), json)) return false;
-  Storage.remove(path);
-  return Storage.rename(tmpPath.c_str(), path);
+  return json_file_save::save(doc, path, "OPS");
 }
 
 bool JsonSettingsIO::loadOpds(OpdsServerStore& store, const char* json, bool* needsResave) {
@@ -363,15 +332,7 @@ bool JsonSettingsIO::saveReadingStats(const ReadingStatsStore& store, const char
     dayObj["readingMs"] = day.readingMs;
   }
 
-  String json;
-  serializeJson(doc, json);
-  // Write-then-rename: writeFile truncates in place, so a power cut mid-save left
-  // an empty settings.json. CrossPointSettings::loadFromFile promotes the temp if
-  // a crash lands between the remove and the rename (absorbed from crossink 712d1bd49).
-  const std::string tmpPath = std::string(path) + ".tmp";
-  if (!Storage.writeFile(tmpPath.c_str(), json)) return false;
-  Storage.remove(path);
-  return Storage.rename(tmpPath.c_str(), path);
+  return json_file_save::save(doc, path, "RST");
 }
 
 bool JsonSettingsIO::loadReadingStats(ReadingStatsStore& store, const char* json) {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <ArduinoJson.h>
 #include <HalStorage.h>
 
 #include <cstddef>
@@ -151,6 +152,9 @@ class WifiCredentialStore {
 };
 
 namespace wifi_credentials {
+
+// Populates `doc` with the on-disk credentials schema (no file I/O).
+void toDoc(const WifiCredentialSnapshot& snapshot, const WifiPasswordCodec& codec, JsonDocument& doc);
 
 std::string serialize(const WifiCredentialSnapshot& snapshot, const WifiPasswordCodec& codec);
 

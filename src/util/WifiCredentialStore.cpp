@@ -18,8 +18,8 @@ namespace {
 constexpr char WIFI_FILE_JSON[] = "/.crosspoint/wifi.json";
 }  // namespace
 
-std::string wifi_credentials::serialize(const WifiCredentialSnapshot& snapshot, const WifiPasswordCodec& codec) {
-  JsonDocument doc;
+void wifi_credentials::toDoc(const WifiCredentialSnapshot& snapshot, const WifiPasswordCodec& codec,
+                             JsonDocument& doc) {
   doc["lastConnectedSsid"] = snapshot.lastConnectedSsid;
 
   JsonArray arr = doc["credentials"].to<JsonArray>();
@@ -37,6 +37,11 @@ std::string wifi_credentials::serialize(const WifiCredentialSnapshot& snapshot, 
     obj["password_len"] = static_cast<uint32_t>(encoded.size());
     obj["password_crc32"] = credential_integrity::crc32(encoded);
   }
+}
+
+std::string wifi_credentials::serialize(const WifiCredentialSnapshot& snapshot, const WifiPasswordCodec& codec) {
+  JsonDocument doc;
+  toDoc(snapshot, codec, doc);
 
   std::string json;
   serializeJson(doc, json);

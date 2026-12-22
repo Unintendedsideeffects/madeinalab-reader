@@ -173,7 +173,11 @@ def render_asset(schema: dict) -> str:
 
 def persisted_setting_keys() -> set[str]:
     text = JSON_SETTINGS_IO.read_text(encoding="utf-8")
-    match = re.search(r"bool JsonSettingsIO::saveSettings\(.*?\{(.*?)serializeJson\(doc, json\);", text, re.S)
+    match = re.search(
+        r"bool JsonSettingsIO::saveSettings\(.*?\{(.*?)(?:serializeJson\(doc, json\);|json_file_save::save\()",
+        text,
+        re.S,
+    )
     if not match:
         raise SystemExit("Could not locate JsonSettingsIO::saveSettings block")
     return set(re.findall(r'doc\["([^"]+)"\]', match.group(1)))

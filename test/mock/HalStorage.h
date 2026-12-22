@@ -56,6 +56,15 @@ class HalFile {
       --s_failNextWrites;
       return 0;
     }
+    if (s_shortNextWrites > 0) {
+      --s_shortNextWrites;
+      const size_t partial = len > 1 ? len / 2 : 0;
+      if (partial > 0 && buf_ && data) {
+        buf_->insert(buf_->end(), data, data + partial);
+      }
+      pos_ += partial;
+      return partial;
+    }
     if (len == 0) return 0;
     if (buf_ && data) buf_->insert(buf_->end(), data, data + len);
     pos_ += len;
@@ -133,9 +142,21 @@ class HalFile {
 
   void setOpener(std::function<HalFile(const std::string&)> opener) { opener_ = std::move(opener); }
 
-  void close() {}
+  bool close() {
+    if (s_failNextCloses > 0) {
+      --s_failNextCloses;
+      return false;
+    }
+    return true;
+  }
   void flush() {}
-  bool sync() { return buf_ != nullptr || isDirectory_; }
+  bool sync() {
+    if (s_failNextSyncs > 0) {
+      --s_failNextSyncs;
+      return false;
+    }
+    return buf_ != nullptr || isDirectory_;
+  }
   bool getModifyDateTime(uint16_t* pdate, uint16_t* ptime) const {
     if (pdate) *pdate = 0;
     if (ptime) *ptime = 0;
@@ -146,16 +167,25 @@ class HalFile {
   static int readCalls() { return s_readCalls; }
   static int writeCalls() { return s_writeCalls; }
   static void failNextWrites(int n) { s_failNextWrites = n; }
+  static void shortNextWrites(int n) { s_shortNextWrites = n; }
+  static void failNextSyncs(int n) { s_failNextSyncs = n; }
+  static void failNextCloses(int n) { s_failNextCloses = n; }
   static void resetIoCounters() {
     s_readCalls = 0;
     s_writeCalls = 0;
     s_failNextWrites = 0;
+    s_shortNextWrites = 0;
+    s_failNextSyncs = 0;
+    s_failNextCloses = 0;
   }
 
  private:
   inline static int s_readCalls = 0;
   inline static int s_writeCalls = 0;
   inline static int s_failNextWrites = 0;
+  inline static int s_shortNextWrites = 0;
+  inline static int s_failNextSyncs = 0;
+  inline static int s_failNextCloses = 0;
   std::shared_ptr<std::vector<uint8_t>> buf_;
   size_t pos_ = 0;
   std::string path_;
@@ -179,6 +209,10 @@ class HalStorage {
   bool mkdir(const char* path, bool) { return mkdir(path); }
 
   bool openFileForWrite(const char* /*tag*/, const char* path, HalFile& file) {
+    if (failNextOpensForWrite_ > 0) {
+      --failNextOpensForWrite_;
+      return false;
+    }
     ensureParentDirs(path ? path : "");
     auto buf = std::make_shared<std::vector<uint8_t>>();
     files_[path] = buf;
@@ -309,6 +343,7 @@ class HalStorage {
   uint64_t freeBytes() const { return freeBytes_; }
   void setFreeBytes(uint64_t bytes) { freeBytes_ = bytes; }
   void failNextRenames(int n) { failNextRenames_ = n; }
+  void failNextOpensForWrite(int n) { failNextOpensForWrite_ = n; }
 
   int openFileForReadCount() const { return openFileForReadCount_; }
   int readCallCount() const { return gMockHalReadCalls; }
@@ -327,6 +362,7 @@ class HalStorage {
     gMockHalReadCalls = 0;
     failNextReads_ = 0;
     failNextRenames_ = 0;
+    failNextOpensForWrite_ = 0;
     freeBytes_ = 64ull << 20;
     HalFile::resetIoCounters();
   }
@@ -390,6 +426,7 @@ class HalStorage {
   int openFileForReadCount_ = 0;
   int failNextReads_ = 0;
   int failNextRenames_ = 0;
+  int failNextOpensForWrite_ = 0;
   uint64_t freeBytes_ = 64ull << 20;
 };
 
