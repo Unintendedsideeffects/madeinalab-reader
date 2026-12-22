@@ -63,6 +63,7 @@ g++ -std=c++20 -O2 -Wno-narrowing \
   "$ROOT_DIR/src/network/server/SettingsSnapshotApi.cpp" \
   "$ROOT_DIR/src/util/InputValidation.cpp" \
   "$ROOT_DIR/src/util/PathUtils.cpp" \
+  "$ROOT_DIR/src/util/SafeReplace.cpp" \
   "$ROOT_DIR/lib/FsHelpers/FsHelpers.cpp" \
   -o "$BINARY"
 
