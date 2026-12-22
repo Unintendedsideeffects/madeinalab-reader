@@ -54,7 +54,7 @@ class AnnotationStore {
   bool updateHints(const Annotation* annotation, uint16_t page, uint16_t startWord, uint16_t endWord);
 
   const std::vector<Annotation>& all() const { return annotations; }
-  void saveToFile();
+  bool saveToFile();
 
  private:
   std::string filePath;

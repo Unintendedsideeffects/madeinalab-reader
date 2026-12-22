@@ -51,6 +51,7 @@
 #endif
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
+#include "EndOfBookPicker.h"
 #include "EpubReaderChapterSelectionActivity.h"
 #include "EpubReaderFootnotesActivity.h"
 #include "EpubReaderPercentSelectionActivity.h"
@@ -596,6 +597,62 @@ void EpubReaderActivity::loop() {
   }
 #endif  // ENABLE_READING_STATS
 
+  const bool atEndOfBook = currentSpineIndex > 0 && currentSpineIndex >= epub->getSpineItemsCount();
+  if (!atEndOfBook) {
+    endOfBookPickerArmed = false;
+  } else {
+    const bool eobLoaded = endOfBookLoaded.load(std::memory_order_acquire);
+    const size_t suggestionCount = eobLoaded ? endOfBookNextBooks.size() : 0;
+    if (!eobLoaded || suggestionCount > 0) {
+      end_of_book_picker::Input pickerInput;
+      pickerInput.upPressed = mappedInput.wasPressed(MappedInputManager::Button::Up);
+      pickerInput.upReleased = mappedInput.wasReleased(MappedInputManager::Button::Up);
+      pickerInput.upHeld = mappedInput.isPressed(MappedInputManager::Button::Up);
+      pickerInput.downPressed = mappedInput.wasPressed(MappedInputManager::Button::Down);
+      pickerInput.downReleased = mappedInput.wasReleased(MappedInputManager::Button::Down);
+      pickerInput.downHeld = mappedInput.isPressed(MappedInputManager::Button::Down);
+      pickerInput.pageBackPressed = mappedInput.wasPressed(MappedInputManager::Button::PageBack);
+      pickerInput.pageBackReleased = mappedInput.wasReleased(MappedInputManager::Button::PageBack);
+      pickerInput.pageBackHeld = mappedInput.isPressed(MappedInputManager::Button::PageBack);
+      pickerInput.pageForwardPressed = mappedInput.wasPressed(MappedInputManager::Button::PageForward);
+      pickerInput.pageForwardReleased = mappedInput.wasReleased(MappedInputManager::Button::PageForward);
+      pickerInput.pageForwardHeld = mappedInput.isPressed(MappedInputManager::Button::PageForward);
+      // Read release before press so power-tap Confirm is not consumed by wasPressed().
+      pickerInput.confirmReleased = mappedInput.wasReleased(MappedInputManager::Button::Confirm);
+      pickerInput.confirmPressed = mappedInput.wasPressed(MappedInputManager::Button::Confirm);
+
+      const end_of_book_picker::State pickerState{
+          endOfBookPickerArmed,
+          eobLoaded ? endOfBookSelectedIndex : 0,
+          eobLoaded,
+          suggestionCount,
+      };
+      const auto decision = end_of_book_picker::decide(pickerInput, pickerState);
+      endOfBookPickerArmed = decision.armed;
+      switch (decision.action) {
+        case end_of_book_picker::ActionKind::None:
+          break;
+        case end_of_book_picker::ActionKind::Consume:
+          return;
+        case end_of_book_picker::ActionKind::Move:
+          endOfBookSelectedIndex = decision.selectedIndex;
+          requestUpdate();
+          return;
+        case end_of_book_picker::ActionKind::Select:
+          if (end_of_book_picker::isBookSelection(endOfBookSelectedIndex, suggestionCount)) {
+            const std::string folder = FsHelpers::extractFolderPath(epub->getPath());
+            std::string nextPath = folder;
+            if (!nextPath.empty() && nextPath.back() != '/') nextPath += '/';
+            nextPath += endOfBookNextBooks[static_cast<size_t>(endOfBookSelectedIndex)];
+            activityManager.goToReader(nextPath);
+          } else {
+            onGoHome();
+          }
+          return;
+      }
+    }
+  }
+
   // Long-press Confirm: execute quick action instead of opening reader menu.
   if (SETTINGS.longPressMenuAction != CrossPointSettings::LONG_PRESS_MENU_ACTION::LONG_MENU_OFF &&
       mappedInput.wasReleased(MappedInputManager::Button::Confirm) &&
@@ -711,35 +768,6 @@ void EpubReaderActivity::loop() {
     mappedInput.consumeReaderDualSideConfirmRelease();
     executeLongPressMenuAction();
     return;
-  }
-
-  if (currentSpineIndex > 0 && currentSpineIndex >= epub->getSpineItemsCount()) {
-    ensureEndOfBookSuggestions();
-    if (!endOfBookNextBooks.empty()) {
-      const int totalRows = static_cast<int>(endOfBookNextBooks.size()) + 1;
-      if (mappedInput.wasReleased(MappedInputManager::Button::Up)) {
-        endOfBookSelectedIndex = (endOfBookSelectedIndex + totalRows - 1) % totalRows;
-        requestUpdate();
-        return;
-      }
-      if (mappedInput.wasReleased(MappedInputManager::Button::Down)) {
-        endOfBookSelectedIndex = (endOfBookSelectedIndex + 1) % totalRows;
-        requestUpdate();
-        return;
-      }
-      if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
-        if (endOfBookSelectedIndex < static_cast<int>(endOfBookNextBooks.size())) {
-          const std::string folder = FsHelpers::extractFolderPath(epub->getPath());
-          std::string nextPath = folder;
-          if (!nextPath.empty() && nextPath.back() != '/') nextPath += '/';
-          nextPath += endOfBookNextBooks[static_cast<size_t>(endOfBookSelectedIndex)];
-          activityManager.goToReader(nextPath);
-        } else {
-          onGoHome();
-        }
-        return;
-      }
-    }
   }
 
   auto [prevTriggered, nextTriggered, fromSideBtn] = ReaderUtils::detectPageTurn(mappedInput);
@@ -3185,10 +3213,10 @@ void EpubReaderActivity::renderAnnotations(const Page& page, const int marginLef
 #endif  // ENABLE_TEXT_SELECTION
 
 void EpubReaderActivity::ensureEndOfBookSuggestions() {
-  if (endOfBookLoaded || !epub) return;
+  if (endOfBookLoaded.load(std::memory_order_acquire) || !epub) return;
   endOfBookNextBooks = NextBookFinder::findNextBooks(epub->getPath(), 3);
   endOfBookSelectedIndex = 0;
-  endOfBookLoaded = true;
+  endOfBookLoaded.store(true, std::memory_order_release);
 }
 
 void EpubReaderActivity::showLoadingPopupTrampoline(void* ctx) {
