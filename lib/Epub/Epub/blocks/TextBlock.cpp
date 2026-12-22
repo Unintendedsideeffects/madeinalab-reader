@@ -59,31 +59,25 @@ void TextBlock::render(const GfxRenderer& renderer, const int sectionFontId, con
   const int fontId = blockStyle.resolvedFontId(sectionFontId);
   const int ascender = renderer.getFontAscenderSize(fontId);
   const int rubyShift = getRubyShift(ascender);
-  size_t rubyGroupEnd = 0;
-  int rubyGroupBaseShift = 0;
   for (size_t i = 0; i < words.size(); i++) {
     int rubyX = 0;
     bool drawRuby = false;
-    if (i >= rubyGroupEnd) {
-      rubyGroupEnd = i;
-      rubyGroupBaseShift = 0;
-      if (i < rubyTexts.size() && !rubyTexts[i].empty() && (wordStyles[i] & EpdFontFamily::RUBY_CONTINUE) == 0) {
-        size_t count = 1;
-        int baseWidth = renderer.getTextAdvanceX(fontId, words[i].c_str(), wordStyles[i]);
-        while (i + count < words.size() && (wordStyles[i + count] & EpdFontFamily::RUBY_CONTINUE) != 0) {
-          baseWidth += renderer.getTextAdvanceX(fontId, words[i + count].c_str(), wordStyles[i + count]);
-          ++count;
-        }
-        const int rubyWidth = renderer.getTextAdvanceX(fontId, rubyTexts[i].c_str(), EpdFontFamily::SUP);
-        rubyGroupBaseShift = std::max(0, rubyWidth - baseWidth) / 2;
-        rubyGroupEnd = i + count;
-        rubyX = wordXpos[i] + x + (rubyWidth < baseWidth ? (baseWidth - rubyWidth) / 2 : 0);
-        rubyX = std::max(0, std::min(rubyX, renderer.getScreenWidth() - rubyWidth));
-        drawRuby = true;
+    if (i < rubyTexts.size() && !rubyTexts[i].empty() && (wordStyles[i] & EpdFontFamily::RUBY_CONTINUE) == 0) {
+      size_t count = 1;
+      int baseWidth = renderer.getTextAdvanceX(fontId, words[i].c_str(), wordStyles[i]);
+      while (i + count < words.size() && (wordStyles[i + count] & EpdFontFamily::RUBY_CONTINUE) != 0) {
+        baseWidth += renderer.getTextAdvanceX(fontId, words[i + count].c_str(), wordStyles[i + count]);
+        ++count;
       }
+      const int rubyWidth = renderer.getTextAdvanceX(fontId, rubyTexts[i].c_str(), EpdFontFamily::SUP);
+      // Layout (ParsedText) already reserved extraStartOffset/extraEndOffset and adjacent
+      // overhang width in wordXpos, so do not shift the base a second time.
+      rubyX = wordXpos[i] + x - (rubyWidth - baseWidth) / 2;
+      rubyX = std::max(0, std::min(rubyX, renderer.getScreenWidth() - rubyWidth));
+      drawRuby = true;
     }
 
-    const int wordX = wordXpos[i] + x + rubyGroupBaseShift;
+    const int wordX = wordXpos[i] + x;
     const EpdFontFamily::Style currentStyle = wordStyles[i];
     const auto baseDir = static_cast<BidiUtils::BidiBaseDir>(
         BidiUtils::detectParagraphLevel(words[i].c_str(), blockStyle.isRtl ? 1 : 0));

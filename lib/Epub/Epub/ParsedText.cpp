@@ -19,6 +19,7 @@
 #include "hyphenation/Hyphenator.h"
 #endif
 
+#include "RubyCjkLayoutUtils.h"
 #include "WordVectorGrowth.h"
 
 constexpr int MAX_COST = std::numeric_limits<int>::max();
@@ -67,6 +68,11 @@ uint32_t lastCodepoint(const std::string& word) {
   }
   const auto* ptr = reinterpret_cast<const unsigned char*>(word.c_str() + i);
   return utf8NextCodepoint(&ptr);
+}
+
+bool isCjkIdeograph(const uint32_t cp) {
+  return (cp >= 0x4E00 && cp <= 0x9FFF) || (cp >= 0x3400 && cp <= 0x4DBF) || (cp >= 0xF900 && cp <= 0xFAFF) ||
+         (cp >= 0x20000 && cp <= 0x3FFFF);
 }
 
 bool containsSoftHyphen(const std::string& word) { return word.find(SOFT_HYPHEN_UTF8) != std::string::npos; }
@@ -482,6 +488,7 @@ void ParsedText::addWord(std::string word, const EpdFontFamily::Style fontStyle,
     wordContinues.push_back(false);
     wordNoSpaceBefore.push_back(false);
     wordIsFocusSuffix.push_back(false);
+    if (!rubyTexts.empty()) rubyTexts.emplace_back();
     pushVisibleOffset(visibleTextOffset);
   }
 
@@ -616,6 +623,7 @@ void ParsedText::addWord(std::string word, const EpdFontFamily::Style fontStyle,
       wordContinues.push_back(attach);
       wordNoSpaceBefore.push_back(noSpaceBefore);
       wordIsFocusSuffix.push_back(false);
+      if (!rubyTexts.empty()) rubyTexts.emplace_back();
       pushVisibleOffset(segmentOffset);
     } else {
       size_t charCount = 0;
@@ -635,6 +643,7 @@ void ParsedText::addWord(std::string word, const EpdFontFamily::Style fontStyle,
         wordContinues.push_back(attach);
         wordNoSpaceBefore.push_back(noSpaceBefore);
         wordIsFocusSuffix.push_back(false);
+        if (!rubyTexts.empty()) rubyTexts.emplace_back();
         pushVisibleOffset(segmentOffset);
       } else {
         countPtr = reinterpret_cast<const unsigned char*>(segment.data());
@@ -648,6 +657,7 @@ void ParsedText::addWord(std::string word, const EpdFontFamily::Style fontStyle,
         wordContinues.push_back(attach);
         wordNoSpaceBefore.push_back(noSpaceBefore);
         wordIsFocusSuffix.push_back(false);
+        if (!rubyTexts.empty()) rubyTexts.emplace_back();
         pushVisibleOffset(segmentOffset);
 
         words.emplace_back(segment.substr(splitByteOffset));
@@ -655,6 +665,7 @@ void ParsedText::addWord(std::string word, const EpdFontFamily::Style fontStyle,
         wordContinues.push_back(true);
         wordNoSpaceBefore.push_back(false);
         wordIsFocusSuffix.push_back(true);
+        if (!rubyTexts.empty()) rubyTexts.emplace_back();
         pushVisibleOffset(segmentOffset + static_cast<uint32_t>(targetBoldChars));
       }
     }
@@ -783,8 +794,56 @@ void ParsedText::layoutAndExtractLines(const GfxRenderer& renderer, const int fo
     wordContinues.erase(wordContinues.begin(), wordContinues.begin() + consumed);
     wordNoSpaceBefore.erase(wordNoSpaceBefore.begin(), wordNoSpaceBefore.begin() + consumed);
     wordIsFocusSuffix.erase(wordIsFocusSuffix.begin(), wordIsFocusSuffix.begin() + consumed);
+    if (!rubyTexts.empty()) {
+      const size_t rtConsumed = std::min(consumed, rubyTexts.size());
+      rubyTexts.erase(rubyTexts.begin(), rubyTexts.begin() + rtConsumed);
+    }
     eraseVisibleOffsetPrefix(consumed);
   }
+}
+
+int ParsedText::calculateRubyExtraStartOffset(const size_t wordIdx, const size_t maxWordIdx,
+                                              const GfxRenderer& renderer, const int fontId) const {
+  if (rubyTexts.empty() || wordIdx >= rubyTexts.size() || rubyTexts[wordIdx].empty() ||
+      (wordStyles[wordIdx] & EpdFontFamily::RUBY_CONTINUE) != 0) {
+    return 0;
+  }
+
+  size_t groupWordCount = 1;
+  while (wordIdx + groupWordCount < maxWordIdx &&
+         (wordStyles[wordIdx + groupWordCount] & EpdFontFamily::RUBY_CONTINUE) != 0) {
+    groupWordCount++;
+  }
+  int groupActualWidth = 0;
+  for (size_t k = 0; k < groupWordCount; ++k) {
+    groupActualWidth += measureWordWidth(renderer, fontId, words[wordIdx + k], wordStyles[wordIdx + k]);
+  }
+  const int rubyWidth = renderer.getTextAdvanceX(fontId, rubyTexts[wordIdx].c_str(), EpdFontFamily::SUP);
+  return RubyCjkLayoutUtils::edgeReservation(rubyWidth, groupActualWidth);
+}
+
+int ParsedText::calculateRubyExtraEndOffset(const size_t lineStartIdx, const size_t lineBreakIdx,
+                                            const GfxRenderer& renderer, const int fontId) const {
+  if (rubyTexts.empty() || lineBreakIdx == 0 || lineStartIdx >= lineBreakIdx) {
+    return 0;
+  }
+
+  size_t leaderIdx = lineBreakIdx - 1;
+  while (leaderIdx > lineStartIdx && (wordStyles[leaderIdx] & EpdFontFamily::RUBY_CONTINUE) != 0) {
+    leaderIdx--;
+  }
+
+  if (leaderIdx >= rubyTexts.size() || rubyTexts[leaderIdx].empty() ||
+      (wordStyles[leaderIdx] & EpdFontFamily::RUBY_CONTINUE) != 0) {
+    return 0;
+  }
+
+  int groupActualWidth = 0;
+  for (size_t k = leaderIdx; k < lineBreakIdx; ++k) {
+    groupActualWidth += measureWordWidth(renderer, fontId, words[k], wordStyles[k]);
+  }
+  const int rubyWidth = renderer.getTextAdvanceX(fontId, rubyTexts[leaderIdx].c_str(), EpdFontFamily::SUP);
+  return RubyCjkLayoutUtils::edgeReservation(rubyWidth, groupActualWidth);
 }
 
 std::vector<uint16_t> ParsedText::calculateWordWidths(const GfxRenderer& renderer, const int fontId) {
@@ -801,6 +860,93 @@ std::vector<uint16_t> ParsedText::calculateWordWidths(const GfxRenderer& rendere
 
   for (size_t i = 0; i < words.size(); ++i) {
     wordWidths.push_back(measureWordWidth(renderer, fontId, words[i], wordStyles[i]));
+  }
+
+  // Reserve width for wide ruby annotations so adjacent characters and ruby groups do not collide.
+  if (!rubyTexts.empty()) {
+    struct RubyGroupInfo {
+      size_t start;
+      size_t count;
+      int baseWidth;
+      int rubyWidth;
+      int leftOverlap;
+      int rightOverlap;
+    };
+
+    std::vector<RubyGroupInfo> groups;
+    for (size_t i = 0; i < words.size(); ++i) {
+      if (i < rubyTexts.size() && !rubyTexts[i].empty() && (wordStyles[i] & EpdFontFamily::RUBY_CONTINUE) == 0) {
+        RubyGroupInfo g;
+        g.start = i;
+        g.baseWidth = wordWidths[i];
+        g.count = 1;
+        while (i + g.count < words.size() && (wordStyles[i + g.count] & EpdFontFamily::RUBY_CONTINUE) != 0) {
+          g.baseWidth += wordWidths[i + g.count];
+          g.count++;
+        }
+        g.rubyWidth = renderer.getTextAdvanceX(fontId, rubyTexts[i].c_str(), EpdFontFamily::SUP);
+        const int overlap = RubyCjkLayoutUtils::edgeReservation(g.rubyWidth, g.baseWidth);
+        g.leftOverlap = overlap;
+        g.rightOverlap = overlap;
+        groups.push_back(g);
+        i += g.count - 1;
+      }
+    }
+
+    for (size_t gIdx = 0; gIdx < groups.size(); ++gIdx) {
+      const auto& g = groups[gIdx];
+
+      // 1. Preceding character (left overhang). Skip if immediately preceded by another ruby group,
+      // whose step 2 already reserved the full group-to-group collision.
+      const bool precededByRubyGroup = gIdx > 0 && groups[gIdx - 1].start + groups[gIdx - 1].count == g.start;
+      if (g.start > 0 && !precededByRubyGroup) {
+        const uint32_t cpPrev = lastCodepoint(words[g.start - 1]);
+        wordWidths[g.start - 1] += static_cast<uint16_t>(RubyCjkLayoutUtils::reservedAdjacentOverlap(
+            g.leftOverlap, wordWidths[g.start - 1], isCjkIdeograph(cpPrev)));
+      }
+
+      // 2. Succeeding character (right overhang / group collision)
+      const size_t nextIdx = g.start + g.count;
+      if (nextIdx < words.size()) {
+        if (gIdx + 1 < groups.size() && groups[gIdx + 1].start == nextIdx) {
+          const auto& nextG = groups[gIdx + 1];
+          const int collision = g.rightOverlap + nextG.leftOverlap;
+          if (collision > 0) {
+            wordWidths[g.start + g.count - 1] += static_cast<uint16_t>(collision);
+          }
+        } else {
+          const uint32_t cpNext = firstCodepoint(words[nextIdx]);
+          wordWidths[g.start + g.count - 1] += static_cast<uint16_t>(
+              RubyCjkLayoutUtils::reservedAdjacentOverlap(g.rightOverlap, wordWidths[nextIdx], isCjkIdeograph(cpNext)));
+
+          // Check if another ruby group ahead is separated only by non-ideographs whose
+          // shared overhang allowance would let the two ruby strings touch.
+          if (gIdx + 1 < groups.size()) {
+            const auto& nextG = groups[gIdx + 1];
+            bool onlyNonIdeographsInBetween = true;
+            int gapWidth = 0;
+            for (size_t k = nextIdx; k < nextG.start; ++k) {
+              const uint32_t cp = firstCodepoint(words[k]);
+              if (isCjkIdeograph(cp)) {
+                onlyNonIdeographsInBetween = false;
+                break;
+              }
+              gapWidth += wordWidths[k];
+            }
+            if (onlyNonIdeographsInBetween) {
+              const int maxRightOverhang = wordWidths[nextIdx] / 2;
+              const int maxLeftOverhang = wordWidths[nextG.start - 1] / 2;
+              const int allowedRight = std::min(g.rightOverlap, maxRightOverhang);
+              const int allowedLeft = std::min(nextG.leftOverlap, maxLeftOverhang);
+              const int touchOverlap = allowedRight + allowedLeft - gapWidth;
+              if (touchOverlap > 0) {
+                wordWidths[g.start + g.count - 1] += static_cast<uint16_t>(touchOverlap);
+              }
+            }
+          }
+        }
+      }
+    }
   }
 
   return wordWidths;
@@ -876,7 +1022,9 @@ std::vector<size_t> ParsedText::computeLineBreaks(const GfxRenderer& renderer, c
         // Cross-boundary kerning for continuation words (e.g. nonbreaking spaces, attached punctuation)
         gap = renderer.getKerning(fontId, lastCodepoint(words[j - 1]), firstCodepoint(words[j]), wordStyles[j - 1]);
       }
-      currlen += wordWidths[j] + gap;
+      const int extraStartOffset =
+          (j == static_cast<size_t>(i)) ? calculateRubyExtraStartOffset(i, totalWordCount, renderer, fontId) : 0;
+      currlen += wordWidths[j] + gap + extraStartOffset;
 
       if (currlen > effectivePageWidth) {
         break;
@@ -890,6 +1038,11 @@ std::vector<size_t> ParsedText::computeLineBreaks(const GfxRenderer& renderer, c
         if (currlen + nextGap + wordWidths[j + 1] <= effectivePageWidth) {
           continue;
         }
+      }
+
+      const int extraEndOffset = calculateRubyExtraEndOffset(i, j + 1, renderer, fontId);
+      if (currlen + extraEndOffset > effectivePageWidth) {
+        continue;
       }
 
       int cost;
@@ -1010,7 +1163,9 @@ std::vector<size_t> ParsedText::computeHyphenatedLineBreaks(const GfxRenderer& r
         spacing = renderer.getKerning(fontId, lastCodepoint(words[currentIndex - 1]),
                                       firstCodepoint(words[currentIndex]), wordStyles[currentIndex - 1]);
       }
-      const int candidateWidth = spacing + wordWidths[currentIndex];
+      const int extraStartOffset =
+          isFirstWord ? calculateRubyExtraStartOffset(currentIndex, wordWidths.size(), renderer, fontId) : 0;
+      const int candidateWidth = spacing + wordWidths[currentIndex] + extraStartOffset;
 
       // Word fits on current line
       if (lineWidth + candidateWidth <= effectivePageWidth) {
@@ -1020,13 +1175,13 @@ std::vector<size_t> ParsedText::computeHyphenatedLineBreaks(const GfxRenderer& r
       }
 
       // Word would overflow — try to split based on hyphenation points
-      const int availableWidth = effectivePageWidth - lineWidth - spacing;
+      const int availableWidth = effectivePageWidth - lineWidth - spacing - extraStartOffset;
       const bool allowFallbackBreaks = isFirstWord;  // Only for first word on line
 
       if (availableWidth > 0 &&
           hyphenateWordAtIndex(currentIndex, availableWidth, renderer, fontId, wordWidths, allowFallbackBreaks)) {
         // Prefix now fits; append it to this line and move to next line
-        lineWidth += spacing + wordWidths[currentIndex];
+        lineWidth += spacing + wordWidths[currentIndex] + extraStartOffset;
         ++currentIndex;
         break;
       }
@@ -1043,6 +1198,38 @@ std::vector<size_t> ParsedText::computeHyphenatedLineBreaks(const GfxRenderer& r
     // Backtrack to the start of the continuation group so the whole group moves to the next line.
     while (currentIndex > lineStart + 1 && currentIndex < wordWidths.size() && continuesVec[currentIndex]) {
       --currentIndex;
+    }
+
+    // Protect the right margin if a trailing wide-ruby group's overhang would spill past it.
+    if (!rubyTexts.empty() && currentIndex > lineStart + 1) {
+      const int extraEndOffset = calculateRubyExtraEndOffset(lineStart, currentIndex, renderer, fontId);
+      if (extraEndOffset > 0) {
+        int actualLineWidth = calculateRubyExtraStartOffset(lineStart, currentIndex, renderer, fontId);
+        for (size_t k = lineStart; k < currentIndex; ++k) {
+          int gap = 0;
+          if (k > lineStart && noSpaceBeforeVec[k]) {
+            gap = 0;
+          } else if (k > lineStart && !continuesVec[k]) {
+            gap = renderer.getSpaceAdvance(fontId, lastCodepoint(words[k - 1]), firstCodepoint(words[k]),
+                                           wordStyles[k - 1]);
+          } else if (k > lineStart && continuesVec[k]) {
+            gap = renderer.getKerning(fontId, lastCodepoint(words[k - 1]), firstCodepoint(words[k]), wordStyles[k - 1]);
+          }
+          actualLineWidth += gap + wordWidths[k];
+        }
+        if (actualLineWidth + extraEndOffset > effectivePageWidth) {
+          size_t leaderIdx = currentIndex - 1;
+          while (leaderIdx > lineStart && (wordStyles[leaderIdx] & EpdFontFamily::RUBY_CONTINUE) != 0) {
+            --leaderIdx;
+          }
+          if (leaderIdx > lineStart) {
+            currentIndex = leaderIdx;
+            while (currentIndex > lineStart + 1 && continuesVec[currentIndex]) {
+              --currentIndex;
+            }
+          }
+        }
+      }
     }
 
     lineBreakIndices.push_back(currentIndex);
@@ -1120,6 +1307,9 @@ bool ParsedText::hyphenateWordAtIndex(const size_t wordIndex, const int availabl
   wordStyles.insert(wordStyles.begin() + wordIndex + 1, style);
   insertVisibleOffset(wordIndex + 1, remainderOffset);
   wordIsFocusSuffix.insert(wordIsFocusSuffix.begin() + wordIndex + 1, false);
+  if (!rubyTexts.empty() && wordIndex + 1 <= rubyTexts.size()) {
+    rubyTexts.insert(rubyTexts.begin() + wordIndex + 1, std::string());
+  }
 
   // Continuation flag handling after splitting a word into prefix + remainder.
   //
@@ -1168,6 +1358,8 @@ void ParsedText::setRubyGroupAt(const size_t startIndex, const size_t count, con
     rubyTexts[startIndex + i].clear();
     wordStyles[startIndex + i] =
         static_cast<EpdFontFamily::Style>(wordStyles[startIndex + i] | EpdFontFamily::RUBY_CONTINUE);
+    wordContinues[startIndex + i] = true;
+    wordNoSpaceBefore[startIndex + i] = false;
   }
 }
 
@@ -1198,6 +1390,10 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
                blockStyle.alignment == CssTextAlign::None)
           ? blockStyle.textIndent
           : 0;
+
+  // Measure ruby edge reservations before moving words and rubyTexts out of the block vectors.
+  const int extraStartOffset = calculateRubyExtraStartOffset(lastBreakAt, lineBreak, renderer, fontId);
+  const int extraEndOffset = calculateRubyExtraEndOffset(lastBreakAt, lineBreak, renderer, fontId);
 
   // Build line data by moving from the original vectors using index range
   std::vector<std::string> lineWords;
@@ -1260,7 +1456,7 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
           : blockStyle.alignment;
 
   // For justified text, compute per-gap extra to distribute remaining space evenly
-  const int spareSpace = effectivePageWidth - lineWordWidthSum - totalNaturalGaps;
+  const int spareSpace = effectivePageWidth - extraStartOffset - extraEndOffset - lineWordWidthSum - totalNaturalGaps;
   const int justifyExtra = (effectiveAlignment == CssTextAlign::Justify && !isLastLine)
                                ? computeJustifyExtra(spareSpace, actualGapCount)
                                : 0;
@@ -1342,7 +1538,8 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
       }
     }
 
-    const int reorderedSpare = effectivePageWidth - reorderedWordWidthSum - reorderedNaturalGaps;
+    const int reorderedSpare =
+        effectivePageWidth - extraStartOffset - extraEndOffset - reorderedWordWidthSum - reorderedNaturalGaps;
     const int reorderedJustifyExtra = (effectiveAlignment == CssTextAlign::Justify && !isLastLine)
                                           ? computeJustifyExtra(reorderedSpare, reorderedGapCount)
                                           : 0;
@@ -1360,11 +1557,11 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
         xpos = (effectivePageWidth - contentWidth) / 2;
       }
     } else {
-      xpos = firstLineIndent;
+      xpos = firstLineIndent + extraStartOffset;
       if (effectiveAlignment == CssTextAlign::Right) {
-        xpos = effectivePageWidth - contentWidth;
+        xpos = effectivePageWidth - extraEndOffset - contentWidth;
       } else if (effectiveAlignment == CssTextAlign::Center) {
-        xpos = (effectivePageWidth - contentWidth) / 2;
+        xpos = (effectivePageWidth - extraStartOffset - extraEndOffset - contentWidth) / 2 + extraStartOffset;
       }
     }
 
@@ -1446,11 +1643,12 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
       }
     } else {
       // LTR: position words from left to right
-      int xpos = firstLineIndent;
+      int xpos = firstLineIndent + extraStartOffset;
       if (effectiveAlignment == CssTextAlign::Right) {
-        xpos = effectivePageWidth - lineWordWidthSum - totalNaturalGaps;
+        xpos = effectivePageWidth - extraEndOffset - lineWordWidthSum - totalNaturalGaps;
       } else if (effectiveAlignment == CssTextAlign::Center) {
-        xpos = (effectivePageWidth - lineWordWidthSum - totalNaturalGaps) / 2;
+        xpos = (effectivePageWidth - extraStartOffset - extraEndOffset - lineWordWidthSum - totalNaturalGaps) / 2 +
+               extraStartOffset;
       }
 
       for (size_t wordIdx = 0; wordIdx < lineWordCount; wordIdx++) {

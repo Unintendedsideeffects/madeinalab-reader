@@ -264,5 +264,57 @@ for seed in $HOST_TEST_SEEDS; do
 done
 
 "$BUILD_DIR/HostTests" --reporters=junit --out="$BUILD_DIR/results.xml"
+
+# Second small host-test binary built with ENABLE_HYPHENATION=1 to exercise
+# ParsedText ruby bookkeeping across Liang/soft-hyphen word splits without
+# altering the main binary's flags or existing tests.
+g++ -std=c++20 -O0 -g -Wno-narrowing \
+  -ffunction-sections -fdata-sections \
+  -DCROSSPOINT_HOST_BUILD=1 \
+  -DENABLE_HYPHENATION=1 \
+  -DRUBY_TEST_STANDALONE=1 \
+  -fsanitize=address,undefined \
+  -fno-omit-frame-pointer \
+  -I"$ROOT_DIR" \
+  -I"$ROOT_DIR/test" \
+  -I"$ROOT_DIR/test/mock" \
+  -I"$ROOT_DIR/lib/Logging" \
+  -I"$ROOT_DIR/lib/EpdFont" \
+  -I"$ROOT_DIR/lib/Memory" \
+  -I"$ROOT_DIR/lib/Serialization" \
+  -I"$ROOT_DIR/lib/GfxRenderer" \
+  -I"$ROOT_DIR/include" \
+  -I"$ROOT_DIR/lib/Epub" \
+  -I"$ROOT_DIR/lib/Epub/Epub/css" \
+  -I"$ROOT_DIR/lib/Utf8" \
+  -I"$ROOT_DIR/lib/MiniBidi" \
+  "$ROOT_DIR/test/host/test_main.cpp" \
+  "$ROOT_DIR/test/host/test_ruby_layout.cpp" \
+  "$ROOT_DIR/test/host/section_cache_render_stubs.cpp" \
+  "$ROOT_DIR/lib/Logging/Logging.cpp" \
+  "$ROOT_DIR/lib/Memory/HeapGuard.cpp" \
+  "$ROOT_DIR/lib/Utf8/Utf8.cpp" \
+  "$ROOT_DIR/lib/MiniBidi/BidiUtils.cpp" \
+  "$ROOT_DIR/lib/Epub/Epub/blocks/TextBlock.cpp" \
+  "$ROOT_DIR/lib/Epub/Epub/ParsedText.cpp" \
+  "$ROOT_DIR/lib/Epub/Epub/hyphenation/Hyphenator.cpp" \
+  "$ROOT_DIR/lib/Epub/Epub/hyphenation/HyphenationCommon.cpp" \
+  "$ROOT_DIR/lib/Epub/Epub/hyphenation/LanguageRegistry.cpp" \
+  "$ROOT_DIR/lib/Epub/Epub/hyphenation/LiangHyphenation.cpp" \
+  "$ROOT_DIR/test/mock/GfxRendererTestStub.cpp" \
+  "$BUILD_DIR/minibidi.o" \
+  -Wl,--gc-sections \
+  -o "$BUILD_DIR/HostTestsRuby"
+
+"$BUILD_DIR/HostTestsRuby"
+for seed in $HOST_TEST_SEEDS; do
+  echo "Running ruby host tests in shuffled order (seed $seed)..."
+  if ! "$BUILD_DIR/HostTestsRuby" --order-by=rand --rand-seed="$seed"; then
+    echo "ERROR: ruby host tests failed in shuffled order with seed $seed." >&2
+    echo "Reproduce: $BUILD_DIR/HostTestsRuby --order-by=rand --rand-seed=$seed" >&2
+    exit 1
+  fi
+done
+
 python3 "$ROOT_DIR/scripts/generate_configurator_settings_schema.py" --check
 
