@@ -20,8 +20,10 @@
 
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
+#include "OpdsServerStore.h"
 #include "activities/Activity.h"
 #include "activities/ActivityManager.h"
+#include "activities/books/BooksTabActivity.h"
 #include "activities/settings/SettingsActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "core/features/FeatureModules.h"
@@ -66,6 +68,11 @@ enum class SmokeStep : uint8_t {
   ClaudeInputRun,
   ClaudeWaitDelivery,
   ThemeShowcasePopup,
+  LibraryTabsStart,
+  LibraryTabsRun,
+  LibraryTabsSeedServer,
+  LibraryTabsSeededStart,
+  LibraryTabsFinish,
   Done,
 };
 
@@ -168,6 +175,7 @@ class SimulatorSmokeTest {
   static bool percentJumpRequested() { return simulatorEnv::get("SIMULATOR_SMOKE_PERCENT_JUMP") != nullptr; }
   static bool chareInkFontRequested() { return simulatorEnv::get("SIMULATOR_SMOKE_CHAREINK_FONT") != nullptr; }
   static bool themeShowcaseRequested() { return simulatorEnv::get("SIMULATOR_THEME_SHOWCASE") != nullptr; }
+  static bool libraryTabsRequested() { return simulatorEnv::get("SIMULATOR_LIBRARY_TABS") != nullptr; }
 
   static int pageTurnCount() {
     const char* raw = simulatorEnv::get("SIMULATOR_SMOKE_PAGE_TURNS");
@@ -379,6 +387,15 @@ class SimulatorSmokeTest {
           step = SmokeStep::SettingsLoopRun;
           break;
         }
+        if (libraryTabsRequested()) {
+          auto booksTab = makeBooksTabActivity(renderer, mappedInputManager);
+          if (!booksTab) {
+            fail("Library tabs smoke requested, but ENABLE_BOOKS_TAB_UI=0 in this build");
+          }
+          activityManager.replaceActivity(std::move(booksTab));
+          queueStep("Library tabs initial", SmokeStep::LibraryTabsStart, 4);
+          break;
+        }
         activityManager.goHome();
         if (controlsOptionsRequested()) {
           queueStep("Sleep", SmokeStep::Sleep);
@@ -578,6 +595,55 @@ class SimulatorSmokeTest {
         break;
       }
 
+      case SmokeStep::LibraryTabsStart:
+        assertLibraryTabsActive("initial (no server)");
+        buildLibraryTabsRapidScript("Library tabs settled (no server)");
+        scriptStep = SmokeStep::LibraryTabsRun;
+        scriptDoneStep = SmokeStep::LibraryTabsSeedServer;
+        step = SmokeStep::LibraryTabsRun;
+        break;
+
+      case SmokeStep::LibraryTabsRun:
+        assertLibraryTabsActive("during rapid tab switching");
+        runInputScript();
+        break;
+
+      case SmokeStep::LibraryTabsSeedServer: {
+        assertLibraryTabsActive("settled (no server)");
+        if (simulatorEnv::get("SIMULATOR_RESET_BOOK_STATE") != nullptr && !OPDS_STORE.hasServers()) {
+          OpdsServer server;
+          server.name = "TestCatalog";
+          server.url = "http://127.0.0.1:1/opds";
+          if (!OPDS_STORE.addServer(server)) {
+            fail("Failed to seed test OPDS server for library tabs smoke");
+          }
+          auto booksTab = makeBooksTabActivity(renderer, mappedInputManager);
+          if (!booksTab) {
+            fail("Failed to recreate BooksTabActivity for configured-server pass");
+          }
+          activityManager.replaceActivity(std::move(booksTab));
+          queueStep("Library tabs initial (configured server)", SmokeStep::LibraryTabsSeededStart, 4);
+          break;
+        }
+        step = SmokeStep::LibraryTabsFinish;
+        break;
+      }
+
+      case SmokeStep::LibraryTabsSeededStart:
+        assertLibraryTabsActive("initial (configured server)");
+        buildLibraryTabsRapidScript("Library tabs settled (configured server)");
+        scriptStep = SmokeStep::LibraryTabsRun;
+        scriptDoneStep = SmokeStep::LibraryTabsFinish;
+        step = SmokeStep::LibraryTabsRun;
+        break;
+
+      case SmokeStep::LibraryTabsFinish:
+        assertLibraryTabsActive("final");
+        LOG_INF("SMOKE", "Library tabs rapid-switch check passed (no Wi-Fi selection opened)");
+        activityManager.goHome();
+        queueStep("Home after library tabs", SmokeStep::Done, 4);
+        break;
+
       case SmokeStep::Done:
 #if ENABLE_TERMINUS_SLEEP
         if (terminusSetupRequested()) {
@@ -671,6 +737,30 @@ class SimulatorSmokeTest {
   void addTap(MappedInputManager::Button button) {
     inputScript.push_back(press(button));
     inputScript.push_back(release(button));
+  }
+
+  static void assertLibraryTabsActive(const char* phase) {
+    const std::string active = activityManager.currentActivityName();
+    const unsigned depth = activityManager.activityStackDepth();
+    if (active == "WifiSelection") {
+      fail("Library tabs opened WifiSelection unexpectedly (%s)", phase);
+    }
+    if (active != "BooksTab" || depth != 0) {
+      fail("Library tabs expected BooksTab at stack depth 0 (%s), got '%s' depth=%u", phase, active.c_str(), depth);
+    }
+  }
+
+  // Rapid-press Right 12 times (3 full 4-tab rotations) without waiting for any
+  // intermediate render to settle, exercising concurrent swap + renderTaskLoop
+  // locking and verifying stepping onto the catalog tab never opens Wi-Fi setup.
+  void buildLibraryTabsRapidScript(const char* settledLabel) {
+    inputScript.clear();
+    scriptIndex = 0;
+    for (int i = 0; i < 12; ++i) {
+      addTap(MappedInputManager::Button::Right);
+    }
+    inputScript.push_back(render(settledLabel, 4));
+    LOG_INF("SMOKE", "Running library-tabs rapid Right x12 script (%s)", settledLabel);
   }
 
   void buildReaderInputScript() {

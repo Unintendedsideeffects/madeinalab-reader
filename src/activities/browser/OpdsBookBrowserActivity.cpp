@@ -101,6 +101,17 @@ void OpdsBookBrowserActivity::onEnter() {
   catalogTruncated = false;
   confirmPressStartMs = 0;
 
+  // Hosted in the library tab strip: stepping onto this tab must never ambush the
+  // user with full-screen Wi-Fi setup. With no server URL configured, show the
+  // missing-URL error directly without connecting.
+  if (hosted && server.url.empty()) {
+    state = BrowserState::ERROR;
+    errorMessage = tr(STR_NO_SERVER_URL);
+    statusMessage.clear();
+    requestUpdate();
+    return;
+  }
+
   // Cache-first (plan 023 Phase 1): if the root shelf for this server is persisted,
   // render it offline immediately — no WiFi on enter. The user connects explicitly
   // via SYNC, or implicitly when acting on an entry (connect-on-demand). With no
@@ -116,6 +127,18 @@ void OpdsBookBrowserActivity::onEnter() {
       syncCatalog();
       return;
     }
+    showingCachedCatalog = true;
+    state = BrowserState::BROWSING;
+    statusMessage.clear();
+    requestUpdate();
+    return;
+  }
+
+  // Hosted, offline, and uncached: show only the synthetic Sync row so the user can
+  // connect on demand or step right past to Settings.
+  if (hosted && !isOnline()) {
+    entries.push_back(OpdsEntry{OpdsEntryType::NAVIGATION, tr(STR_SYNC), "", kSyncSentinelHref, ""});
+    selectorIndex = 0;
     showingCachedCatalog = true;
     state = BrowserState::BROWSING;
     statusMessage.clear();
@@ -242,8 +265,10 @@ void OpdsBookBrowserActivity::render(RenderLock&&) {
 
   if (state == BrowserState::CHECK_WIFI || state == BrowserState::LOADING) {
     renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2, statusMessage.c_str());
-    const auto labels = mappedInput.mapLabels(tr(STR_BACK), "", "", "");
+    const auto labels =
+        mappedInput.mapLabels(tr(STR_BACK), "", hosted ? tr(STR_DIR_LEFT) : "", hosted ? tr(STR_DIR_RIGHT) : "");
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+    paintHostStrip();
     renderer.displayBuffer();
     return;
   }
@@ -251,8 +276,10 @@ void OpdsBookBrowserActivity::render(RenderLock&&) {
   if (state == BrowserState::ERROR) {
     renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2 - 20, tr(STR_ERROR_MSG));
     renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2 + 10, errorMessage.c_str());
-    const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_RETRY), "", "");
+    const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_RETRY), hosted ? tr(STR_DIR_LEFT) : "",
+                                              hosted ? tr(STR_DIR_RIGHT) : "");
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+    paintHostStrip();
     renderer.displayBuffer();
     return;
   }
@@ -265,14 +292,17 @@ void OpdsBookBrowserActivity::render(RenderLock&&) {
       GUI.drawProgressBar(renderer, Rect{50, pageHeight / 2 + 20, pageWidth - 100, 20}, downloadProgress,
                           downloadTotal);
     }
+    paintHostStrip();
     renderer.displayBuffer();
     return;
   }
 
   const char* confirmLabel =
       (!entries.empty() && entries[selectorIndex].type == OpdsEntryType::BOOK) ? tr(STR_DOWNLOAD) : tr(STR_OPEN);
-  const char* searchLabel = (canSearch() && selectorIndex == 0) ? tr(STR_SEARCH) : tr(STR_DIR_UP);
-  const auto labels = mappedInput.mapLabels(tr(STR_BACK), confirmLabel, searchLabel, tr(STR_DIR_DOWN));
+  const char* prevLabel =
+      hosted ? tr(STR_DIR_LEFT) : ((canSearch() && selectorIndex == 0) ? tr(STR_SEARCH) : tr(STR_DIR_UP));
+  const char* nextLabel = hosted ? tr(STR_DIR_RIGHT) : tr(STR_DIR_DOWN);
+  const auto labels = mappedInput.mapLabels(tr(STR_BACK), confirmLabel, prevLabel, nextLabel);
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 
   if (entries.empty()) {
@@ -290,6 +320,7 @@ void OpdsBookBrowserActivity::render(RenderLock&&) {
         nullptr,
         [this](int index) { return entries[index].type == OpdsEntryType::NAVIGATION ? UIIcon::Folder : UIIcon::Book; });
   }
+  paintHostStrip();
   renderer.displayBuffer();
 }
 

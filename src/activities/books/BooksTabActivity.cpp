@@ -3,6 +3,8 @@
 #if ENABLE_BOOKS_TAB_UI
 
 #include <I18n.h>
+#include <Logging.h>
+#include <Memory.h>
 
 #include "OpdsServerStore.h"
 #include "activities/browser/OpdsBookBrowserActivity.h"
@@ -11,6 +13,10 @@
 #include "activities/settings/OpdsServerListActivity.h"
 #include "components/TabStrip.h"
 #include "components/themes/BaseTheme.h"
+
+std::unique_ptr<Activity> makeBooksTabActivity(GfxRenderer& renderer, MappedInputManager& mappedInput) {
+  return makeUniqueNoThrow<BooksTabActivity>(renderer, mappedInput);
+}
 
 void BooksTabActivity::onEnter() {
   Activity::onEnter();
@@ -22,13 +28,16 @@ void BooksTabActivity::onEnter() {
   tabs = books_tab_model::make(tr(STR_RECENTS), tr(STR_BOOKS), catalogLabel.c_str(), tr(STR_BOOKS_TAB_SETTINGS));
   selectedTab = kRecentTab;
   stripFocused = false;
-  createChild();
+  switchToTab(kRecentTab);
   requestUpdate();
 }
 
 void BooksTabActivity::onExit() {
+  // ActivityManager already holds RenderLock when calling onExit() (exitActivity()
+  // and stack teardown in processPendingActivities()). The rendering mutex is not
+  // recursive, so do not take RenderLock again here.
   Activity::setEmbeddedActivityLauncher(nullptr, nullptr, nullptr);
-  destroyChild();
+  destroyChildLocked();
   tabs.clear();
   Activity::onExit();
 }
@@ -49,36 +58,64 @@ void BooksTabActivity::launchEmbedded(void* context, std::unique_ptr<Activity>&&
                                });
 }
 
-void BooksTabActivity::destroyChild() {
+void BooksTabActivity::paintStrip(void* context) {
+  auto* host = static_cast<BooksTabActivity*>(context);
+  drawTabStrip(host->renderer, Rect{0, 0, host->renderer.getScreenWidth(), TabView::kTabStripHeight}, host->tabs,
+               host->selectedTab);
+}
+
+void BooksTabActivity::destroyChildLocked() {
   catalogChild = nullptr;
   if (activeChild) {
+    activeChild->setHostStripPainter(nullptr, nullptr);
     activeChild->exit();
     activeChild.reset();
   }
 }
 
-void BooksTabActivity::createChild() {
-  destroyChild();
-
-  if (selectedTab == kRecentTab) {
-    activeChild = std::make_unique<RecentBooksGridActivity>(renderer, mappedInput, /*hostedInStrip=*/true);
-  } else if (selectedTab == kFilesTab) {
-    activeChild = std::make_unique<MyLibraryActivity>(renderer, mappedInput, "/", /*embedded=*/true);
-  } else if (selectedTab == kOpdsTab) {
+BooksTabActivity::BuiltChild BooksTabActivity::buildChild(const size_t targetTab) {
+  BuiltChild built;
+  if (targetTab == kRecentTab) {
+    built.view = makeUniqueNoThrow<RecentBooksGridActivity>(renderer, mappedInput, /*hostedInStrip=*/true);
+  } else if (targetTab == kFilesTab) {
+    built.view = makeUniqueNoThrow<MyLibraryActivity>(renderer, mappedInput, "/", /*embedded=*/true);
+  } else if (targetTab == kOpdsTab) {
     const auto& servers = OPDS_STORE.getServers();
     const OpdsServer server = servers.empty() ? OpdsServer{} : servers.front();
-    auto catalog = std::make_unique<OpdsBookBrowserActivity>(renderer, mappedInput, server);
-    catalogChild = catalog.get();
-    activeChild = std::move(catalog);
-  } else if (selectedTab == kSettingsTab) {
-    activeChild =
-        std::make_unique<OpdsServerListActivity>(renderer, mappedInput, /*pickerMode=*/false, /*embedded=*/true);
-  } else {
-    return;
+    auto catalog = makeUniqueNoThrow<OpdsBookBrowserActivity>(renderer, mappedInput, server, /*hosted=*/true);
+    built.catalog = catalog.get();
+    built.view = std::move(catalog);
+  } else if (targetTab == kSettingsTab) {
+    built.view =
+        makeUniqueNoThrow<OpdsServerListActivity>(renderer, mappedInput, /*pickerMode=*/false, /*embedded=*/true);
+  }
+  return built;
+}
+
+bool BooksTabActivity::switchToTab(const size_t targetTab) {
+  BuiltChild next = buildChild(targetTab);
+  if (!next.view) {
+    LOG_ERR("BTAB", "Failed to allocate child for tab %zu", targetTab);
+    return false;
+  }
+
+  next.view->setHostStripPainter(this, &BooksTabActivity::paintStrip);
+
+  // Follow ActivityManager's swap order: destroy the outgoing child and install
+  // the new one under RenderLock, then release the lock before calling enter()
+  // (children may acquire their own RenderLock during enter()).
+  {
+    RenderLock lock;
+    Activity::setEmbeddedActivityLauncher(nullptr, nullptr, nullptr);
+    destroyChildLocked();
+    selectedTab = targetTab;
+    catalogChild = next.catalog;
+    activeChild = std::move(next.view);
   }
 
   bindEmbeddedLauncher();
   activeChild->enter();
+  return true;
 }
 
 void BooksTabActivity::selectAdjacentTab(const int direction) {
@@ -86,9 +123,9 @@ void BooksTabActivity::selectAdjacentTab(const int direction) {
   if (next == selectedTab) {
     return;
   }
-  selectedTab = next;
-  createChild();
-  requestUpdate();
+  if (switchToTab(next)) {
+    requestUpdate();
+  }
 }
 
 void BooksTabActivity::loop() {
@@ -137,10 +174,10 @@ void BooksTabActivity::loop() {
 void BooksTabActivity::render(RenderLock&& lock) {
   if (activeChild) {
     activeChild->render(std::move(lock));
-  } else {
-    renderer.clearScreen();
+    return;
   }
 
+  renderer.clearScreen();
   drawTabStrip(renderer, Rect{0, 0, renderer.getScreenWidth(), TabView::kTabStripHeight}, tabs, selectedTab);
   renderer.displayBuffer();
 }
