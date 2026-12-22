@@ -75,11 +75,10 @@ void handleWifiConnect(WebServer* server) {
     server->send(400, "text/plain", "SSID required");
     return;
   }
-  WIFI_STORE.addCredential(ssid.c_str(), password.c_str());
   bool saved = false;
   {
     SpiBusMutex::Guard guard;
-    saved = WIFI_STORE.saveToFile();
+    saved = WIFI_STORE.addCredential(ssid.c_str(), password.c_str());
   }
   if (!saved) {
     server->send(500, "text/plain", "Failed to save WiFi credentials");

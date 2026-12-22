@@ -1382,17 +1382,48 @@ curl "http://crosspoint.local/api/cover?path=/Books/MyBook.epub" -o cover.bmp
 
 ### POST `/api/koreader/use-opds` - KOReader Sync Setup
 
-Configures the reader sync engine to use the credentials of a specific OPDS server for KOSync.
+Configures the reader sync engine from a saved OPDS server for KOSync.
+
+When `serverUrl` is omitted or has the same origin (scheme, host, and effective
+port) as the selected OPDS server, the stored OPDS `username`, `password`, and
+custom headers are copied to KOReader sync. When `serverUrl` targets a
+different origin, stored OPDS secrets and custom headers are never copied
+(existing KOReader custom headers are cleared), and the request body must
+provide string fields `username` and `password` or the request is rejected with
+HTTP `400` (`Credentials required for a different server`).
 
 **Request:**
 ```bash
+# Same origin (uses OPDS origin + /api/koreader and stored credentials/headers)
 curl -X POST -H "Content-Type: application/json" -d '{"index":0}' http://crosspoint.local/api/koreader/use-opds
+
+# Different origin (explicit username and password required; no stored headers copied)
+curl -X POST -H "Content-Type: application/json" \
+  -d '{"index":0,"serverUrl":"https://sync.example/reader","username":"sync-user","password":"secret"}' \
+  http://crosspoint.local/api/koreader/use-opds
 ```
 
+**JSON Body:**
+
+| Field | Required | Description |
+| ----- | -------- | ----------- |
+| `index` | Yes | 0-based index of the saved OPDS server |
+| `serverUrl` | No | Optional `http://` or `https://` sync base URL (defaults to OPDS origin + `/api/koreader`) |
+| `username` | Conditional | String required when `serverUrl` has a different origin than the OPDS server |
+| `password` | Conditional | String required when `serverUrl` has a different origin than the OPDS server |
+
 **Response (200 OK):**
-```text
-OK
+```json
+{"ok":true,"serverUrl":"https://catalog.example/api/koreader","username":"alice"}
 ```
+
+`username` reflects the username actually saved; passwords are never returned.
+
+**Error Responses:**
+- `400` `Credentials required for a different server` when `serverUrl` changes origin without string `username` and `password`
+- `400` `Invalid sync server URL` / `Server URL has no usable host` / `index required` / `Invalid JSON`
+- `404` `OPDS server not found`
+- `503` `{"error":"low memory"}` when free heap is below the mutation threshold
 
 ---
 

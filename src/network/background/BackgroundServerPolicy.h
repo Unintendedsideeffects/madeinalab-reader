@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <string_view>
 
@@ -16,6 +17,10 @@ bool canStart(ServiceState state);
 ServiceState requestStop(ServiceState state);
 ServiceState noteStopTimeout(ServiceState state);
 ServiceState noteCleanupComplete(ServiceState state);
+// Applies a pure transition with a compare-exchange loop so the main loop
+// cannot overwrite a concurrent task cleanup store (Stopped) with StopRequested
+// or Wedged.
+ServiceState transitionServiceState(std::atomic<ServiceState>& state, ServiceState (*transition)(ServiceState));
 
 enum class AutoConnectAction {
   None,
@@ -67,9 +72,37 @@ struct ReconcileInput {
 struct ReconcileDecision {
   ReconcileAction action = ReconcileAction::None;
   bool stopKeepWifi = false;
+  bool suspendSession = false;
 };
 
 ReconcileDecision evaluateReconcile(const ReconcileInput& input);
+
+enum class SessionEndAction : uint8_t {
+  Keep,
+  EndForUsb,
+  EndForUsbAndPowerDownRadio,
+  EndForBgWifiStopped,
+};
+
+struct SessionEndInput {
+  bool sessionRequested = false;
+  bool sessionStarted = false;
+  bool sessionSuspended = false;
+  bool usbPowered = false;
+  bool usbBackgroundServerRunning = false;
+  bool blockedByActivity = false;
+  bool bgWifiPendingOrRunning = false;
+};
+
+// Decides at the top of reconcile() whether an active session should end.
+// A suspended session must not end on USB while a screen still blocks (that
+// screen may be using Wi-Fi). Once unblocked, USB powers down the orphaned STA
+// radio before ending the session unless the on-charge server is already up.
+SessionEndAction evaluateSessionEnd(const SessionEndInput& input);
+
+// True when stopping bgwifi for a blocking screen should suspend the session
+// instead of letting the next tick end it and orphan the STA radio.
+bool shouldSuspendSessionOnStop(bool sessionRequested, bool blockedByActivity, bool staConnected);
 
 // What a failed AttemptAutoConnect means for the session that asked for it.
 enum class FailedStartOutcome {
@@ -85,6 +118,9 @@ FailedStartOutcome classifyFailedStart(bool startRetryArmed);
 // A session counts as started only once the task exists. A pending retry is
 // not a start: treating it as one ends the session when the back-off expires.
 bool sessionHasStarted(bool sessionRequested, bool bgWifiRunning);
+
+// A suspended session resumes once bgwifi is running again.
+bool sessionRemainsSuspended(bool sessionSuspended, bool sessionRequested, bool bgWifiRunning);
 
 // Occupancy diet 2026-08-29: one RequestHandler + flash table. Budget is the
 // 2026-07-30 remainder after dropping the 11,832-byte route line (WebServer 304

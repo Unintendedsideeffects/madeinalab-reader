@@ -5,6 +5,7 @@
 #include "core/features/KoreaderOpdsBridge.h"
 #include "doctest/doctest.h"
 #include "test/mock/HalStorage.h"
+#include "test/mock/KoreaderSettingsMock.h"
 
 namespace {
 
@@ -29,6 +30,7 @@ void resetMocks() {
   mockPassword.clear();
   mockServerUrl.clear();
   mockHeaders = {};
+  koreaderSettingsMock = {};
   core::test_hooks::getKoreaderUsername = nullptr;
   core::test_hooks::getKoreaderPassword = nullptr;
   core::test_hooks::getKoreaderServerUrl = nullptr;
@@ -101,15 +103,99 @@ TEST_CASE("applyOpdsServerToKoreaderSync copies custom headers") {
 
   const std::string syncUrl = core::applyOpdsServerToKoreaderSync(server);
   CHECK(syncUrl == "http://myopdsserver.com/api/koreader");
+  CHECK(koreaderSettingsMock.url == "http://myopdsserver.com/api/koreader");
+  CHECK(koreaderSettingsMock.username == "user");
+  CHECK(koreaderSettingsMock.password == "pass");
   CHECK(mockHeaders[0].name == "CF-Access-Client-Id");
   CHECK(mockHeaders[0].value == "id-token");
   CHECK(mockHeaders[1].name == "CF-Access-Client-Secret");
   CHECK(mockHeaders[1].value == "secret-token");
 }
 
-TEST_CASE("applyOpdsServerToKoreaderSync uses an explicit path and trims trailing slashes") {
+TEST_CASE("applyOpdsServerToKoreaderSync uses an explicit same-origin path and trims trailing slashes") {
   resetMocks();
-  const OpdsServer server{"Catalog", "https://catalog.example/feed", "fixture-user", "fixture-password"};
-  CHECK(core::applyOpdsServerToKoreaderSync(server, "https://sync.example/reader///") == "https://sync.example/reader");
+  core::test_hooks::setKoreaderCustomHeader = setMockHeader;
+
+  OpdsServer server{"Catalog", "https://catalog.example/feed", "fixture-user", "fixture-password"};
+  server.customHeaders[0] = {"X-Auth", "token"};
+
+  CHECK(core::applyOpdsServerToKoreaderSync(server, "https://catalog.example/reader///") ==
+        "https://catalog.example/reader");
+  CHECK(koreaderSettingsMock.url == "https://catalog.example/reader");
+  CHECK(koreaderSettingsMock.username == "fixture-user");
+  CHECK(koreaderSettingsMock.password == "fixture-password");
+  CHECK(mockHeaders[0].name == "X-Auth");
+  CHECK(mockHeaders[0].value == "token");
+
+  CHECK(core::applyOpdsServerToKoreaderSync(server, "https://CATALOG.EXAMPLE:443/sync/") ==
+        "https://CATALOG.EXAMPLE:443/sync");
   CHECK(core::applyOpdsServerToKoreaderSync(server) == "https://catalog.example/api/koreader");
+}
+
+TEST_CASE("syncUrlNeedsExplicitCredentials checks scheme, host, and effective port") {
+  const OpdsServer httpsServer{"Catalog", "https://catalog.example/feed", "user", "pass"};
+  const OpdsServer httpServer{"Local", "http://catalog.example:8080/feed", "user", "pass"};
+
+  CHECK_FALSE(core::syncUrlNeedsExplicitCredentials(httpsServer, ""));
+  CHECK_FALSE(core::syncUrlNeedsExplicitCredentials(httpsServer, "https://catalog.example/reader"));
+  CHECK_FALSE(core::syncUrlNeedsExplicitCredentials(httpsServer, "https://CATALOG.EXAMPLE:443/reader///"));
+  CHECK_FALSE(core::syncUrlNeedsExplicitCredentials(httpServer, "http://catalog.example:8080/sync"));
+
+  // Different host, port, or scheme requires explicit credentials.
+  CHECK(core::syncUrlNeedsExplicitCredentials(httpsServer, "https://sync.example/reader"));
+  CHECK(core::syncUrlNeedsExplicitCredentials(httpsServer, "https://catalog.example:8443/reader"));
+  CHECK(core::syncUrlNeedsExplicitCredentials(httpsServer, "http://catalog.example/reader"));
+  CHECK(core::syncUrlNeedsExplicitCredentials(httpServer, "http://catalog.example/sync"));
+  CHECK(core::syncUrlNeedsExplicitCredentials(httpServer, "https://catalog.example:8080/sync"));
+}
+
+TEST_CASE("applyOpdsServerToKoreaderSync refuses to copy stored secrets across origins") {
+  resetMocks();
+  core::test_hooks::setKoreaderCustomHeader = setMockHeader;
+
+  OpdsServer server{"Catalog", "https://catalog.example/feed", "opds-user", "opds-secret"};
+  server.customHeaders[0] = {"CF-Access-Client-Id", "id-token"};
+  server.customHeaders[1] = {"CF-Access-Client-Secret", "secret-token"};
+
+  koreaderSettingsMock.url = "https://existing.example/sync";
+  koreaderSettingsMock.username = "existing-user";
+  koreaderSettingsMock.password = "existing-pass";
+  mockHeaders[0] = {"X-Existing", "keep"};
+
+  CHECK(core::applyOpdsServerToKoreaderSync(server, "https://sync.example/reader") == "");
+  CHECK(core::applyOpdsServerToKoreaderSync(server, "https://catalog.example:8443/reader") == "");
+  CHECK(core::applyOpdsServerToKoreaderSync(server, "http://catalog.example/reader") == "");
+
+  CHECK(koreaderSettingsMock.saves == 0);
+  CHECK(koreaderSettingsMock.url == "https://existing.example/sync");
+  CHECK(koreaderSettingsMock.username == "existing-user");
+  CHECK(koreaderSettingsMock.password == "existing-pass");
+  CHECK(mockHeaders[0].name == "X-Existing");
+  CHECK(mockHeaders[0].value == "keep");
+}
+
+TEST_CASE("applyOpdsServerToKoreaderSync with explicit credentials does not copy headers across origins") {
+  resetMocks();
+  core::test_hooks::setKoreaderCustomHeader = setMockHeader;
+
+  OpdsServer server{"Catalog", "https://catalog.example/feed", "opds-user", "opds-secret"};
+  server.customHeaders[0] = {"CF-Access-Client-Id", "id-token"};
+  server.customHeaders[1] = {"CF-Access-Client-Secret", "secret-token"};
+
+  // Pre-seed previously stored KOReader custom headers to ensure they are cleared too.
+  mockHeaders[0] = {"X-Prev-Header", "prev-secret"};
+  mockHeaders[1] = {"X-Prev-Header-2", "prev-secret-2"};
+
+  const std::string syncUrl = core::applyOpdsServerToKoreaderSync(server, "https://sync.example/reader///",
+                                                                  core::OpdsCredentials{"sync-user", "sync-pass"});
+
+  CHECK(syncUrl == "https://sync.example/reader");
+  CHECK(koreaderSettingsMock.saves == 1);
+  CHECK(koreaderSettingsMock.url == "https://sync.example/reader");
+  CHECK(koreaderSettingsMock.username == "sync-user");
+  CHECK(koreaderSettingsMock.password == "sync-pass");
+  CHECK(mockHeaders[0].name.empty());
+  CHECK(mockHeaders[0].value.empty());
+  CHECK(mockHeaders[1].name.empty());
+  CHECK(mockHeaders[1].value.empty());
 }

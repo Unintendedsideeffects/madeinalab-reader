@@ -8,7 +8,12 @@
 
 namespace core {
 
-std::string applyOpdsServerToKoreaderSync(const OpdsServer& server, const std::string& explicitSyncUrl) {
+namespace {
+
+// BINARY == 1 (DocumentMatchMethod in lib/KOReaderSync/KOReaderCredentialStore.h).
+constexpr uint8_t kMatchMethodBinary = 1;
+
+std::string resolveSyncUrl(const OpdsServer& server, const std::string& explicitSyncUrl) {
   std::string syncUrl = explicitSyncUrl;
   if (syncUrl.empty()) {
     const std::string origin = UrlUtils::extractHost(server.url);
@@ -18,23 +23,60 @@ std::string applyOpdsServerToKoreaderSync(const OpdsServer& server, const std::s
     while (!syncUrl.empty() && syncUrl.back() == '/') syncUrl.pop_back();
     if (UrlUtils::extractHost(syncUrl).empty()) return "";
   }
+  return syncUrl;
+}
 
-  // BINARY == 1 (DocumentMatchMethod in lib/KOReaderSync/KOReaderCredentialStore.h).
-  constexpr uint8_t kMatchMethodBinary = 1;
+void writeKoreaderCustomHeader(size_t slot, const std::string& name, const std::string& value) {
+#if CROSSPOINT_HOST_BUILD
+  if (test_hooks::setKoreaderCustomHeader) {
+    test_hooks::setKoreaderCustomHeader(slot, name, value);
+  } else
+#endif
+  {
+    FeatureModules::setKoreaderCustomHeader(slot, name, value, false);
+  }
+}
+
+}  // namespace
+
+bool syncUrlNeedsExplicitCredentials(const OpdsServer& server, const std::string& syncUrl) {
+  return !syncUrl.empty() && !UrlUtils::sameOrigin(server.url, syncUrl);
+}
+
+std::string applyOpdsServerToKoreaderSync(const OpdsServer& server, const std::string& explicitSyncUrl) {
+  if (syncUrlNeedsExplicitCredentials(server, explicitSyncUrl)) {
+    return "";
+  }
+  const std::string syncUrl = resolveSyncUrl(server, explicitSyncUrl);
+  if (syncUrl.empty()) {
+    return "";
+  }
 
   FeatureModules::setKoreaderServerUrl(syncUrl, false);
   FeatureModules::setKoreaderUsername(server.username, false);
   FeatureModules::setKoreaderPassword(server.password, false);
   FeatureModules::setKoreaderMatchMethod(kMatchMethodBinary, false);
   for (size_t i = 0; i < OpdsServer::MAX_CUSTOM_HEADERS; ++i) {
-#if CROSSPOINT_HOST_BUILD
-    if (test_hooks::setKoreaderCustomHeader) {
-      test_hooks::setKoreaderCustomHeader(i, server.customHeaders[i].name, server.customHeaders[i].value);
-    } else
-#endif
-    {
-      FeatureModules::setKoreaderCustomHeader(i, server.customHeaders[i].name, server.customHeaders[i].value, false);
-    }
+    writeKoreaderCustomHeader(i, server.customHeaders[i].name, server.customHeaders[i].value);
+  }
+  FeatureModules::saveKoreaderSettings();
+
+  return syncUrl;
+}
+
+std::string applyOpdsServerToKoreaderSync(const OpdsServer& server, const std::string& explicitSyncUrl,
+                                          const OpdsCredentials& explicitCredentials) {
+  const std::string syncUrl = resolveSyncUrl(server, explicitSyncUrl);
+  if (syncUrl.empty()) {
+    return "";
+  }
+
+  FeatureModules::setKoreaderServerUrl(syncUrl, false);
+  FeatureModules::setKoreaderUsername(explicitCredentials.username, false);
+  FeatureModules::setKoreaderPassword(explicitCredentials.password, false);
+  FeatureModules::setKoreaderMatchMethod(kMatchMethodBinary, false);
+  for (size_t i = 0; i < OpdsServer::MAX_CUSTOM_HEADERS; ++i) {
+    writeKoreaderCustomHeader(i, "", "");
   }
   FeatureModules::saveKoreaderSettings();
 

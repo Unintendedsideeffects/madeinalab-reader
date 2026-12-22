@@ -11,10 +11,21 @@ struct OpdsCredentials {
   std::string password;
 };
 
+// True when an explicit sync URL targets a different origin (scheme, host or
+// effective port) than the OPDS server, so stored OPDS secrets must not be copied.
+bool syncUrlNeedsExplicitCredentials(const OpdsServer& server, const std::string& syncUrl);
+
 // Saves the OPDS credentials for KOReader sync with binary document matching.
-// An explicit sync base overrides the legacy OPDS origin + "/api/koreader" default.
-// Returns the persisted base URL or an empty string if no origin can be derived.
+// An explicit sync base overrides the legacy OPDS origin + "/api/koreader" default
+// only when it shares the OPDS server's origin; returns "" if asked to copy stored
+// secrets across origins or if no origin can be derived.
 std::string applyOpdsServerToKoreaderSync(const OpdsServer& server, const std::string& explicitSyncUrl = "");
+
+// Saves caller-supplied credentials for KOReader sync without copying any stored
+// OPDS secrets or custom headers (clears KOReader custom headers).
+// Returns the persisted base URL or an empty string if no usable host exists.
+std::string applyOpdsServerToKoreaderSync(const OpdsServer& server, const std::string& explicitSyncUrl,
+                                          const OpdsCredentials& explicitCredentials);
 
 #if CROSSPOINT_HOST_BUILD
 namespace test_hooks {

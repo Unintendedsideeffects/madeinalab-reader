@@ -36,6 +36,10 @@
 #include "Xtc.h"
 #endif
 
+#if ENABLE_FAVORITES_APP
+#include "util/FavoritesStore.h"
+#endif
+
 #if ENABLE_INTEGRATIONS && ENABLE_KOREADER_SYNC
 #include "KOReaderCredentialStore.h"
 #include "KOReaderSyncClient.h"
@@ -67,6 +71,7 @@ constexpr std::array<const char*, toIndex(Capability::Count)> kCapabilityFeature
     "claude_bridge",
     "dark_mode",
     "epub_support",
+    "favorites_app",
     "focus_reading",
     "global_status_bar",
     "guide_dots",
@@ -551,6 +556,45 @@ bool FeatureModules::tryGetDocumentCoverPath(const String& documentPath, std::st
   }
 #endif
   return !outCoverPath.empty();
+}
+
+bool FeatureModules::isFavoriteBook(const std::string& path) {
+#if ENABLE_FAVORITES_APP
+  if (!hasCapability(Capability::Favorites) || path.empty()) {
+    return false;
+  }
+  return FAVORITES.isFavorite(path);
+#else
+  (void)path;
+  return false;
+#endif
+}
+
+bool FeatureModules::toggleFavoriteBook(const std::string& path, const std::string& title, const std::string& author) {
+#if ENABLE_FAVORITES_APP
+  if (!hasCapability(Capability::Favorites) || path.empty()) {
+    return false;
+  }
+  return FAVORITES.toggleBook(path, title, author);
+#else
+  (void)path;
+  (void)title;
+  (void)author;
+  return false;
+#endif
+}
+
+bool FeatureModules::updateFavoritePath(const std::string& from, const std::string& to) {
+#if ENABLE_FAVORITES_APP
+  if (!hasCapability(Capability::Favorites) || from.empty() || to.empty()) {
+    return false;
+  }
+  return FAVORITES.updatePath(from, to);
+#else
+  (void)from;
+  (void)to;
+  return false;
+#endif
 }
 
 }  // namespace core

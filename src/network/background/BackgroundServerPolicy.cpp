@@ -14,6 +14,19 @@ ServiceState noteStopTimeout(const ServiceState state) {
 
 ServiceState noteCleanupComplete(const ServiceState) { return ServiceState::Stopped; }
 
+ServiceState transitionServiceState(std::atomic<ServiceState>& state, ServiceState (*transition)(ServiceState)) {
+  ServiceState current = state.load(std::memory_order_acquire);
+  for (;;) {
+    const ServiceState next = transition(current);
+    if (next == current) {
+      return current;
+    }
+    if (state.compare_exchange_weak(current, next, std::memory_order_acq_rel, std::memory_order_acquire)) {
+      return next;
+    }
+  }
+}
+
 uint32_t startMinFreeBytes(const uint32_t taskStackBytes) {
   return taskStackBytes + SERVER_STARTUP_BYTES + SERVER_SAFETY_FLOOR_BYTES + START_HEADROOM_BYTES;
 }
@@ -82,6 +95,8 @@ ReconcileDecision evaluateReconcile(const ReconcileInput& input) {
     if (input.bgWifiRunning) {
       decision.action = ReconcileAction::StopBgWifi;
       decision.stopKeepWifi = input.blockedByActivity;
+      decision.suspendSession =
+          shouldSuspendSessionOnStop(input.sessionWanted, input.blockedByActivity, input.staConnected);
     }
     return decision;
   }
@@ -107,12 +122,36 @@ ReconcileDecision evaluateReconcile(const ReconcileInput& input) {
   return decision;
 }
 
+SessionEndAction evaluateSessionEnd(const SessionEndInput& input) {
+  if (!input.sessionRequested || input.bgWifiPendingOrRunning) {
+    return SessionEndAction::Keep;
+  }
+  if (input.usbPowered && !(input.sessionSuspended && input.blockedByActivity)) {
+    if (input.sessionSuspended && !input.usbBackgroundServerRunning) {
+      return SessionEndAction::EndForUsbAndPowerDownRadio;
+    }
+    return SessionEndAction::EndForUsb;
+  }
+  if (input.sessionStarted) {
+    return SessionEndAction::EndForBgWifiStopped;
+  }
+  return SessionEndAction::Keep;
+}
+
+bool shouldSuspendSessionOnStop(const bool sessionRequested, const bool blockedByActivity, const bool staConnected) {
+  return sessionRequested && blockedByActivity && staConnected;
+}
+
 FailedStartOutcome classifyFailedStart(const bool startRetryArmed) {
   return startRetryArmed ? FailedStartOutcome::AwaitRetry : FailedStartOutcome::EndSession;
 }
 
 bool sessionHasStarted(const bool sessionRequested, const bool bgWifiRunning) {
   return sessionRequested && bgWifiRunning;
+}
+
+bool sessionRemainsSuspended(const bool sessionSuspended, const bool sessionRequested, const bool bgWifiRunning) {
+  return sessionSuspended && !sessionHasStarted(sessionRequested, bgWifiRunning);
 }
 
 bool shouldRunOnChargeBackgroundServer(const OnChargeServerInput& input) {

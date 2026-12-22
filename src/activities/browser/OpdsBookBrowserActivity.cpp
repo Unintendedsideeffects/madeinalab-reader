@@ -1,5 +1,6 @@
 #include "OpdsBookBrowserActivity.h"
 
+#include <Arduino.h>
 #include <Epub.h>
 #include <FeatureFlags.h>
 #include <FontCacheManager.h>
@@ -31,6 +32,7 @@
 #include "util/LibraryShelfStore.h"
 #include "util/OpdsDownloadFolder.h"
 #include "util/OpdsFilename.h"
+#include "util/OpdsPageSpill.h"
 #include "util/OpdsPagination.h"
 #include "util/StringUtils.h"
 #include "util/UrlUtils.h"
@@ -87,7 +89,8 @@ void OpdsBookBrowserActivity::onEnter() {
     BG_WIFI.stop(true);
   }
 
-  entries.clear();
+  state = BrowserState::LOADING;
+  releaseEntries();
   navigationHistory.clear();
   searchTemplate = "";
   searchDescriptionUrl.clear();
@@ -97,9 +100,22 @@ void OpdsBookBrowserActivity::onEnter() {
   consumeBack = false;
   errorMessage.clear();
   pendingAction = PendingAction::None;
+  lastErrorWasDownload = false;
+  lastDownloadEntry = {};
   showingCachedCatalog = false;
   catalogTruncated = false;
   confirmPressStartMs = 0;
+
+  // Hosted in the library tab strip: stepping onto this tab must never ambush the
+  // user with full-screen Wi-Fi setup. With no server URL configured, show the
+  // missing-URL error directly without connecting.
+  if (hosted && server.url.empty()) {
+    state = BrowserState::ERROR;
+    errorMessage = tr(STR_NO_SERVER_URL);
+    statusMessage.clear();
+    requestUpdate();
+    return;
+  }
 
   // Cache-first (plan 023 Phase 1): if the root shelf for this server is persisted,
   // render it offline immediately — no WiFi on enter. The user connects explicitly
@@ -123,6 +139,18 @@ void OpdsBookBrowserActivity::onEnter() {
     return;
   }
 
+  // Hosted, offline, and uncached: show only the synthetic Sync row so the user can
+  // connect on demand or step right past to Settings.
+  if (hosted && !isOnline()) {
+    entries.push_back(OpdsEntry{OpdsEntryType::NAVIGATION, tr(STR_SYNC), "", kSyncSentinelHref, ""});
+    selectorIndex = 0;
+    showingCachedCatalog = true;
+    state = BrowserState::BROWSING;
+    statusMessage.clear();
+    requestUpdate();
+    return;
+  }
+
   state = BrowserState::CHECK_WIFI;
   statusMessage = tr(STR_CHECKING_WIFI);
   requestUpdate();
@@ -131,9 +159,19 @@ void OpdsBookBrowserActivity::onEnter() {
 
 void OpdsBookBrowserActivity::onExit() {
   Activity::onExit();
-  entries.clear();
-  navigationHistory.clear();
+  // onExit() runs with RenderLock already held (non-recursive); do not call
+  // releaseEntries() here. Swap directly to release capacity as well.
+  std::vector<OpdsEntry>().swap(entries);
+  std::vector<std::string>().swap(navigationHistory);
   recoverHeapAfterWifi("OPDS");
+}
+
+void OpdsBookBrowserActivity::releaseEntries() {
+  // Precondition: caller does NOT hold RenderLock and `state` is not BROWSING
+  // (so render() cannot read `entries`).
+  RenderLock lock;
+  std::vector<OpdsEntry>().swap(entries);
+  selectorIndex = 0;
 }
 
 void OpdsBookBrowserActivity::loop() {
@@ -152,7 +190,11 @@ void OpdsBookBrowserActivity::loop() {
 
   if (state == BrowserState::ERROR) {
     if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
-      if (WiFi.status() == WL_CONNECTED && WiFi.localIP() != IPAddress(0, 0, 0, 0)) {
+      if (lastErrorWasDownload) {
+        const OpdsEntry retryBook = lastDownloadEntry;
+        lastErrorWasDownload = false;
+        downloadBook(retryBook);
+      } else if (WiFi.status() == WL_CONNECTED && WiFi.localIP() != IPAddress(0, 0, 0, 0)) {
         state = BrowserState::LOADING;
         statusMessage = tr(STR_LOADING);
         requestUpdate();
@@ -161,7 +203,20 @@ void OpdsBookBrowserActivity::loop() {
         launchWifiSelection();
       }
     } else if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
-      navigateBack();
+      if (lastErrorWasDownload) {
+        lastErrorWasDownload = false;
+        if (!entries.empty()) {
+          state = BrowserState::BROWSING;
+          requestUpdate();
+        } else {
+          state = BrowserState::LOADING;
+          statusMessage = tr(STR_LOADING);
+          requestUpdate();
+          fetchFeed(currentPath);
+        }
+      } else {
+        navigateBack();
+      }
     }
     return;
   }
@@ -185,7 +240,7 @@ void OpdsBookBrowserActivity::loop() {
       if (longPress) {
         syncCatalog();  // long-press Confirm = SYNC (connect + refresh), from any row
       } else if (!entries.empty()) {
-        const auto& entry = entries[selectorIndex];
+        const OpdsEntry entry = entries[selectorIndex];
         if (entry.type == OpdsEntryType::NAVIGATION && entry.href == kSyncSentinelHref) {
           syncCatalog();  // the synthetic "Sync" row
         } else if (entry.type == OpdsEntryType::BOOK) {
@@ -242,8 +297,10 @@ void OpdsBookBrowserActivity::render(RenderLock&&) {
 
   if (state == BrowserState::CHECK_WIFI || state == BrowserState::LOADING) {
     renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2, statusMessage.c_str());
-    const auto labels = mappedInput.mapLabels(tr(STR_BACK), "", "", "");
+    const auto labels =
+        mappedInput.mapLabels(tr(STR_BACK), "", hosted ? tr(STR_DIR_LEFT) : "", hosted ? tr(STR_DIR_RIGHT) : "");
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+    paintHostStrip();
     renderer.displayBuffer();
     return;
   }
@@ -251,8 +308,10 @@ void OpdsBookBrowserActivity::render(RenderLock&&) {
   if (state == BrowserState::ERROR) {
     renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2 - 20, tr(STR_ERROR_MSG));
     renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2 + 10, errorMessage.c_str());
-    const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_RETRY), "", "");
+    const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_RETRY), hosted ? tr(STR_DIR_LEFT) : "",
+                                              hosted ? tr(STR_DIR_RIGHT) : "");
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+    paintHostStrip();
     renderer.displayBuffer();
     return;
   }
@@ -265,14 +324,17 @@ void OpdsBookBrowserActivity::render(RenderLock&&) {
       GUI.drawProgressBar(renderer, Rect{50, pageHeight / 2 + 20, pageWidth - 100, 20}, downloadProgress,
                           downloadTotal);
     }
+    paintHostStrip();
     renderer.displayBuffer();
     return;
   }
 
   const char* confirmLabel =
       (!entries.empty() && entries[selectorIndex].type == OpdsEntryType::BOOK) ? tr(STR_DOWNLOAD) : tr(STR_OPEN);
-  const char* searchLabel = (canSearch() && selectorIndex == 0) ? tr(STR_SEARCH) : tr(STR_DIR_UP);
-  const auto labels = mappedInput.mapLabels(tr(STR_BACK), confirmLabel, searchLabel, tr(STR_DIR_DOWN));
+  const char* prevLabel =
+      hosted ? tr(STR_DIR_LEFT) : ((canSearch() && selectorIndex == 0) ? tr(STR_SEARCH) : tr(STR_DIR_UP));
+  const char* nextLabel = hosted ? tr(STR_DIR_RIGHT) : tr(STR_DIR_DOWN);
+  const auto labels = mappedInput.mapLabels(tr(STR_BACK), confirmLabel, prevLabel, nextLabel);
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 
   if (entries.empty()) {
@@ -290,10 +352,12 @@ void OpdsBookBrowserActivity::render(RenderLock&&) {
         nullptr,
         [this](int index) { return entries[index].type == OpdsEntryType::NAVIGATION ? UIIcon::Folder : UIIcon::Book; });
   }
+  paintHostStrip();
   renderer.displayBuffer();
 }
 
 void OpdsBookBrowserActivity::fetchFeed(const std::string& path) {
+  lastErrorWasDownload = false;
   if (server.url.empty()) {
     state = BrowserState::ERROR;
     errorMessage = tr(STR_NO_SERVER_URL);
@@ -304,6 +368,8 @@ void OpdsBookBrowserActivity::fetchFeed(const std::string& path) {
   const auto creds = core::effectiveOpdsCredentials(server);
   std::string url = (path.find("http") == 0) ? path : UrlUtils::buildUrl(server.url, path);
 
+  state = BrowserState::LOADING;
+  releaseEntries();
   {
     RenderLock lock;
     if (auto* fontCache = renderer.getFontCacheManager()) {
@@ -406,18 +472,18 @@ void OpdsBookBrowserActivity::fetchFeed(const std::string& path) {
 }
 
 void OpdsBookBrowserActivity::navigateToEntry(const OpdsEntry& entry) {
-  if (deferUntilOnline(PendingAction::Navigate, entry, "")) {
+  const OpdsEntry entryCopy = entry;
+  if (deferUntilOnline(PendingAction::Navigate, entryCopy, "")) {
     return;  // connect on demand, then re-run from onWifiSelectionComplete
   }
   navigationHistory.push_back(currentPath);
   // Resolve to a full URL so sub-sub-navigation retains parent path context
   const std::string feedUrl = UrlUtils::buildUrl(server.url, currentPath);
-  currentPath = UrlUtils::buildUrl(feedUrl, entry.href);
+  currentPath = UrlUtils::buildUrl(feedUrl, entryCopy.href);
 
   state = BrowserState::LOADING;
   statusMessage = tr(STR_LOADING);
-  entries.clear();
-  selectorIndex = 0;
+  releaseEntries();
   requestUpdate(true);
   fetchFeed(currentPath);
 }
@@ -430,30 +496,35 @@ void OpdsBookBrowserActivity::navigateBack() {
     navigationHistory.pop_back();
     state = BrowserState::LOADING;
     statusMessage = tr(STR_LOADING);
-    entries.clear();
-    selectorIndex = 0;
+    releaseEntries();
     requestUpdate();
     fetchFeed(currentPath);
   }
 }
 
 void OpdsBookBrowserActivity::downloadBook(const OpdsEntry& book) {
-  if (deferUntilOnline(PendingAction::Download, book, "")) {
+  // Copy first: callers may pass a reference into `entries`, which we free
+  // before opening the TLS download.
+  const OpdsEntry bookCopy = book;
+  if (deferUntilOnline(PendingAction::Download, bookCopy, "")) {
     return;  // connect on demand, then re-run from onWifiSelectionComplete
   }
+  lastErrorWasDownload = false;
   state = BrowserState::DOWNLOADING;
-  statusMessage = book.title;
+  statusMessage = bookCopy.title;
   downloadProgress = downloadTotal = 0;
   requestUpdate(true);
 
   // Build full download URL relative to the current feed, not the root server URL
   const std::string feedUrl = UrlUtils::buildUrl(server.url, currentPath);
-  std::string downloadUrl = UrlUtils::buildUrl(feedUrl, book.href);
+  std::string downloadUrl = UrlUtils::buildUrl(feedUrl, bookCopy.href);
   const std::string sanitizedServer = StringUtils::sanitizeFilename(server.name);
   const std::string defaultFolder = std::string("/opds/") + (sanitizedServer.empty() ? "default" : sanitizedServer);
   std::string folder;
   if (!OpdsDownloadFolder::normalize(OpdsDownloadFolder::effective(server.downloadFolder, defaultFolder.c_str()),
                                      folder)) {
+    lastErrorWasDownload = true;
+    lastDownloadEntry = bookCopy;
     state = BrowserState::ERROR;
     errorMessage = tr(STR_DOWNLOAD_FAILED);
     requestUpdate();
@@ -463,16 +534,40 @@ void OpdsBookBrowserActivity::downloadBook(const OpdsEntry& book) {
   if (filename != "/") {
     filename += '/';
   }
-  filename += OpdsFilename::format(book.title, book.author, configuredOpdsFilenameFormat(), ".epub");
+  filename += OpdsFilename::format(bookCopy.title, bookCopy.author, configuredOpdsFilenameFormat(), ".epub");
   LOG_DBG("OPDS", "Downloading: %s -> %s", downloadUrl.c_str(), filename.c_str());
 
   const std::string dir = FsHelpers::extractFolderPath(filename);
   if (dir != "/" && !Storage.mkdir(dir.c_str()) && !Storage.exists(dir.c_str())) {
+    lastErrorWasDownload = true;
+    lastDownloadEntry = bookCopy;
     state = BrowserState::ERROR;
     errorMessage = tr(STR_DOWNLOAD_FAILED);
     requestUpdate();
     return;
   }
+
+  const bool hadEntries = !entries.empty();
+  bool spilled = false;
+  if (hadEntries) {
+    spilled = opds_page_spill::save(entries, selectorIndex, catalogTruncated, showingCachedCatalog);
+    if (!spilled) {
+      LOG_WRN("OPDS", "Failed to spill catalog page before download");
+    }
+  }
+  releaseEntries();
+  {
+    RenderLock lock;
+    if (auto* fontCache = renderer.getFontCacheManager()) {
+      fontCache->clearCache();
+    }
+  }
+  // cppcheck-suppress knownConditionTrueFalse
+  if (!core::HeapReclaimRegistry::empty()) {
+    core::HeapReclaimRegistry::releaseAll();
+  }
+  LOG_INF("OPDS", "Heap before download: free=%u largest=%u", static_cast<unsigned>(ESP.getFreeHeap()),
+          static_cast<unsigned>(ESP.getMaxAllocHeap()));
 
   const auto creds = core::effectiveOpdsCredentials(server);
   const auto result = HttpDownloader::downloadToFile(
@@ -484,6 +579,22 @@ void OpdsBookBrowserActivity::downloadBook(const OpdsEntry& book) {
       },
       nullptr, creds.username, creds.password, server.customHeaders.data(), OpdsServer::MAX_CUSTOM_HEADERS);
 
+  bool restoredOk = false;
+  if (spilled) {
+    opds_page_spill::PageState restored;
+    restoredOk = opds_page_spill::load(restored);
+    opds_page_spill::remove();
+    if (restoredOk) {
+      RenderLock lock;
+      entries = std::move(restored.entries);
+      selectorIndex = restored.selectorIndex;
+      catalogTruncated = restored.catalogTruncated;
+      showingCachedCatalog = restored.showingCachedCatalog;
+    } else {
+      LOG_WRN("OPDS", "Failed to restore spilled catalog page after download");
+    }
+  }
+
   if (result == HttpDownloader::OK) {
 #if ENABLE_EPUB_SUPPORT
     Epub epub(filename, "/.crosspoint");
@@ -491,12 +602,23 @@ void OpdsBookBrowserActivity::downloadBook(const OpdsEntry& book) {
     epub.clearRenderCache();
     CoverArrivalQueue::instance().push(filename);
 #endif
-    state = BrowserState::BROWSING;
+    lastErrorWasDownload = false;
+    if (restoredOk) {
+      state = BrowserState::BROWSING;
+      requestUpdate();
+    } else {
+      state = BrowserState::LOADING;
+      statusMessage = tr(STR_LOADING);
+      requestUpdate();
+      fetchFeed(currentPath);
+    }
   } else {
+    lastErrorWasDownload = true;
+    lastDownloadEntry = bookCopy;
     state = BrowserState::ERROR;
-    errorMessage = tr(STR_DOWNLOAD_FAILED);
+    errorMessage = (result == HttpDownloader::LOW_MEMORY) ? tr(STR_MEMORY_ERROR) : tr(STR_DOWNLOAD_FAILED);
+    requestUpdate();
   }
-  requestUpdate();
 }
 
 http_fetch::Reason OpdsBookBrowserActivity::resolveSearchTemplate() {
@@ -762,7 +884,7 @@ void OpdsBookBrowserActivity::syncCatalog() {
   }
   state = BrowserState::LOADING;
   statusMessage = tr(STR_LOADING);
-  entries.clear();
+  releaseEntries();
   requestUpdate(true);
   fetchFeed("");
 }

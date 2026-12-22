@@ -33,6 +33,7 @@ class HttpDownloader {
     FILE_ERROR,
     ABORTED,
     TIMEOUT,
+    LOW_MEMORY,
   };
 
   /**

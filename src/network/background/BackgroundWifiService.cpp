@@ -282,9 +282,10 @@ cleanup:
   keepWifiOnStop = false;
 
   // Publish completion only after the owner has torn down the server, mDNS,
-  // radio state, and all upload/file resources.
+  // radio state, and all upload/file resources. Plain store: cleanup always
+  // ends in Stopped regardless of concurrent main-loop stop/timeout CASes.
   taskHandle = nullptr;
-  serviceState = background_server::noteCleanupComplete(serviceState);
+  serviceState.store(background_server::ServiceState::Stopped, std::memory_order_release);
 }
 
 bool BackgroundWifiService::refreshLibraryShelf() {
@@ -357,8 +358,9 @@ bool BackgroundWifiService::refreshLibraryShelf() {
 
 bool BackgroundWifiService::spawnTask(const char* ssid, const char* password, const bool useCurrentConnection,
                                       const char* logContext) {
-  if (taskHandle != nullptr || !background_server::canStart(serviceState)) {
-    LOG_ERR("BGWIFI", "Start rejected (%s): state=%u task=%p", logContext, static_cast<unsigned int>(serviceState),
+  const background_server::ServiceState state = serviceState.load(std::memory_order_acquire);
+  if (taskHandle != nullptr || !background_server::canStart(state)) {
+    LOG_ERR("BGWIFI", "Start rejected (%s): state=%u task=%p", logContext, static_cast<unsigned int>(state),
             taskHandle);
     return false;
   }
@@ -373,13 +375,13 @@ bool BackgroundWifiService::spawnTask(const char* ssid, const char* password, co
   wifiOwned = false;
   requestCount = 0;
   shelfRefreshAttempted = false;
-  serviceState = background_server::ServiceState::Running;
+  serviceState.store(background_server::ServiceState::Running, std::memory_order_release);
 
   // Heap-allocate params so the pointers remain valid after this function returns
   auto* params = new (std::nothrow) WifiTaskParams();
   if (params == nullptr) {
     LOG_ERR("BGWIFI", "Failed to allocate WiFi task params");
-    serviceState = background_server::ServiceState::Stopped;
+    serviceState.store(background_server::ServiceState::Stopped, std::memory_order_release);
     deferStartRetry("params alloc failed");
     return false;
   }
@@ -397,7 +399,7 @@ bool BackgroundWifiService::spawnTask(const char* ssid, const char* password, co
     LOG_ERR("BGWIFI", "Failed to create task (heap: %d bytes free)", ESP.getFreeHeap());
     delete params;
     taskHandle = nullptr;
-    serviceState = background_server::ServiceState::Stopped;
+    serviceState.store(background_server::ServiceState::Stopped, std::memory_order_release);
     deferStartRetry("task create failed");
     return false;
   }
@@ -416,13 +418,13 @@ bool BackgroundWifiService::startUsingCurrentConnection() {
 
 bool BackgroundWifiService::stop(const bool keepWifi) {
   if (taskHandle == nullptr) {
-    return background_server::canStart(serviceState);
+    return background_server::canStart(serviceState.load(std::memory_order_acquire));
   }
 
   LOG_DBG("BGWIFI", "Requesting stop...");
   keepWifiOnStop = keepWifi;
   stopRequested = true;
-  serviceState = background_server::requestStop(serviceState);
+  background_server::transitionServiceState(serviceState, &background_server::requestStop);
 
   // Wait for the task to exit. The bg loop checks stopRequested between
   // handleClient() iterations, so the only way to exceed this is a single
@@ -444,7 +446,7 @@ bool BackgroundWifiService::stop(const bool keepWifi) {
   if (taskHandle != nullptr) {
     const bool heldPendingMutex = (debugPendingStateMutexHolder() == taskHandle);
     const bool heldStorageMutex = (HalStorage::storageMutexHolder() == taskHandle);
-    serviceState = background_server::noteStopTimeout(serviceState);
+    background_server::transitionServiceState(serviceState, &background_server::noteStopTimeout);
     LOG_ERR("BGWIFI",
             "Cooperative stop timed out after %lu ms: state=wedged requests=%lu serving=%d heap=%u "
             "pending_mutex=%d storage_mutex=%d; restart disabled until owner cleanup or reboot",

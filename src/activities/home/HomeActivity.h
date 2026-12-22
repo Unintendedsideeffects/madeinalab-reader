@@ -5,12 +5,57 @@
 #include "util/PokemonPartySprites.h"
 #endif
 
+#include <algorithm>
 #include <array>
 #include <vector>
 
 #include "activities/Activity.h"
 #include "util/ButtonNavigator.h"
+#include "util/LibraryShelfStore.h"
 #include "util/RecentBooksStore.h"
+
+namespace home_recents {
+
+// Merge local recent books with OPDS shelf entries, stopping once `maxBooks` is
+// reached so `recentBooks` never exceeds the theme's `homeRecentBooksCount`.
+// Navigation, Confirm, and drawing all rely on this invariant.
+inline std::vector<RecentBook> mergeRecentBooksWithShelf(const std::vector<RecentBook>& storedBooks,
+                                                         const std::vector<LibraryShelfEntry>& shelfEntries,
+                                                         const int maxBooks) {
+  std::vector<RecentBook> merged;
+  if (maxBooks <= 0) {
+    return merged;
+  }
+  const size_t cap = static_cast<size_t>(maxBooks);
+  const size_t storedCount = std::min(cap, storedBooks.size());
+  const size_t shelfCount = std::min(cap - storedCount, shelfEntries.size());
+  merged.reserve(storedCount + shelfCount);
+  for (size_t i = 0; i < storedCount; ++i) {
+    merged.push_back(storedBooks[i]);
+  }
+  for (size_t i = 0; i < shelfCount; ++i) {
+    const auto& shelfEntry = shelfEntries[i];
+    merged.push_back({"opds://" + shelfEntry.href, shelfEntry.title, shelfEntry.author, ""});
+  }
+  return merged;
+}
+
+// Reselect `targetPath` after reloading recent books if it is still listed;
+// otherwise clamp `fallbackIndex` into the reloaded list.
+inline int selectBookIndexAfterReload(const std::vector<RecentBook>& recentBooks, const std::string& targetPath,
+                                      const int fallbackIndex) {
+  if (recentBooks.empty()) {
+    return 0;
+  }
+  for (size_t i = 0; i < recentBooks.size(); ++i) {
+    if (recentBooks[i].path == targetPath) {
+      return static_cast<int>(i);
+    }
+  }
+  return std::clamp(fallbackIndex, 0, static_cast<int>(recentBooks.size()) - 1);
+}
+
+}  // namespace home_recents
 
 struct Rect;
 enum class UIIcon : uint8_t;

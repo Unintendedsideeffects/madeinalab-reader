@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -16,26 +17,23 @@ class FavoritesStore {
 
   static FavoritesStore& getInstance();
 
-  void ensureLoaded();
-  void unload();
-  bool loadFromFile();
-  bool saveToFile() const;
-
   bool addBook(const std::string& path, const std::string& title = "", const std::string& author = "");
   bool removeBook(const std::string& path);
   bool toggleBook(const std::string& path, const std::string& title = "", const std::string& author = "");
-  bool isFavorite(const std::string& path) const;
-
-  const std::vector<FavoriteBook>& getBooks() const { return books; }
-  size_t getCount() const { return books.size(); }
+  bool updatePath(const std::string& from, const std::string& to);
+  bool isFavorite(const std::string& path);
+  bool loadSnapshot(std::vector<FavoriteBook>& out);
 
  private:
   FavoritesStore() = default;
   static std::string normalizePath(std::string path);
   static std::string titleFromPath(const std::string& path);
+  static bool parseFile(std::vector<FavoriteBook>& out);
+  static bool writeFile(const std::vector<FavoriteBook>& entries);
 
-  std::vector<FavoriteBook> books;
-  bool loaded = false;
+  // std::mutex (not a FreeRTOS semaphore) so host-test and simulator builds
+  // compile unchanged; on ESP32 it maps to a FreeRTOS mutex.
+  mutable std::mutex mutex;
 };
 
 #define FAVORITES FavoritesStore::getInstance()

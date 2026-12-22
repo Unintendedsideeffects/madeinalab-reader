@@ -278,25 +278,36 @@ void KOReaderSyncActivity::onEnter() {
     statusMessage = tr(STR_SYNCING_TIME);
     requestUpdate(true);
 
-    // Perform sync directly in a background task
+    // Perform sync directly in a background task. Uses the shared 8 KB stack
+    // size: 4 KB overflowed mid-TLS handshake on device (see koreader_sync/Registration.cpp).
     syncTaskExited.store(false);
-    xTaskCreate(
-        [](void* param) {
-          auto* self = static_cast<KOReaderSyncActivity*>(param);
-          // Sync time first
-          TimeSync::ensureTrustedClock();
-          {
-            RenderLock lock(*self);
-            self->statusMessage = tr(STR_CALC_HASH);
-          }
-          self->requestUpdate(true);
-          self->performSync();
-          // Signal completion before self-deleting so onExit() can safely free
-          // the activity without a use-after-free.
-          self->syncTaskExited.store(true);
-          vTaskDelete(nullptr);
-        },
-        "SyncTask", 4096, this, 1, &syncTaskHandle);
+    if (xTaskCreate(
+            [](void* param) {
+              auto* self = static_cast<KOReaderSyncActivity*>(param);
+              // Sync time first
+              TimeSync::ensureTrustedClock();
+              {
+                RenderLock lock(*self);
+                self->statusMessage = tr(STR_CALC_HASH);
+              }
+              self->requestUpdate(true);
+              self->performSync();
+              // Signal completion before self-deleting so onExit() can safely free
+              // the activity without a use-after-free.
+              self->syncTaskExited.store(true);
+              vTaskDelete(nullptr);
+            },
+            "SyncTask", BackgroundWifiService::taskStackBytes(), this, 1, &syncTaskHandle) != pdPASS) {
+      syncTaskHandle = nullptr;
+      syncTaskExited.store(true);
+      LOG_ERR("KOSync", "Failed to create sync task (heap: %u)", static_cast<unsigned int>(ESP.getFreeHeap()));
+      {
+        RenderLock lock(*this);
+        state = SYNC_FAILED;
+        statusMessage = KOReaderSyncClient::errorString(KOReaderSyncClient::LOW_MEMORY);
+      }
+      requestUpdate(true);
+    }
     return;
   }
 

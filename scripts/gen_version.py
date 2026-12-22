@@ -10,7 +10,7 @@ Environments handled here:
   gh_latest  → "<base>-dev+<commit_count>"   (rolling 'latest' OTA channel)
   gh_nightly → "<base>-nightly+<YYYYMMDD>"   (nightly OTA channel)
   slim       → "<base>-dev+<commit_count>-slim"
-  simulator / simulator-claude → "<base>-dev+<commit_count>-sim"
+  simulator / simulator-claude / simulator-tabs → "<base>-dev+<commit_count>-sim"
 
 All other environments (gh_release, gh_release_rc, custom, …) define
 CROSSPOINT_VERSION statically in platformio.ini or platformio-custom.ini and
@@ -37,6 +37,7 @@ DYNAMIC_ENVS = {
     "slim": "slim",
     "simulator": "simulator",
     "simulator-claude": "simulator",
+    "simulator-tabs": "simulator",
 }
 
 env_name = env["PIOENV"]  # noqa: F821

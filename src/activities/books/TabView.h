@@ -8,6 +8,8 @@ class Activity;
 // existing activity can implement this with no second rendering path.
 class TabView {
  public:
+  using HostStripPainter = void (*)(void*);
+
   virtual ~TabView() = default;
 
   virtual void enter() = 0;
@@ -20,8 +22,23 @@ class TabView {
   // the approved gesture from stealing an ordinary Up action mid-list.
   virtual bool atNavigationTop() const = 0;
 
+  void setHostStripPainter(void* context, HostStripPainter painter) {
+    hostStripContext = context;
+    hostStripPainter = painter;
+  }
+
+  void paintHostStrip() const {
+    if (hostStripPainter != nullptr) {
+      hostStripPainter(hostStripContext);
+    }
+  }
+
   // Height of the library tab strip, in pixels. The host paints this band at the
   // top of the screen; embedded children must start their content below it. Single
   // source of truth — do not redeclare it in a child.
   static constexpr int kTabStripHeight = 48;
+
+ private:
+  void* hostStripContext = nullptr;
+  HostStripPainter hostStripPainter = nullptr;
 };

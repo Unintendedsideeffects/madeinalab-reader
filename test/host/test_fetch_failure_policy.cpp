@@ -82,6 +82,57 @@ TEST_CASE("TLS allocation errors classify as allocation failure, not connect") {
             .mbedtlsErr = kMbedtlsErrSslAllocFailed,
         }) == Reason::AllocationFailure);
 
+  // Exact device-log values: ESP-IDF negates mbedTLS error codes into positive
+  // magnitudes (espTlsErr=0x8017 SSL setup failed, mbedtlsErr=0x7F00 SSL alloc
+  // failed). Must classify as AllocationFailure and never be retried.
+  CHECK(isTlsAllocationFailure(0x8017, 0x7F00));
+  CHECK(isTlsAllocationFailure(0x8017, -0x7F00));
+  CHECK(isTlsAllocationFailure(0, 0x2880));
+  CHECK(isTlsAllocationFailure(0, -0x2880));
+  CHECK(isTlsAllocationFailure(0, 0x3F80));
+  CHECK(isTlsAllocationFailure(0, -0x3F80));
+  CHECK(isTlsAllocationFailure(0, 0x0010));
+  CHECK(isTlsAllocationFailure(0, -0x0010));
+  CHECK_FALSE(isTlsAllocationFailure(0x8001, 0));
+  CHECK_FALSE(isTlsAllocationFailure(0x801A, 0x2700));
+
+  const Reason loggedReason = classify({
+      .https = true,
+      .transportErr = kEspErrHttpConnect,
+      .freeHeap = 90072,
+      .minHeapForTls = 38000,
+      .espTlsErr = 0x8017,
+      .mbedtlsErr = 0x7F00,
+  });
+  CHECK(loggedReason == Reason::AllocationFailure);
+  CHECK_FALSE(shouldRetryFastConnect({
+      .attempt = 0,
+      .reason = loggedReason,
+      .https = true,
+      .httpStatus = 0,
+      .receivedBody = 0,
+      .espTlsErr = 0x8017,
+      .mbedtlsErr = 0x7F00,
+      .certFlags = 0,
+      .elapsedMs = 43,
+      .freeHeap = 90072,
+      .minHeapForTls = 38000,
+  }));
+  // Even if reason were Connect, positive mbedtlsErr=0x7F00 still blocks retry.
+  CHECK_FALSE(shouldRetryFastConnect({
+      .attempt = 0,
+      .reason = Reason::Connect,
+      .https = true,
+      .httpStatus = 0,
+      .receivedBody = 0,
+      .espTlsErr = 0x8017,
+      .mbedtlsErr = 0x7F00,
+      .certFlags = 0,
+      .elapsedMs = 43,
+      .freeHeap = 90072,
+      .minHeapForTls = 38000,
+  }));
+
   CHECK(classify({
             .https = true,
             .transportErr = kEspErrHttpConnect,
@@ -157,4 +208,73 @@ TEST_CASE("fast connect failure retries once and never retries auth, status, cer
   auto partialBody = fastConnect;
   partialBody.receivedBody = 512;
   CHECK_FALSE(shouldRetryFastConnect(partialBody));
+
+  // Download fast DNS failure (device log: espTlsErr=0x8001, 190 ms, no body
+  // bytes received) retries once on attempt 0 and stops on attempt 1 or once any
+  // body byte has arrived.
+  const Reason dnsReason = classify({
+      .https = true,
+      .transportErr = kEspErrHttpConnect,
+      .freeHeap = 90072,
+      .minHeapForTls = 38000,
+      .espTlsErr = 0x8001,
+      .mbedtlsErr = 0,
+  });
+  CHECK(dnsReason == Reason::Connect);
+
+  const ConnectRetryInput dnsRetry{
+      .attempt = 0,
+      .reason = dnsReason,
+      .https = true,
+      .httpStatus = 0,
+      .receivedBody = 0,
+      .espTlsErr = 0x8001,
+      .mbedtlsErr = 0,
+      .certFlags = 0,
+      .elapsedMs = 190,
+      .freeHeap = 90072,
+      .minHeapForTls = 38000,
+  };
+  CHECK(shouldRetryFastConnect(dnsRetry));
+
+  auto dnsSecond = dnsRetry;
+  dnsSecond.attempt = 1;
+  CHECK_FALSE(shouldRetryFastConnect(dnsSecond));
+
+  auto dnsWithBody = dnsRetry;
+  dnsWithBody.receivedBody = 1;
+  CHECK_FALSE(shouldRetryFastConnect(dnsWithBody));
+}
+
+TEST_CASE("downloadIsIncomplete handles chunked, Content-Length, and close-delimited replies") {
+  using namespace http_fetch;
+
+  // Chunked replies rely on esp_http_client_is_complete_data_received().
+  CHECK_FALSE(downloadIsIncomplete(/*chunked=*/true, /*expectedBytes=*/0, /*receivedBytes=*/4096,
+                                   /*clientSaysComplete=*/true));
+  // Stalled chunked reply: client did not see the terminating 0-length chunk.
+  CHECK(downloadIsIncomplete(/*chunked=*/true, /*expectedBytes=*/0, /*receivedBytes=*/4096,
+                             /*clientSaysComplete=*/false));
+  // Chunked framing takes precedence even if expectedBytes were non-zero.
+  CHECK(downloadIsIncomplete(/*chunked=*/true, /*expectedBytes=*/4096, /*receivedBytes=*/4096,
+                             /*clientSaysComplete=*/false));
+
+  // Content-Length replies require an exact byte match (short or excess fails).
+  CHECK_FALSE(downloadIsIncomplete(/*chunked=*/false, /*expectedBytes=*/1024, /*receivedBytes=*/1024,
+                                   /*clientSaysComplete=*/true));
+  CHECK_FALSE(downloadIsIncomplete(/*chunked=*/false, /*expectedBytes=*/1024, /*receivedBytes=*/1024,
+                                   /*clientSaysComplete=*/false));
+  CHECK(downloadIsIncomplete(/*chunked=*/false, /*expectedBytes=*/1024, /*receivedBytes=*/512,
+                             /*clientSaysComplete=*/false));
+  CHECK(downloadIsIncomplete(/*chunked=*/false, /*expectedBytes=*/1024, /*receivedBytes=*/512,
+                             /*clientSaysComplete=*/true));
+  CHECK(downloadIsIncomplete(/*chunked=*/false, /*expectedBytes=*/1024, /*receivedBytes=*/1200,
+                             /*clientSaysComplete=*/true));
+
+  // Close-delimited replies (neither Content-Length nor chunked): cannot be
+  // verified, so esp_http_client's false completeness flag must not reject them.
+  CHECK_FALSE(downloadIsIncomplete(/*chunked=*/false, /*expectedBytes=*/0, /*receivedBytes=*/4096,
+                                   /*clientSaysComplete=*/false));
+  CHECK_FALSE(downloadIsIncomplete(/*chunked=*/false, /*expectedBytes=*/0, /*receivedBytes=*/4096,
+                                   /*clientSaysComplete=*/true));
 }

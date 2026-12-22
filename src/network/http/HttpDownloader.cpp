@@ -23,6 +23,7 @@
 #include <utility>
 
 #include "SpiBusMutex.h"
+#include "util/SafeReplace.h"
 #include "util/TimeSync.h"
 #include "util/UrlUtils.h"
 
@@ -38,6 +39,9 @@ constexpr int kTlsBufferSize = 1024;
 // Kept below the ~50KB seen during font downloads so it only rejects genuinely
 // starved cases instead of viable ones.
 constexpr uint32_t kMinHeapForTls = HttpDownloader::MIN_HEAP_FOR_HTTPS;
+// mbedTLS is precompiled with 16 KB content length, so a TLS session allocates
+// two separate ~16.7 KB contiguous I/O buffers simultaneously.
+constexpr size_t kTlsIoBlockBytes = 17000;
 constexpr uint32_t kFastConnectRetryBackoffMs = 250;
 
 // Keep Wi-Fi modem awake for the duration of an HTTP/HTTPS transfer (matching
@@ -111,6 +115,22 @@ http_fetch::Reason admitHttps(const std::string& url) {
             http_fetch::reasonName(http_fetch::Reason::LowMemory), freeHeap, kMinHeapForTls, ESP.getMaxAllocHeap());
     return http_fetch::Reason::LowMemory;
   }
+#if !defined(SIMULATOR) && !defined(CROSSPOINT_HOST_BUILD)
+  // Verify that two 17 KB contiguous blocks can be allocated simultaneously
+  // (mbedTLS requires both in_buf and out_buf at setup time). Never throwing new.
+  // volatile pointers keep -Os from eliding the malloc/free pair.
+  void* volatile probeA = std::malloc(kTlsIoBlockBytes);
+  void* volatile probeB = probeA ? std::malloc(kTlsIoBlockBytes) : nullptr;
+  const bool fitsTwoTlsBlocks = (probeA != nullptr && probeB != nullptr);
+  std::free(probeB);
+  std::free(probeA);
+  if (!fitsTwoTlsBlocks) {
+    LOG_WRN("HTTP", "Fetch failed: %s (cannot allocate 2x%zu bytes; free: %u, largest: %u)",
+            http_fetch::reasonName(http_fetch::Reason::LowMemory), kTlsIoBlockBytes, ESP.getFreeHeap(),
+            ESP.getMaxAllocHeap());
+    return http_fetch::Reason::LowMemory;
+  }
+#endif
   TimeSync::ensureTrustedClock();
   return http_fetch::Reason::Ok;
 }
@@ -270,7 +290,8 @@ struct DownloadContext {
   HalFile* file = nullptr;
   size_t total = 0;
   size_t downloaded = 0;
-  HttpDownloader::ProgressCallback progress;
+  size_t receivedBody = 0;
+  const HttpDownloader::ProgressCallback* progress = nullptr;
   bool* cancelFlag = nullptr;
   bool writeOk = true;
   bool aborted = false;
@@ -312,12 +333,13 @@ esp_err_t downloadEventHandler(esp_http_client_event_t* evt) {
       {
         SpiBusMutex::Guard guard;
         const size_t want = static_cast<size_t>(evt->data_len);
+        ctx->receivedBody += want;
         const size_t written = ctx->file->write(static_cast<const uint8_t*>(evt->data), want);
         if (written != want) ctx->writeOk = false;
         ctx->downloaded += written;
       }
 
-      if (ctx->progress && ctx->total > 0) ctx->progress(ctx->downloaded, ctx->total);
+      if (ctx->progress && *ctx->progress && ctx->total > 0) (*ctx->progress)(ctx->downloaded, ctx->total);
 
       if (ctx->cancelFlag && *ctx->cancelFlag) {
         ctx->aborted = true;
@@ -667,7 +689,7 @@ HttpDownloader::DownloadError HttpDownloader::downloadToFile(const std::string& 
                                                              const HttpHeader* extraHeaders,
                                                              const size_t extraHeaderCount) {
   if (admitHttps(url) != http_fetch::Reason::Ok) {
-    return HTTP_ERROR;
+    return LOW_MEMORY;
   }
 
   LOG_DBG("HTTP", "Downloading: %s", url.c_str());
@@ -677,120 +699,189 @@ HttpDownloader::DownloadError HttpDownloader::downloadToFile(const std::string& 
   // Download beside the destination and only replace it once the transfer is
   // verified complete: removing destPath up front meant a failed or cancelled
   // re-download destroyed the copy the user already had (crossink 1d954ae34).
-  const std::string partPath = destPath + ".part";
-  {
-    SpiBusMutex::Guard guard;
-    if (Storage.exists(partPath.c_str())) {
-      Storage.remove(partPath.c_str());  // stale partial from an interrupted download
-    }
-  }
-
-  HalFile file;
-  {
-    SpiBusMutex::Guard guard;
-    if (!Storage.openFileForWrite("HTTP", partPath.c_str(), file)) {
-      LOG_ERR("HTTP", "Failed to open file for writing");
-      return FILE_ERROR;
-    }
-  }
-
-  DownloadContext ctx;
-  ctx.file = &file;
-  ctx.progress = std::move(progress);
-  ctx.cancelFlag = cancelFlag;
-
-  esp_http_client_config_t config = fillEspHttpGetConfig(url.c_str(), downloadEventHandler, &ctx, 15000);
-
-  esp_http_client_handle_t client = esp_http_client_init(&config);
-  if (!client) {
-    LOG_ERR("HTTP", "esp_http_client_init failed (free heap: %u)", ESP.getFreeHeap());
-    SpiBusMutex::Guard guard;
-    file.close();
-    Storage.remove(partPath.c_str());
-    return HTTP_ERROR;
-  }
-
-  applyCredentials(client, ctx.redirect, url, username, password, extraHeaders, extraHeaderCount);
-
-  WifiNoSleepGuard wifiNoSleep;
-  const unsigned long dlStartMs = millis();
-  const esp_err_t err = performWithRedirects(client, ctx.redirect);
-  ctx.diag.transportErr = static_cast<int>(err);
-  ctx.diag.sockErrno = readClientSockErrno(client);
-  ctx.diag.rssi = WiFi.RSSI();
-  ctx.diag.elapsedMs = static_cast<uint32_t>(millis() - dlStartMs);
-  const int status = esp_http_client_get_status_code(client);
-  esp_http_client_cleanup(client);
-
-  {
-    SpiBusMutex::Guard guard;
-    file.close();
-  }
-
-  if (ctx.aborted || (cancelFlag && *cancelFlag)) {
-    SpiBusMutex::Guard guard;
-    Storage.remove(partPath.c_str());
-    return ABORTED;
-  }
-
-  if (err != ESP_OK) {
-    const int mbedAbs = ctx.diag.mbedtlsErr < 0 ? -ctx.diag.mbedtlsErr : ctx.diag.mbedtlsErr;
-    const char* mbedSign = ctx.diag.mbedtlsErr < 0 ? "-" : "";
-    LOG_ERR("HTTP",
-            "Download failed: %s (status %d, tls=0x%x, mbedtls=%s0x%x, cert=0x%x, errno=%d, rssi=%d, dt=%ums, free "
-            "heap: %u, largest block: %u)",
-            esp_err_to_name(err), status, static_cast<unsigned>(ctx.diag.espTlsErr), mbedSign,
-            static_cast<unsigned>(mbedAbs), static_cast<unsigned>(ctx.diag.certFlags), ctx.diag.sockErrno,
-            ctx.diag.rssi, static_cast<unsigned>(ctx.diag.elapsedMs), ESP.getFreeHeap(), ESP.getMaxAllocHeap());
-    SpiBusMutex::Guard guard;
-    Storage.remove(partPath.c_str());
-    return (err == ESP_ERR_HTTP_EAGAIN) ? TIMEOUT : HTTP_ERROR;
-  }
-
-  if (status != 200) {
-    LOG_ERR("HTTP", "Download failed: HTTP %d", status);
-    SpiBusMutex::Guard guard;
-    Storage.remove(partPath.c_str());
-    return HTTP_ERROR;
-  }
-
-  if (!ctx.writeOk) {
-    LOG_ERR("HTTP", "Write failed during download");
-    SpiBusMutex::Guard guard;
-    Storage.remove(partPath.c_str());
+  const std::string partPath = safe_replace::stagingPath(destPath);
+  if (partPath.empty() || safe_replace::backupPath(destPath).empty()) {
+    LOG_ERR("HTTP", "Destination filename too long for safe staging: %s", destPath.c_str());
     return FILE_ERROR;
   }
-
-  const size_t downloaded = ctx.downloaded;
-  LOG_DBG("HTTP", "Downloaded %zu bytes", downloaded);
-
-  if (downloaded == 0) {
-    LOG_ERR("HTTP", "Download failed: no data received");
-    SpiBusMutex::Guard guard;
-    Storage.remove(partPath.c_str());
-    return HTTP_ERROR;
-  }
-
-  if (ctx.total > 0 && downloaded != ctx.total) {
-    LOG_ERR("HTTP", "Size mismatch: got %zu, expected %zu", downloaded, ctx.total);
-    SpiBusMutex::Guard guard;
-    Storage.remove(partPath.c_str());
-    return HTTP_ERROR;
-  }
-
   {
     SpiBusMutex::Guard guard;
-    if (Storage.exists(destPath.c_str())) {
-      Storage.remove(destPath.c_str());
+    safe_replace::recover(destPath);
+  }
+
+  WifiNoSleepGuard wifiNoSleep;
+  const bool isHttps = UrlUtils::isHttpsUrl(url);
+
+  for (int attempt = 0; attempt < 2; ++attempt) {
+    HalFile file;
+    {
+      SpiBusMutex::Guard guard;
+      if (!Storage.openFileForWrite("HTTP", partPath.c_str(), file)) {
+        LOG_ERR("HTTP", "Failed to open file for writing");
+        return FILE_ERROR;
+      }
     }
-    if (!Storage.rename(partPath.c_str(), destPath.c_str())) {
-      LOG_ERR("HTTP", "Failed to move %s into place", partPath.c_str());
+
+    DownloadContext ctx;
+    ctx.file = &file;
+    ctx.progress = progress ? &progress : nullptr;
+    ctx.cancelFlag = cancelFlag;
+
+    esp_http_client_config_t config = fillEspHttpGetConfig(url.c_str(), downloadEventHandler, &ctx, 15000);
+
+    esp_http_client_handle_t client = esp_http_client_init(&config);
+    if (!client) {
+      LOG_ERR("HTTP", "esp_http_client_init failed (free heap: %u)", ESP.getFreeHeap());
+      SpiBusMutex::Guard guard;
+      file.close();
+      Storage.remove(partPath.c_str());
+      return LOW_MEMORY;
+    }
+
+    applyCredentials(client, ctx.redirect, url, username, password, extraHeaders, extraHeaderCount);
+
+    if (attempt > 0) {
+      LOG_WRN("HTTP", "Retrying download (attempt 2): %s", url.c_str());
+    }
+
+    const unsigned long dlStartMs = millis();
+    const esp_err_t err = performWithRedirects(client, ctx.redirect);
+    ctx.diag.transportErr = static_cast<int>(err);
+    ctx.diag.sockErrno = readClientSockErrno(client);
+    ctx.diag.rssi = WiFi.RSSI();
+    ctx.diag.elapsedMs = static_cast<uint32_t>(millis() - dlStartMs);
+    const int status = esp_http_client_get_status_code(client);
+    const bool bodyComplete = esp_http_client_is_complete_data_received(client);
+    const bool chunked = esp_http_client_is_chunked_response(client);
+    esp_http_client_cleanup(client);
+
+    {
+      SpiBusMutex::Guard guard;
+      file.close();
+    }
+
+    if (ctx.aborted || (cancelFlag && *cancelFlag)) {
+      SpiBusMutex::Guard guard;
+      Storage.remove(partPath.c_str());
+      return ABORTED;
+    }
+
+    if (err != ESP_OK) {
+      const uint32_t freeHeap = ESP.getFreeHeap();
+      const http_fetch::Reason reason = http_fetch::classify(http_fetch::ClassifyInput{
+          .https = isHttps,
+          .admitted = true,
+          .clientAllocated = true,
+          .transportErr = static_cast<int>(err),
+          .httpStatus = status,
+          .writeOk = ctx.writeOk,
+          .aborted = ctx.aborted,
+          .expectedBody = ctx.total,
+          .receivedBody = ctx.receivedBody,
+          .bodyComplete = bodyComplete,
+          .freeHeap = freeHeap,
+          .minHeapForTls = kMinHeapForTls,
+          .espTlsErr = ctx.diag.espTlsErr,
+          .mbedtlsErr = ctx.diag.mbedtlsErr,
+          .certFlags = ctx.diag.certFlags,
+      });
+
+      const bool retry = http_fetch::shouldRetryFastConnect(http_fetch::ConnectRetryInput{
+          .attempt = attempt,
+          .reason = reason,
+          .https = isHttps,
+          .httpStatus = status,
+          .receivedBody = ctx.receivedBody,
+          .espTlsErr = ctx.diag.espTlsErr,
+          .mbedtlsErr = ctx.diag.mbedtlsErr,
+          .certFlags = ctx.diag.certFlags,
+          .elapsedMs = ctx.diag.elapsedMs,
+          .freeHeap = freeHeap,
+          .minHeapForTls = kMinHeapForTls,
+      });
+      if (retry) {
+        const int mbedAbs = ctx.diag.mbedtlsErr < 0 ? -ctx.diag.mbedtlsErr : ctx.diag.mbedtlsErr;
+        const char* mbedSign = ctx.diag.mbedtlsErr < 0 ? "-" : "";
+        LOG_WRN("HTTP",
+                "Fast connect failure on download (err=0x%x, tls=0x%x, mbedtls=%s0x%x, errno=%d, rssi=%d, dt=%ums, "
+                "free=%u, largest=%u); retrying once",
+                static_cast<unsigned>(ctx.diag.transportErr), static_cast<unsigned>(ctx.diag.espTlsErr), mbedSign,
+                static_cast<unsigned>(mbedAbs), ctx.diag.sockErrno, ctx.diag.rssi,
+                static_cast<unsigned>(ctx.diag.elapsedMs), freeHeap, ESP.getMaxAllocHeap());
+        {
+          SpiBusMutex::Guard guard;
+          Storage.remove(partPath.c_str());
+        }
+        delay(kFastConnectRetryBackoffMs);
+        continue;
+      }
+
+      const int mbedAbs = ctx.diag.mbedtlsErr < 0 ? -ctx.diag.mbedtlsErr : ctx.diag.mbedtlsErr;
+      const char* mbedSign = ctx.diag.mbedtlsErr < 0 ? "-" : "";
+      LOG_ERR("HTTP",
+              "Download failed: %s (status %d, tls=0x%x, mbedtls=%s0x%x, cert=0x%x, errno=%d, rssi=%d, dt=%ums, free "
+              "heap: %u, largest block: %u)",
+              esp_err_to_name(err), status, static_cast<unsigned>(ctx.diag.espTlsErr), mbedSign,
+              static_cast<unsigned>(mbedAbs), static_cast<unsigned>(ctx.diag.certFlags), ctx.diag.sockErrno,
+              ctx.diag.rssi, static_cast<unsigned>(ctx.diag.elapsedMs), freeHeap, ESP.getMaxAllocHeap());
+      SpiBusMutex::Guard guard;
+      Storage.remove(partPath.c_str());
+      if (reason == http_fetch::Reason::LowMemory || reason == http_fetch::Reason::AllocationFailure) {
+        return LOW_MEMORY;
+      }
+      return (err == ESP_ERR_HTTP_EAGAIN) ? TIMEOUT : HTTP_ERROR;
+    }
+
+    if (status != 200) {
+      LOG_ERR("HTTP", "Download failed: HTTP %d", status);
+      SpiBusMutex::Guard guard;
+      Storage.remove(partPath.c_str());
+      return HTTP_ERROR;
+    }
+
+    if (!ctx.writeOk) {
+      LOG_ERR("HTTP", "Write failed during download");
+      SpiBusMutex::Guard guard;
       Storage.remove(partPath.c_str());
       return FILE_ERROR;
     }
+
+    const size_t downloaded = ctx.downloaded;
+    LOG_DBG("HTTP", "Downloaded %zu bytes (expected %zu, chunked=%d, complete=%d)", downloaded, ctx.total,
+            chunked ? 1 : 0, bodyComplete ? 1 : 0);
+
+    if (downloaded == 0) {
+      LOG_ERR("HTTP", "Download failed: no data received");
+      SpiBusMutex::Guard guard;
+      Storage.remove(partPath.c_str());
+      return HTTP_ERROR;
+    }
+
+    if (http_fetch::downloadIsIncomplete(chunked, ctx.total, downloaded, bodyComplete)) {
+      LOG_ERR("HTTP", "Download incomplete: got %zu bytes (expected %zu, chunked=%d, complete=%d)", downloaded,
+              ctx.total, chunked ? 1 : 0, bodyComplete ? 1 : 0);
+      SpiBusMutex::Guard guard;
+      Storage.remove(partPath.c_str());
+      return HTTP_ERROR;
+    }
+
+    if (!chunked && ctx.total == 0) {
+      LOG_WRN("HTTP", "Download length could not be verified (no Content-Length or chunked encoding; got %zu bytes)",
+              downloaded);
+    }
+
+    {
+      SpiBusMutex::Guard guard;
+      if (!safe_replace::commit(destPath)) {
+        LOG_ERR("HTTP", "Failed to move %s into place", partPath.c_str());
+        return FILE_ERROR;
+      }
+    }
+
+    return OK;
   }
 
-  return OK;
+  return HTTP_ERROR;
 }
 
 bool HttpDownloader::postJson(const std::string& url, const std::string& body, std::string& outResponse) {

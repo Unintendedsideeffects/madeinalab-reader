@@ -2,13 +2,15 @@
 
 #include <FeatureFlags.h>
 
+#include <memory>
+
+#include "activities/Activity.h"
+
 #if ENABLE_BOOKS_TAB_UI
 
-#include <memory>
 #include <string>
 #include <vector>
 
-#include "activities/Activity.h"
 #include "activities/books/BooksTabModel.h"
 #include "activities/books/TabView.h"
 
@@ -30,6 +32,11 @@ class BooksTabActivity final : public Activity {
   static constexpr size_t kOpdsTab = 2;
   static constexpr size_t kSettingsTab = 3;
 
+  struct BuiltChild {
+    std::unique_ptr<TabView> view;
+    class OpdsBookBrowserActivity* catalog = nullptr;
+  };
+
   std::vector<books_tab_model::BooksTab> tabs;
   std::string catalogLabel;  // backs the catalog tab's label (first OPDS server's name)
   std::unique_ptr<TabView> activeChild;
@@ -38,10 +45,18 @@ class BooksTabActivity final : public Activity {
   bool stripFocused = false;
 
   static void launchEmbedded(void* context, std::unique_ptr<Activity>&& activity, ActivityResultHandler resultHandler);
+  static void paintStrip(void* context);
   void bindEmbeddedLauncher();
-  void createChild();
-  void destroyChild();
+  BuiltChild buildChild(size_t targetTab);
+  bool switchToTab(size_t targetTab);
+  void destroyChildLocked();
   void selectAdjacentTab(int direction);
 };
+
+std::unique_ptr<Activity> makeBooksTabActivity(GfxRenderer& renderer, MappedInputManager& mappedInput);
+
+#else
+
+inline std::unique_ptr<Activity> makeBooksTabActivity(GfxRenderer&, MappedInputManager&) { return nullptr; }
 
 #endif  // ENABLE_BOOKS_TAB_UI

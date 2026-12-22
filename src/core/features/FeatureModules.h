@@ -26,6 +26,7 @@ enum class Capability {
   ClaudeBridge,
   DarkMode,
   EpubSupport,
+  Favorites,
   FocusReading,
   GlobalStatusBar,
   GuideDots,
@@ -89,6 +90,10 @@ class FeatureModules {
   static void onUploadCompleted(const String& uploadPath, const String& uploadFileName);
   static void onWebFileChanged(const String& filePath);
   static bool tryGetDocumentCoverPath(const String& documentPath, std::string& outCoverPath);
+  static bool isFavoriteBook(const std::string& path);
+  static bool toggleFavoriteBook(const std::string& path, const std::string& title = "",
+                                 const std::string& author = "");
+  static bool updateFavoritePath(const std::string& from, const std::string& to);
 
   static std::string getKoreaderUsername();
   static std::string getKoreaderPassword();
