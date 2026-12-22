@@ -3,11 +3,11 @@
 #include <cstdint>
 
 // ============================================================================
-// Pure PNG scanline arithmetic: sub-byte sample unpacking and vertical
-// scale row-mapping, extracted so the PNG spec math can be proven in a host
-// test independent of PNGdec (an ESP32-only Arduino library not present on
-// the host toolchain) and the GfxRenderer/HalStorage decode path that uses
-// it. PngToFramebufferConverter.cpp is the only caller.
+// Pure PNG scanline arithmetic: sub-byte sample unpacking, overlay row
+// conversion, and vertical scale row-mapping, extracted so the PNG spec math
+// can be proven in a host test independent of PNGdec (an ESP32-only Arduino
+// library not present on the host toolchain) and the GfxRenderer/HalStorage
+// decode paths that use it.
 // ============================================================================
 namespace pngrow {
 
@@ -82,6 +82,97 @@ inline void computeDstRowRange(int srcY, int srcHeight, int dstHeight, int lastP
   if (first > end) first = end;
   *firstDstY = first;
   *endDstY = end;
+}
+
+struct OverlayPixel {
+  uint8_t gray;
+  uint8_t alpha;
+};
+
+// Decode one pixel from a PNGdec scanline for sleep-overlay rendering.
+// For sub-byte grayscale/indexed rows, unpacks MSB-first samples using
+// `bitsPerSample` from IHDR (never PNGDRAW::iBpp, which the simulator shim
+// omits). For grayscale with tRNS (`transparentColor >= 0`), compares against
+// the raw sample value before expanding to 0-255.
+inline OverlayPixel decodeOverlaySample(const uint8_t* pixels, int srcX, int pixelType, int bitsPerSample,
+                                        const uint8_t* palette, int hasAlpha, int32_t transparentColor) {
+  uint8_t alpha = 255;
+  uint8_t gray = 0;
+
+  switch (pixelType) {
+    case kColorTruecolorAlpha: {
+      const uint8_t* p = &pixels[srcX * 4];
+      alpha = p[3];
+      gray = static_cast<uint8_t>((p[0] * 77 + p[1] * 150 + p[2] * 29) >> 8);
+      break;
+    }
+    case kColorGrayAlpha:
+      gray = pixels[srcX * 2];
+      alpha = pixels[srcX * 2 + 1];
+      break;
+    case kColorTruecolor: {
+      const uint8_t* p = &pixels[srcX * 3];
+      gray = static_cast<uint8_t>((p[0] * 77 + p[1] * 150 + p[2] * 29) >> 8);
+      if (transparentColor >= 0 && p[0] == static_cast<uint8_t>((transparentColor >> 16) & 0xFF) &&
+          p[1] == static_cast<uint8_t>((transparentColor >> 8) & 0xFF) &&
+          p[2] == static_cast<uint8_t>(transparentColor & 0xFF)) {
+        alpha = 0;
+      }
+      break;
+    }
+    case kColorGrayscale: {
+      const uint8_t sample = readPackedSample(pixels, srcX, bitsPerSample);
+      if (transparentColor >= 0 && static_cast<int32_t>(sample) == transparentColor) {
+        alpha = 0;
+      }
+      gray = expandGraySampleToByte(sample, bitsPerSample);
+      break;
+    }
+    case kColorIndexed:
+      if (palette) {
+        const uint8_t idx = readPackedSample(pixels, srcX, bitsPerSample);
+        const uint8_t* p = &palette[idx * 3];
+        gray = static_cast<uint8_t>((p[0] * 77 + p[1] * 150 + p[2] * 29) >> 8);
+        if (hasAlpha) alpha = palette[768 + idx];
+      }
+      break;
+    default:
+      gray = readPackedSample(pixels, srcX, bitsPerSample);
+      break;
+  }
+
+  return {gray, alpha};
+}
+
+// Convert and horizontally scale one PNG overlay scanline, invoking
+// `emitPixel(int outX, bool isBlack)` for every opaque pixel (alpha >= 128)
+// within [0, screenW).
+template <typename EmitPixel>
+inline void renderOverlayRow(const uint8_t* pixels, int srcWidth, int dstWidth, int dstXOrigin, int screenW,
+                             int pixelType, int bitsPerSample, const uint8_t* palette, int hasAlpha,
+                             int32_t transparentColor, EmitPixel&& emitPixel) {
+  if (!pixels || srcWidth <= 0 || dstWidth <= 0) {
+    return;
+  }
+
+  int srcX = 0;
+  int error = 0;
+  for (int dstX = 0; dstX < dstWidth; dstX++) {
+    const int outX = dstXOrigin + dstX;
+    if (outX >= 0 && outX < screenW) {
+      const OverlayPixel px =
+          decodeOverlaySample(pixels, srcX, pixelType, bitsPerSample, palette, hasAlpha, transparentColor);
+      if (px.alpha >= 128) {
+        emitPixel(outX, px.gray < 128);
+      }
+    }
+
+    error += srcWidth;
+    while (error >= dstWidth) {
+      error -= dstWidth;
+      srcX++;
+    }
+  }
 }
 
 }  // namespace pngrow

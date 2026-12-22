@@ -313,29 +313,17 @@ void HomeActivity::loadRecentBooks() {
   auto metrics = UITheme::getInstance().getMetrics();
   const int maxBooks = metrics.homeRecentBooksCount;
 
-  recentBooks.clear();
   const auto& storedBooks = RECENT_BOOKS.getBooks();
-  recentBooks.reserve(std::min(static_cast<size_t>(maxBooks), storedBooks.size()));
-
-  for (const auto& stored : storedBooks) {
-    if (recentBooks.size() >= static_cast<size_t>(maxBooks)) {
-      break;
-    }
-
-    RecentBook entry = stored;
-    if (entry.title.empty()) {
-      entry.title = fallbackTitleFromPath(entry.path);
-      if (entry.title != stored.title) {
+  const auto shelfEntries = LIBRARY_SHELF.getSnapshot();
+  recentBooks = home_recents::mergeRecentBooksWithShelf(storedBooks, shelfEntries, maxBooks);
+  for (auto& entry : recentBooks) {
+    if (!isOpdsShelfPath(entry.path) && entry.title.empty()) {
+      const std::string fallback = fallbackTitleFromPath(entry.path);
+      if (fallback != entry.title) {
+        entry.title = fallback;
         RECENT_BOOKS.updateBook(entry.path, entry.title, entry.author, entry.coverBmpPath);
       }
     }
-    recentBooks.push_back(entry);
-  }
-
-  const auto shelfEntries = LIBRARY_SHELF.getSnapshot();
-  recentBooks.reserve(recentBooks.size() + shelfEntries.size());
-  for (const auto& shelfEntry : shelfEntries) {
-    recentBooks.push_back({"opds://" + shelfEntry.href, shelfEntry.title, shelfEntry.author, ""});
   }
 
 #if ENABLE_POKEMON_PARTY
@@ -483,12 +471,10 @@ void HomeActivity::loadRecentCovers(int coverHeight) {
   recentsLoaded = true;
   recentsLoading = false;
 
-  if (homeIsCarouselNav()) {
-    const bool anyUpdated = std::any_of(bookUpdated.begin(), bookUpdated.end(), [](bool updated) { return updated; });
-    if (anyUpdated) {
-      carouselFramebufferCenterIdx = -1;
-      requestUpdate();
-    }
+  const bool anyUpdated = std::any_of(bookUpdated.begin(), bookUpdated.end(), [](bool updated) { return updated; });
+  if (showingLoading || (homeIsCarouselNav() && anyUpdated)) {
+    carouselFramebufferCenterIdx = -1;
+    requestUpdate();
   }
 }
 
@@ -507,7 +493,34 @@ void HomeActivity::openSelectedBook() {
     return;
   }
   if (!Storage.exists(selected.path.c_str())) {
-    loadRecentBooks();
+    const std::string missingPath = selected.path;
+    {
+      // Hold RenderLock while reloading recentBooks and freeing coverBuffer so the render task cannot race them.
+      RenderLock lock;
+      const int previousIndex = selectedBookIndex;
+      const int oldBookCount = static_cast<int>(recentBooks.size());
+      loadRecentBooks();
+      selectedBookIndex = home_recents::selectBookIndexAfterReload(recentBooks, missingPath, previousIndex);
+      if (homeIsCarouselNav()) {
+        if (recentBooks.empty()) {
+          lastCarouselBookIndex = 0;
+          selectorIndex = 0;
+        } else {
+          lastCarouselBookIndex = selectedBookIndex;
+          if (selectorIndex < oldBookCount) {
+            selectorIndex = selectedBookIndex;
+          } else {
+            const int menuOffset = selectorIndex - oldBookCount;
+            const int menuCount = static_cast<int>(menuModel.size());
+            selectorIndex =
+                static_cast<int>(recentBooks.size()) + (menuCount > 0 ? std::clamp(menuOffset, 0, menuCount - 1) : 0);
+          }
+        }
+      }
+      freeCoverBuffer();
+      coverRendered = false;
+      carouselFramebufferCenterIdx = -1;
+    }
     requestUpdate();
     return;
   }
