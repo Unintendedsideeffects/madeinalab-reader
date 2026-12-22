@@ -45,6 +45,7 @@ Firmware endpoints implemented:
     POST /api/todo/today
     POST /api/user-fonts/upload
     POST /api/user-fonts/rescan
+    POST /api/koreader/use-opds (JSON: {index, serverUrl?, username?, password?})
 
 Test lifecycle endpoints (not present on real firmware):
     POST /_test/reset      clear all state and recorded mutations
@@ -126,6 +127,8 @@ def _default_state():
         "recentBooks": [],
         # list[{name, url, username, password, downloadFolder, headers}]
         "opdsServers": [],
+        # {serverUrl, username, password, headers} | None
+        "koreaderSync": None,
         # path → {format, percent, page, pageCount, position, spineIndex} | null
         "bookProgress": {},
         # path → pokemon object | null
@@ -152,6 +155,7 @@ def _default_mutations():
     return {
         "settingsMutations": [],   # list[dict]
         "opdsMutations": [],       # list[dict]
+        "koreaderUseOpds": [],     # list[dict]
         "pinRequests": [],         # list[str]  ("" means clear)
         "todoEntries": [],         # list[[type, text]]
         "todoTodaySaves": [],      # list[dict]
@@ -170,6 +174,22 @@ def _default_mutations():
         "bookPokemonUpserts": [],  # list[dict]
         "bookPokemonDeletes": [],  # list[str]
     }
+
+
+# ── URL helpers ──────────────────────────────────────────────────────────────
+
+def _url_origin(url: str):
+    parsed = urllib.parse.urlparse(url)
+    scheme = parsed.scheme.lower()
+    if scheme not in ("http", "https") or not parsed.hostname:
+        return None
+    try:
+        port = parsed.port
+    except ValueError:
+        return None
+    if port is None:
+        port = 443 if scheme == "https" else 80
+    return (scheme, parsed.hostname.lower(), port)
 
 
 # ── Global mutable server state (lock-protected) ─────────────────────────────
@@ -471,6 +491,58 @@ class ContractHandler(BaseHTTPRequestHandler):
                     servers.append(body)
                 _mutations.setdefault("opdsMutations", []).append(body)
                 self._text("OK")
+
+            elif base == "/api/koreader/use-opds":
+                body = self._parse_json(raw)
+                index = body.get("index")
+                if not isinstance(index, int) or isinstance(index, bool) or index < 0:
+                    self._text("index required", 400)
+                    return
+                servers = _state.get("opdsServers", [])
+                if index >= len(servers):
+                    self._text("OPDS server not found", 404)
+                    return
+                srv = servers[index]
+                explicit_url = ""
+                if "serverUrl" in body:
+                    raw_url = body["serverUrl"]
+                    if not isinstance(raw_url, str) or _url_origin(raw_url) is None:
+                        self._text("Invalid sync server URL", 400)
+                        return
+                    explicit_url = raw_url
+
+                srv_url = srv.get("url", "")
+                if explicit_url and _url_origin(srv_url) != _url_origin(explicit_url):
+                    if not isinstance(body.get("username"), str) or not isinstance(body.get("password"), str):
+                        self._text("Credentials required for a different server", 400)
+                        return
+                    saved_username = body["username"]
+                    saved_password = body["password"]
+                    saved_headers = []
+                else:
+                    saved_username = srv.get("username", "")
+                    saved_password = srv.get("password", "")
+                    saved_headers = list(srv.get("headers", []))
+
+                if explicit_url:
+                    sync_url = explicit_url.rstrip("/")
+                else:
+                    parsed = urllib.parse.urlparse(srv_url)
+                    if not parsed.scheme or not parsed.netloc:
+                        self._text("Server URL has no usable host", 400)
+                        return
+                    sync_url = f"{parsed.scheme}://{parsed.netloc}/api/koreader"
+
+                _state["koreaderSync"] = {
+                    "serverUrl": sync_url,
+                    "username": saved_username,
+                    "password": saved_password,
+                    "headers": saved_headers,
+                }
+                _mutations.setdefault("koreaderUseOpds", []).append(
+                    {"index": index, "serverUrl": sync_url, "username": saved_username}
+                )
+                self._json_response({"ok": True, "serverUrl": sync_url, "username": saved_username})
 
             elif base == "/mkdir":
                 body = self._json_body_or_error(raw, contract_message="Use JSON name/path body")

@@ -6,6 +6,8 @@
 #include <cstddef>
 #include <memory>
 
+#include "util/SafeReplace.h"
+
 namespace network {
 
 struct BufferedHttpUploadConfig {
@@ -27,7 +29,9 @@ class BufferedHttpUploadSession {
   static constexpr size_t kMaxFileNameLen = 256;
   static constexpr size_t kMaxUploadPathLen = 256;
   static constexpr size_t kMaxTargetFilePathLen = 512;
-  static constexpr size_t kMaxWorkingFilePathLen = kMaxTargetFilePathLen + 16;
+  static constexpr size_t kMaxWorkingFilePathLen = kMaxTargetFilePathLen + 24;
+  static_assert(kMaxWorkingFilePathLen >= kMaxTargetFilePathLen + safe_replace::kMaxPathOverhead,
+                "Working file path buffer must fit safe_replace staging path");
   static constexpr size_t kMaxErrorLen = 128;
 
   void handleUpload(WebServer* server, const BufferedHttpUploadConfig& config);
@@ -48,12 +52,10 @@ class BufferedHttpUploadSession {
   char uploadPathValue[kMaxUploadPathLen] = "/";
   char targetFilePath[kMaxTargetFilePathLen] = {};
   char tempFilePath[kMaxWorkingFilePathLen] = {};
-  char backupFilePath[kMaxWorkingFilePathLen] = {};
   size_t uploadSize = 0;
   bool hasExpectedSize = false;
   size_t expectedSize = 0;
   bool uploadSuccess = false;
-  bool targetExisted = false;
   char uploadError[kMaxErrorLen] = {};
   std::unique_ptr<uint8_t[]> uploadBuffer;
   size_t uploadBufferPos = 0;

@@ -23,6 +23,7 @@
 #include <utility>
 
 #include "SpiBusMutex.h"
+#include "util/SafeReplace.h"
 #include "util/TimeSync.h"
 #include "util/UrlUtils.h"
 
@@ -677,12 +678,14 @@ HttpDownloader::DownloadError HttpDownloader::downloadToFile(const std::string& 
   // Download beside the destination and only replace it once the transfer is
   // verified complete: removing destPath up front meant a failed or cancelled
   // re-download destroyed the copy the user already had (crossink 1d954ae34).
-  const std::string partPath = destPath + ".part";
+  const std::string partPath = safe_replace::stagingPath(destPath);
+  if (partPath.empty() || safe_replace::backupPath(destPath).empty()) {
+    LOG_ERR("HTTP", "Destination filename too long for safe staging: %s", destPath.c_str());
+    return FILE_ERROR;
+  }
   {
     SpiBusMutex::Guard guard;
-    if (Storage.exists(partPath.c_str())) {
-      Storage.remove(partPath.c_str());  // stale partial from an interrupted download
-    }
+    safe_replace::recover(destPath);
   }
 
   HalFile file;
@@ -720,6 +723,8 @@ HttpDownloader::DownloadError HttpDownloader::downloadToFile(const std::string& 
   ctx.diag.rssi = WiFi.RSSI();
   ctx.diag.elapsedMs = static_cast<uint32_t>(millis() - dlStartMs);
   const int status = esp_http_client_get_status_code(client);
+  const bool bodyComplete = esp_http_client_is_complete_data_received(client);
+  const bool chunked = esp_http_client_is_chunked_response(client);
   esp_http_client_cleanup(client);
 
   {
@@ -762,7 +767,8 @@ HttpDownloader::DownloadError HttpDownloader::downloadToFile(const std::string& 
   }
 
   const size_t downloaded = ctx.downloaded;
-  LOG_DBG("HTTP", "Downloaded %zu bytes", downloaded);
+  LOG_DBG("HTTP", "Downloaded %zu bytes (expected %zu, chunked=%d, complete=%d)", downloaded, ctx.total,
+          chunked ? 1 : 0, bodyComplete ? 1 : 0);
 
   if (downloaded == 0) {
     LOG_ERR("HTTP", "Download failed: no data received");
@@ -771,21 +777,23 @@ HttpDownloader::DownloadError HttpDownloader::downloadToFile(const std::string& 
     return HTTP_ERROR;
   }
 
-  if (ctx.total > 0 && downloaded != ctx.total) {
-    LOG_ERR("HTTP", "Size mismatch: got %zu, expected %zu", downloaded, ctx.total);
+  if (http_fetch::downloadIsIncomplete(chunked, ctx.total, downloaded, bodyComplete)) {
+    LOG_ERR("HTTP", "Download incomplete: got %zu bytes (expected %zu, chunked=%d, complete=%d)", downloaded, ctx.total,
+            chunked ? 1 : 0, bodyComplete ? 1 : 0);
     SpiBusMutex::Guard guard;
     Storage.remove(partPath.c_str());
     return HTTP_ERROR;
   }
 
+  if (!chunked && ctx.total == 0) {
+    LOG_WRN("HTTP", "Download length could not be verified (no Content-Length or chunked encoding; got %zu bytes)",
+            downloaded);
+  }
+
   {
     SpiBusMutex::Guard guard;
-    if (Storage.exists(destPath.c_str())) {
-      Storage.remove(destPath.c_str());
-    }
-    if (!Storage.rename(partPath.c_str(), destPath.c_str())) {
+    if (!safe_replace::commit(destPath)) {
       LOG_ERR("HTTP", "Failed to move %s into place", partPath.c_str());
-      Storage.remove(partPath.c_str());
       return FILE_ERROR;
     }
   }

@@ -13,11 +13,13 @@
 #include "MappedInputManager.h"
 #include "SdCardFontSystem.h"
 #include "SilentRestart.h"
+#include "SpiBusMutex.h"
 #include "activities/network/WifiSelectionActivity.h"
 #include "activities/util/ConfirmationActivity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "network/http/HttpDownloader.h"
+#include "util/SafeReplace.h"
 
 FontDownloadActivity::FontDownloadActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
     : Activity("FontDownload", renderer, mappedInput), fontInstaller_(sdFontSystem.registry()) {}
@@ -348,6 +350,8 @@ void FontDownloadActivity::downloadFamily(ManifestFamily& family) {
   }
   requestUpdateAndWait();
 
+  const bool wasInstalled = family.installed || fontInstaller_.isFamilyInstalled(family.name.c_str());
+
   if (!fontInstaller_.ensureFamilyDir(family.name.c_str())) {
     RenderLock lock(*this);
     state_ = ERROR;
@@ -355,8 +359,55 @@ void FontDownloadActivity::downloadFamily(ManifestFamily& family) {
     return;
   }
 
+  struct StagedFontFile {
+    std::string destPath;
+    std::string stagingPath;
+  };
+  std::vector<StagedFontFile> stagedFiles;
+
+  auto cleanupFailedInstall = [&]() {
+    {
+      SpiBusMutex::Guard guard;
+      for (const auto& entry : stagedFiles) {
+        safe_replace::recover(entry.stagingPath);
+        safe_replace::recover(entry.destPath);
+      }
+    }
+    if (!wasInstalled) {
+      fontInstaller_.deleteFamily(family.name.c_str());
+      family.installed = false;
+      family.hasUpdate = false;
+    }
+  };
+
+  for (const auto& file : family.files) {
+    char destBuf[128];
+    FontInstaller::buildFontPath(family.name.c_str(), file.name.c_str(), destBuf, sizeof(destBuf));
+    std::string destPath(destBuf);
+    std::string stagingPath = safe_replace::stagingPath(destPath);
+    if (stagingPath.empty() || safe_replace::backupPath(destPath).empty() ||
+        safe_replace::stagingPath(stagingPath).empty()) {
+      LOG_ERR("FONT", "Font path too long for safe staging: %s", destPath.c_str());
+      cleanupFailedInstall();
+      RenderLock lock(*this);
+      state_ = ERROR;
+      errorMessage_ = "Invalid font file: " + file.name;
+      return;
+    }
+    stagedFiles.push_back({std::move(destPath), std::move(stagingPath)});
+  }
+
+  {
+    SpiBusMutex::Guard guard;
+    for (const auto& entry : stagedFiles) {
+      safe_replace::recover(entry.stagingPath);
+      safe_replace::recover(entry.destPath);
+    }
+  }
+
   for (size_t i = 0; i < family.files.size(); i++) {
     const auto& file = family.files[i];
+    const auto& staged = stagedFiles[i];
 
     {
       RenderLock lock(*this);
@@ -365,13 +416,10 @@ void FontDownloadActivity::downloadFamily(ManifestFamily& family) {
     }
     requestUpdateAndWait();
 
-    char destPath[128];
-    FontInstaller::buildFontPath(family.name.c_str(), file.name.c_str(), destPath, sizeof(destPath));
-
     std::string url = baseUrl_ + file.name;
 
     auto result = HttpDownloader::downloadToFile(
-        url, destPath,
+        url, staged.stagingPath,
         [this](size_t downloaded, size_t total) {
           fileProgress_ = downloaded;
           fileTotal_ = total;
@@ -385,9 +433,7 @@ void FontDownloadActivity::downloadFamily(ManifestFamily& family) {
         &cancelRequested_);
 
     if (result == HttpDownloader::ABORTED) {
-      fontInstaller_.deleteFamily(family.name.c_str());
-      family.installed = false;
-      family.hasUpdate = false;
+      cleanupFailedInstall();
       {
         RenderLock lock(*this);
         state_ = FAMILY_LIST;
@@ -397,9 +443,7 @@ void FontDownloadActivity::downloadFamily(ManifestFamily& family) {
 
     if (result != HttpDownloader::OK) {
       LOG_ERR("FONT", "Download failed: %s (%d)", file.name.c_str(), result);
-      fontInstaller_.deleteFamily(family.name.c_str());
-      family.installed = false;
-      family.hasUpdate = false;
+      cleanupFailedInstall();
       RenderLock lock(*this);
       state_ = ERROR;
       errorMessage_ = "Download failed: " + file.name;
@@ -407,11 +451,9 @@ void FontDownloadActivity::downloadFamily(ManifestFamily& family) {
     }
 
     uint32_t actualCrc = 0;
-    if (!computeFileCrc32(destPath, actualCrc)) {
-      LOG_ERR("FONT", "Failed to open file for CRC check: %s", destPath);
-      fontInstaller_.deleteFamily(family.name.c_str());
-      family.installed = false;
-      family.hasUpdate = false;
+    if (!computeFileCrc32(staged.stagingPath.c_str(), actualCrc)) {
+      LOG_ERR("FONT", "Failed to open file for CRC check: %s", staged.stagingPath.c_str());
+      cleanupFailedInstall();
       RenderLock lock(*this);
       state_ = ERROR;
       errorMessage_ = "Failed to compute checksum: " + file.name;
@@ -419,9 +461,7 @@ void FontDownloadActivity::downloadFamily(ManifestFamily& family) {
     }
     if (actualCrc != file.crc32) {
       LOG_ERR("FONT", "CRC32 mismatch for %s: got %08x expected %08x", file.name.c_str(), actualCrc, file.crc32);
-      fontInstaller_.deleteFamily(family.name.c_str());
-      family.installed = false;
-      family.hasUpdate = false;
+      cleanupFailedInstall();
       RenderLock lock(*this);
       state_ = ERROR;
       errorMessage_ = "Checksum mismatch: " + file.name;
@@ -429,17 +469,48 @@ void FontDownloadActivity::downloadFamily(ManifestFamily& family) {
     }
     LOG_DBG("FONT", "Downloaded %s (size=%zu crc32=%08x)", file.name.c_str(), file.size, actualCrc);
 
-    if (!fontInstaller_.validateCpfontFile(destPath)) {
-      LOG_ERR("FONT", "Invalid .cpfont: %s", destPath);
-      fontInstaller_.deleteFamily(family.name.c_str());
-      family.installed = false;
-      family.hasUpdate = false;
+    if (!fontInstaller_.validateCpfontFile(staged.stagingPath.c_str())) {
+      LOG_ERR("FONT", "Invalid .cpfont: %s", staged.stagingPath.c_str());
+      cleanupFailedInstall();
       RenderLock lock(*this);
       state_ = ERROR;
       errorMessage_ = "Invalid font file: " + file.name;
       return;
     }
     currentFileIndex_++;
+  }
+
+  bool commitOk = true;
+  size_t failedIndex = 0;
+  {
+    SpiBusMutex::Guard guard;
+    for (size_t i = 0; i < stagedFiles.size(); i++) {
+      if (!safe_replace::commit(stagedFiles[i].destPath)) {
+        LOG_ERR("FONT", "Failed to commit font file: %s", stagedFiles[i].destPath.c_str());
+        commitOk = false;
+        failedIndex = i;
+        break;
+      }
+    }
+    if (!commitOk) {
+      for (size_t j = failedIndex; j < stagedFiles.size(); j++) {
+        safe_replace::recover(stagedFiles[j].destPath);
+      }
+    }
+  }
+
+  if (!commitOk) {
+    if (!wasInstalled) {
+      fontInstaller_.deleteFamily(family.name.c_str());
+      family.installed = false;
+      family.hasUpdate = false;
+    } else {
+      fontInstaller_.refreshRegistry();
+    }
+    RenderLock lock(*this);
+    state_ = ERROR;
+    errorMessage_ = "Failed to install: " + family.files[failedIndex].name;
+    return;
   }
 
   fontInstaller_.refreshRegistry();

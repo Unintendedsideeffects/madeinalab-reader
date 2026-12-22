@@ -10,27 +10,31 @@
 #include "Memory.h"
 #include "SpiBusMutex.h"
 #include "util/InputValidation.h"
+#include "util/SafeReplace.h"
 
 namespace network {
 
 namespace {
 
-bool appendUploadSuffix(const char* basePath, const char* suffix, char* out, size_t outSize) {
-  if (basePath == nullptr || suffix == nullptr || out == nullptr || outSize == 0) {
+bool copyPathToBuffer(const std::string& src, char* out, const size_t outSize) {
+  if (src.empty() || out == nullptr || src.size() >= outSize) {
+    if (out != nullptr && outSize > 0) {
+      out[0] = '\0';
+    }
     return false;
   }
 
-  const int written = snprintf(out, outSize, "%s%s", basePath, suffix);
-  return written >= 0 && static_cast<size_t>(written) < outSize;
+  std::memcpy(out, src.c_str(), src.size() + 1);
+  return true;
 }
 
-void cleanupUploadArtifact(const char* path) {
-  if (path == nullptr || path[0] == '\0') {
+void recoverUploadTarget(const char* targetPath) {
+  if (targetPath == nullptr || targetPath[0] == '\0') {
     return;
   }
 
   SpiBusMutex::Guard guard;
-  Storage.remove(path);
+  safe_replace::recover(targetPath);
 }
 
 bool verifyTempFileSize(const char* storageTag, const char* tempPath, const size_t expectedBytes) {
@@ -94,41 +98,6 @@ bool resolveDeclaredUploadSize(WebServer* server, const size_t maxBytes, bool& o
   if (outHasExpected && contentLength > 0 && outExpected > static_cast<size_t>(contentLength)) {
     snprintf(error, errorSize, "Declared size exceeds request length");
     return false;
-  }
-
-  return true;
-}
-
-bool finalizeUploadReplace(const char* targetPath, const char* tempPath, const char* backupPath,
-                           const bool hadExistingFile) {
-  if (targetPath == nullptr || tempPath == nullptr || targetPath[0] == '\0' || tempPath[0] == '\0') {
-    return false;
-  }
-
-  SpiBusMutex::Guard guard;
-  bool movedOriginalToBackup = false;
-
-  if (hadExistingFile) {
-    if (backupPath == nullptr || backupPath[0] == '\0') {
-      return false;
-    }
-    Storage.remove(backupPath);
-    if (!Storage.rename(targetPath, backupPath)) {
-      return false;
-    }
-    movedOriginalToBackup = true;
-  }
-
-  if (!Storage.rename(tempPath, targetPath)) {
-    if (movedOriginalToBackup) {
-      Storage.rename(backupPath, targetPath);
-    }
-    Storage.remove(tempPath);
-    return false;
-  }
-
-  if (movedOriginalToBackup) {
-    Storage.remove(backupPath);
   }
 
   return true;
@@ -215,8 +184,9 @@ void BufferedHttpUploadSession::handleUpload(WebServer* server, const BufferedHt
       uploadBuffer.reset();
       return;
     }
-    if (!appendUploadSuffix(targetFilePath, ".part", tempFilePath, sizeof(tempFilePath)) ||
-        !appendUploadSuffix(targetFilePath, ".bak", backupFilePath, sizeof(backupFilePath))) {
+    const std::string staging = safe_replace::stagingPath(targetFilePath);
+    const std::string backup = safe_replace::backupPath(targetFilePath);
+    if (staging.empty() || backup.empty() || !copyPathToBuffer(staging, tempFilePath, sizeof(tempFilePath))) {
       snprintf(uploadError, sizeof(uploadError), "Path too long");
       uploadBuffer.reset();
       return;
@@ -226,11 +196,11 @@ void BufferedHttpUploadSession::handleUpload(WebServer* server, const BufferedHt
     LOG_DBG("WEB", "[%s] Free heap: %d bytes", logLabel, ESP.getFreeHeap());
 
     esp_task_wdt_reset();
+    bool targetExisted = false;
     {
       SpiBusMutex::Guard guard;
+      safe_replace::recover(targetFilePath);
       targetExisted = Storage.exists(targetFilePath);
-      Storage.remove(tempFilePath);
-      Storage.remove(backupFilePath);
     }
     if (targetExisted) {
       LOG_DBG("WEB", "[%s] Replacing existing file after successful upload: %s", logLabel, targetFilePath);
@@ -263,10 +233,10 @@ void BufferedHttpUploadSession::handleUpload(WebServer* server, const BufferedHt
         {
           SpiBusMutex::Guard guard;
           uploadFile.close();
+          safe_replace::recover(targetFilePath);
         }
         uploadBufferPos = 0;
         uploadBuffer.reset();
-        cleanupUploadArtifact(tempFilePath);
         return;
       }
 
@@ -288,9 +258,9 @@ void BufferedHttpUploadSession::handleUpload(WebServer* server, const BufferedHt
             {
               SpiBusMutex::Guard guard;
               uploadFile.close();
+              safe_replace::recover(targetFilePath);
             }
             uploadBuffer.reset();
-            cleanupUploadArtifact(tempFilePath);
             return;
           }
         }
@@ -340,7 +310,12 @@ void BufferedHttpUploadSession::handleUpload(WebServer* server, const BufferedHt
       }
 
       if (uploadError[0] == '\0') {
-        if (!finalizeUploadReplace(targetFilePath, tempFilePath, backupFilePath, targetExisted)) {
+        bool committed = false;
+        {
+          SpiBusMutex::Guard guard;
+          committed = safe_replace::commit(targetFilePath);
+        }
+        if (!committed) {
           snprintf(uploadError, sizeof(uploadError), "Failed to finalize upload");
         } else {
           uploadSuccess = true;
@@ -348,8 +323,7 @@ void BufferedHttpUploadSession::handleUpload(WebServer* server, const BufferedHt
       }
 
       if (!uploadSuccess) {
-        cleanupUploadArtifact(tempFilePath);
-        cleanupUploadArtifact(backupFilePath);
+        recoverUploadTarget(targetFilePath);
       }
 
       if (uploadSuccess) {
@@ -373,12 +347,15 @@ void BufferedHttpUploadSession::handleUpload(WebServer* server, const BufferedHt
   if (upload.status == UPLOAD_FILE_ABORTED) {
     uploadBufferPos = 0;
     uploadBuffer.reset();
-    if (uploadFile) {
+    {
       SpiBusMutex::Guard guard;
-      uploadFile.close();
+      if (uploadFile) {
+        uploadFile.close();
+      }
+      if (targetFilePath[0] != '\0') {
+        safe_replace::recover(targetFilePath);
+      }
     }
-    cleanupUploadArtifact(tempFilePath);
-    cleanupUploadArtifact(backupFilePath);
     snprintf(uploadError, sizeof(uploadError), "%s", config.abortedError);
     LOG_DBG("WEB", "[%s] Upload aborted", logLabel);
   }
@@ -396,12 +373,10 @@ void BufferedHttpUploadSession::reset() {
   uploadPathValue[1] = '\0';
   targetFilePath[0] = '\0';
   tempFilePath[0] = '\0';
-  backupFilePath[0] = '\0';
   uploadSize = 0;
   hasExpectedSize = false;
   expectedSize = 0;
   uploadSuccess = false;
-  targetExisted = false;
   uploadError[0] = '\0';
   uploadBufferPos = 0;
   uploadStartTime = 0;

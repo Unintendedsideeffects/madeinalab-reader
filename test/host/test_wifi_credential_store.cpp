@@ -1,5 +1,6 @@
 #include <string>
 
+#include "CrossPointState.h"
 #include "doctest/doctest.h"
 #include "src/util/WifiCredentialStore.h"
 
@@ -282,4 +283,106 @@ TEST_CASE("a malformed document is rejected without touching the store") {
   CHECK(WIFI_STORE.getCredentials().size() == 1);
 
   WIFI_STORE.clearAll();
+}
+
+TEST_CASE("wifi_credentials::rename handles success, last-SSID move, collision, and rejection") {
+  SUBCASE("renames an entry and moves lastConnectedSsid when it named the old entry") {
+    WifiCredentialSnapshot snapshot{
+        {{"HomeNet", "oldpass"}, {"CafeNet", "cafepass"}},
+        "HomeNet",
+    };
+
+    REQUIRE(wifi_credentials::rename(snapshot, "HomeNet", "HomeNet5G", "newpass"));
+    REQUIRE(snapshot.credentials.size() == 2);
+    CHECK(snapshot.credentials[0].ssid == "HomeNet5G");
+    CHECK(snapshot.credentials[0].password == "newpass");
+    CHECK(snapshot.credentials[1].ssid == "CafeNet");
+    CHECK(snapshot.credentials[1].password == "cafepass");
+    CHECK(snapshot.lastConnectedSsid == "HomeNet5G");
+  }
+
+  SUBCASE("leaves unrelated lastConnectedSsid untouched") {
+    WifiCredentialSnapshot snapshot{
+        {{"HomeNet", "oldpass"}, {"CafeNet", "cafepass"}},
+        "CafeNet",
+    };
+
+    REQUIRE(wifi_credentials::rename(snapshot, "HomeNet", "HomeNet5G", "newpass"));
+    CHECK(snapshot.lastConnectedSsid == "CafeNet");
+  }
+
+  SUBCASE("merges into an existing target SSID on collision and moves lastConnectedSsid") {
+    WifiCredentialSnapshot snapshot{
+        {{"OldNet", "oldpass"}, {"TargetNet", "targetpass"}, {"Other", "otherpass"}},
+        "OldNet",
+    };
+
+    REQUIRE(wifi_credentials::rename(snapshot, "OldNet", "TargetNet", "updatedpass"));
+    REQUIRE(snapshot.credentials.size() == 2);
+    CHECK(snapshot.credentials[0].ssid == "TargetNet");
+    CHECK(snapshot.credentials[0].password == "updatedpass");
+    CHECK(snapshot.credentials[1].ssid == "Other");
+    CHECK(snapshot.lastConnectedSsid == "TargetNet");
+  }
+
+  SUBCASE("rejects over-long password without altering the snapshot") {
+    WifiCredentialSnapshot snapshot{
+        {{"HomeNet", "goodpass"}},
+        "HomeNet",
+    };
+    const std::string tooLong(WifiCredentialStore::MAX_PASSWORD_LENGTH + 1, 'x');
+
+    CHECK_FALSE(wifi_credentials::rename(snapshot, "HomeNet", "NewNet", tooLong));
+    REQUIRE(snapshot.credentials.size() == 1);
+    CHECK(snapshot.credentials[0].ssid == "HomeNet");
+    CHECK(snapshot.credentials[0].password == "goodpass");
+    CHECK(snapshot.lastConnectedSsid == "HomeNet");
+  }
+
+  SUBCASE("rejects empty SSIDs and missing old entries without altering the snapshot") {
+    WifiCredentialSnapshot snapshot{
+        {{"HomeNet", "goodpass"}},
+        "HomeNet",
+    };
+
+    CHECK_FALSE(wifi_credentials::rename(snapshot, "", "NewNet", "pw"));
+    CHECK_FALSE(wifi_credentials::rename(snapshot, "HomeNet", "", "pw"));
+    CHECK_FALSE(wifi_credentials::rename(snapshot, "MissingNet", "NewNet", "pw"));
+    CHECK_FALSE(wifi_credentials::rename(snapshot, "MissingNet", "HomeNet", "overwrite"));
+
+    REQUIRE(snapshot.credentials.size() == 1);
+    CHECK(snapshot.credentials[0].ssid == "HomeNet");
+    CHECK(snapshot.credentials[0].password == "goodpass");
+    CHECK(snapshot.lastConnectedSsid == "HomeNet");
+  }
+}
+
+TEST_CASE("WifiCredentialStore::renameCredential preserves credentials on rejection and updates on success") {
+  WIFI_STORE.clearAll();
+  APP_STATE.wifiAutoConnectWaitingForNewCredential = true;
+
+  REQUIRE(WIFI_STORE.addCredential("OldNet", "oldpass"));
+  WIFI_STORE.setLastConnectedSsid("OldNet");
+  APP_STATE.wifiAutoConnectWaitingForNewCredential = true;
+
+  const std::string tooLong(WifiCredentialStore::MAX_PASSWORD_LENGTH + 1, 'x');
+  CHECK_FALSE(WIFI_STORE.renameCredential("OldNet", "NewNet", tooLong));
+  CHECK(WIFI_STORE.hasSavedCredential("OldNet"));
+  CHECK(WIFI_STORE.findCredential("OldNet")->password == "oldpass");
+  CHECK_FALSE(WIFI_STORE.hasSavedCredential("NewNet"));
+  CHECK(WIFI_STORE.getLastConnectedSsid() == "OldNet");
+  CHECK(APP_STATE.wifiAutoConnectWaitingForNewCredential);
+
+  CHECK_FALSE(WIFI_STORE.renameCredential("Missing", "NewNet", "pw"));
+  CHECK(WIFI_STORE.hasSavedCredential("OldNet"));
+
+  REQUIRE(WIFI_STORE.renameCredential("OldNet", "NewNet", "newpass"));
+  CHECK_FALSE(WIFI_STORE.hasSavedCredential("OldNet"));
+  REQUIRE(WIFI_STORE.hasSavedCredential("NewNet"));
+  CHECK(WIFI_STORE.findCredential("NewNet")->password == "newpass");
+  CHECK(WIFI_STORE.getLastConnectedSsid() == "NewNet");
+  CHECK_FALSE(APP_STATE.wifiAutoConnectWaitingForNewCredential);
+
+  WIFI_STORE.clearAll();
+  APP_STATE.wifiAutoConnectWaitingForNewCredential = false;
 }

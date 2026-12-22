@@ -66,6 +66,7 @@
 #include "util/NetworkNames.h"
 #include "util/PathUtils.h"
 #include "util/RecentBooksStore.h"
+#include "util/SafeReplace.h"
 #include "util/UrlUtils.h"
 #include "util/WifiCredentialStore.h"
 #if ENABLE_WIFI_CLOCK
@@ -1238,7 +1239,27 @@ void CrossPointWebServer::handleKoreaderUseOpds() {
       return;
     }
   }
-  const std::string syncUrl = core::applyOpdsServerToKoreaderSync(*srv, explicitSyncUrl);
+  std::string savedUsername = srv->username;
+  std::string syncUrl;
+  if (core::syncUrlNeedsExplicitCredentials(*srv, explicitSyncUrl)) {
+    const bool hasUsername = doc["username"].is<const char*>() || doc["username"].is<std::string>();
+    const bool hasPassword = doc["password"].is<const char*>() || doc["password"].is<std::string>();
+    if (!hasUsername || !hasPassword) {
+      LOG_WRN("WEB", "KOReader-use-OPDS rejected: cross-origin sync URL without explicit credentials");
+      server->send(400, "text/plain", "Credentials required for a different server");
+      return;
+    }
+    const auto userVal = doc["username"].as<JsonString>();
+    const auto passVal = doc["password"].as<JsonString>();
+    const core::OpdsCredentials explicitCreds{
+        std::string(userVal.c_str(), userVal.size()),
+        std::string(passVal.c_str(), passVal.size()),
+    };
+    syncUrl = core::applyOpdsServerToKoreaderSync(*srv, explicitSyncUrl, explicitCreds);
+    savedUsername = explicitCreds.username;
+  } else {
+    syncUrl = core::applyOpdsServerToKoreaderSync(*srv, explicitSyncUrl);
+  }
   if (syncUrl.empty()) {
     server->send(400, "text/plain", "Server URL has no usable host");
     return;
@@ -1246,7 +1267,7 @@ void CrossPointWebServer::handleKoreaderUseOpds() {
   JsonDocument resp;
   resp["ok"] = true;
   resp["serverUrl"] = syncUrl;
-  resp["username"] = srv->username;  // password is never returned
+  resp["username"] = savedUsername;  // password is never returned
   String json;
   serializeJson(resp, json);
   server->send(200, "application/json", json);
@@ -1450,7 +1471,7 @@ void CrossPointWebServer::handlePostWifiNetwork() {
 
     bool ok = true;
     if (oldSsid != ssid) {
-      ok = WIFI_STORE.removeCredential(oldSsid) && WIFI_STORE.addCredential(ssid, password);
+      ok = WIFI_STORE.renameCredential(oldSsid, ssid, password);
     } else {
       ok = WIFI_STORE.addCredential(ssid, password);
     }
@@ -1673,9 +1694,16 @@ void CrossPointWebServer::handleFontUploadData() {
       // Reset all upload state up-front: a previous aborted upload can leave a
       // stale open handle/path that the invalid-filename early-breaks below
       // would otherwise reuse and crash on (upstream #2253).
+      {
+        SpiBusMutex::Guard guard;
+        if (fontUpload.file) {
+          fontUpload.file.close();
+        }
+      }
       fontUpload.file = HalFile();
       fontUpload.familyName.clear();
       fontUpload.filePath.clear();
+      fontUpload.stagingPath.clear();
       fontUpload.valid = false;
       fontUpload.magicChecked = false;
       fontUpload.magicHeaderPos = 0;
@@ -1710,18 +1738,26 @@ void CrossPointWebServer::handleFontUploadData() {
 
       char path[128];
       FontInstaller::buildFontPath(family.c_str(), filename.c_str(), path, sizeof(path));
+      const std::string stagingPath = safe_replace::stagingPath(path);
+      if (stagingPath.empty() || safe_replace::backupPath(path).empty()) {
+        LOG_ERR("WEB", "Font path too long for safe staging: %s", path);
+        break;
+      }
       fontUpload.filePath = path;
+      fontUpload.stagingPath = stagingPath;
 
       {
         SpiBusMutex::Guard guard;
-        if (!Storage.openFileForWrite("WEB", path, fontUpload.file)) {
-          LOG_ERR("WEB", "Failed to open font file for write: %s", path);
+        safe_replace::recover(fontUpload.filePath);
+        if (!Storage.openFileForWrite("WEB", fontUpload.stagingPath.c_str(), fontUpload.file)) {
+          LOG_ERR("WEB", "Failed to open font staging file for write: %s", fontUpload.stagingPath.c_str());
           break;
         }
       }
 
       fontUpload.valid = true;
-      LOG_DBG("WEB", "Font upload started: %s -> %s", filename.c_str(), path);
+      LOG_DBG("WEB", "Font upload started: %s -> %s (staging %s)", filename.c_str(), path,
+              fontUpload.stagingPath.c_str());
       break;
     }
 
@@ -1813,14 +1849,38 @@ void CrossPointWebServer::handleFontUploadData() {
 
       // A file shorter than the 8-byte magic header can never be a valid
       // .cpfont — reject it so the magic check can't be skipped by truncation.
-      if (fontUpload.valid && !fontUpload.magicChecked) {
+      if (fontUpload.valid && (!fontUpload.magicChecked || fontUpload.bytesWritten < sizeof(fontUpload.magicHeader))) {
         LOG_ERR("WEB", "Font upload too small to validate magic bytes");
         fontUpload.valid = false;
       }
 
-      if (!fontUpload.valid && !fontUpload.filePath.empty()) {
+      if (fontUpload.valid) {
         SpiBusMutex::Guard guard;
-        Storage.remove(fontUpload.filePath.c_str());
+        HalFile verifyFile;
+        if (!Storage.openFileForRead("WEB", fontUpload.stagingPath.c_str(), verifyFile) || !verifyFile) {
+          LOG_ERR("WEB", "Font upload staging file missing: %s", fontUpload.stagingPath.c_str());
+          fontUpload.valid = false;
+        } else {
+          const size_t actualSize = verifyFile.fileSize();
+          verifyFile.close();
+          if (actualSize != fontUpload.bytesWritten || actualSize < sizeof(fontUpload.magicHeader)) {
+            LOG_ERR("WEB", "Font upload size check failed: disk=%zu written=%zu", actualSize, fontUpload.bytesWritten);
+            fontUpload.valid = false;
+          }
+        }
+      }
+
+      if (fontUpload.valid) {
+        SpiBusMutex::Guard guard;
+        if (!safe_replace::commit(fontUpload.filePath)) {
+          LOG_ERR("WEB", "Failed to commit font upload: %s", fontUpload.filePath.c_str());
+          fontUpload.valid = false;
+        }
+      }
+
+      if (!fontUpload.valid && !fontUpload.stagingPath.empty()) {
+        SpiBusMutex::Guard guard;
+        Storage.remove(fontUpload.stagingPath.c_str());
       }
 
       LOG_DBG("WEB", "Font upload end: valid=%d, %zu bytes", fontUpload.valid, fontUpload.bytesWritten);
@@ -1831,11 +1891,12 @@ void CrossPointWebServer::handleFontUploadData() {
     case UPLOAD_FILE_ABORTED: {
       {
         SpiBusMutex::Guard guard;
-        fontUpload.file.close();
-      }
-      if (!fontUpload.filePath.empty()) {
-        SpiBusMutex::Guard guard;
-        Storage.remove(fontUpload.filePath.c_str());
+        if (fontUpload.file) {
+          fontUpload.file.close();
+        }
+        if (!fontUpload.stagingPath.empty()) {
+          Storage.remove(fontUpload.stagingPath.c_str());
+        }
       }
       fontUpload.valid = false;
       fontUpload.buffer.reset();

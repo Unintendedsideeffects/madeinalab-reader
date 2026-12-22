@@ -128,6 +128,7 @@ class WifiCredentialStore {
 
   // Credential management
   bool addCredential(const std::string& ssid, const std::string& password);
+  bool renameCredential(const std::string& oldSsid, const std::string& newSsid, const std::string& password);
   bool removeCredential(const std::string& ssid);
   std::optional<WifiCredential> findCredential(const std::string& ssid) const;
 
@@ -161,6 +162,13 @@ bool parse(const char* json, const WifiPasswordCodec& codec, WifiCredentialSnaps
 
 // Human-readable, guaranteed to contain no password material.
 std::string describe(const WifiCredentialSnapshot& snapshot);
+
+// Renames oldSsid to newSsid with password in snapshot. Returns false, leaving
+// snapshot unchanged, if either SSID is empty, password exceeds
+// MAX_PASSWORD_LENGTH, or oldSsid is not present. If newSsid already exists,
+// updates it and removes oldSsid. Moves lastConnectedSsid when it named oldSsid.
+bool rename(WifiCredentialSnapshot& snapshot, const std::string& oldSsid, const std::string& newSsid,
+            const std::string& password);
 
 }  // namespace wifi_credentials
 

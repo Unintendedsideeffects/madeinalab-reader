@@ -8,6 +8,7 @@
 #include "network/server/CrossPointWebServer.h"
 #include "util/InputValidation.h"
 #include "util/PathUtils.h"
+#include "util/SafeReplace.h"
 
 namespace {
 
@@ -32,55 +33,28 @@ bool verifyWsTempFileSize(const char* tempPath, const size_t expectedBytes) {
   return actualSize == expectedBytes;
 }
 
-bool finalizeWsUploadReplace(const char* targetPath, const char* tempPath, const char* backupPath) {
-  if (targetPath == nullptr || tempPath == nullptr || backupPath == nullptr) {
-    return false;
-  }
-  SpiBusMutex::Guard guard;
-  bool movedOriginalToBackup = false;
-  if (Storage.exists(targetPath)) {
-    Storage.remove(backupPath);
-    if (!Storage.rename(targetPath, backupPath)) {
-      return false;
-    }
-    movedOriginalToBackup = true;
-  }
-  if (!Storage.rename(tempPath, targetPath)) {
-    if (movedOriginalToBackup) {
-      Storage.rename(backupPath, targetPath);
-    }
-    Storage.remove(tempPath);
-    return false;
-  }
-  if (movedOriginalToBackup) {
-    Storage.remove(backupPath);
-  }
-  return true;
-}
-
 }  // namespace
 
-// Abort any in-progress WebSocket upload: closes the file and removes the partial file from storage.
+// Abort any in-progress WebSocket upload: closes the file and cleans up staging safely.
 void CrossPointWebServer::abortWsUpload(const char* tag) {
+  const bool hasPath = !wsUploadPath.isEmpty() && !wsUploadFileName.isEmpty();
+  String filePath;
+  if (hasPath) {
+    filePath = wsUploadPath;
+    if (!filePath.endsWith("/")) filePath += "/";
+    filePath += wsUploadFileName;
+  }
   {
     SpiBusMutex::Guard guard;
-    wsUploadFile.close();
+    if (wsUploadFile) {
+      wsUploadFile.close();
+    }
+    if (hasPath) {
+      safe_replace::recover(filePath.c_str());
+    }
   }
-  String filePath = wsUploadPath;
-  if (!filePath.endsWith("/")) filePath += "/";
-  filePath += wsUploadFileName;
-  const String tempPath = filePath + ".part";
-  const String backupPath = filePath + ".bak";
-  bool removed = false;
-  {
-    SpiBusMutex::Guard guard;
-    removed = Storage.remove(tempPath.c_str());
-    Storage.remove(backupPath.c_str());
-  }
-  if (removed) {
-    LOG_DBG(tag, "Deleted incomplete upload: %s", tempPath.c_str());
-  } else {
-    LOG_DBG(tag, "Failed to delete incomplete upload: %s", tempPath.c_str());
+  if (hasPath) {
+    LOG_DBG(tag, "Cleaned up incomplete upload: %s", filePath.c_str());
   }
   wsUploadInProgress = false;
   wsUploadClientNum = kNoUploadClient;
@@ -107,20 +81,17 @@ void CrossPointWebServer::onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* 
   auto cleanupPartialWsUpload = [this, &buildWsUploadFilePath](const char* reason) {
     const bool hasPath = !wsUploadPath.isEmpty() && !wsUploadFileName.isEmpty();
     const String filePath = hasPath ? buildWsUploadFilePath() : String();
-    const String tempPath = hasPath ? (filePath + ".part") : String();
-    const String backupPath = hasPath ? (filePath + ".bak") : String();
     {
       SpiBusMutex::Guard guard;
       if (wsUploadFile) {
         wsUploadFile.close();
       }
       if (hasPath) {
-        Storage.remove(tempPath.c_str());
-        Storage.remove(backupPath.c_str());
+        safe_replace::recover(filePath.c_str());
       }
     }
     if (hasPath) {
-      LOG_DBG("WS", "Deleted incomplete upload (%s): %s", reason, tempPath.c_str());
+      LOG_DBG("WS", "Cleaned up incomplete upload (%s): %s", reason, filePath.c_str());
     }
   };
 
@@ -244,6 +215,19 @@ void CrossPointWebServer::onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* 
         return;
       }
 
+      String candidateFilePath = requestedPath;
+      if (!candidateFilePath.endsWith("/")) {
+        candidateFilePath += "/";
+      }
+      candidateFilePath += requestedFileName;
+      const std::string tempPath = safe_replace::stagingPath(candidateFilePath.c_str());
+      const std::string backupPath = safe_replace::backupPath(candidateFilePath.c_str());
+      if (tempPath.empty() || backupPath.empty()) {
+        LOG_WRN("WS", "Upload filename too long for safe staging: %s", requestedFileName.c_str());
+        wsServer->sendTXT(num, "ERROR:Filename too long");
+        return;
+      }
+
       if (wsUploadInProgress || wsUploadFile) {
         cleanupPartialWsUpload("superseded by owner");
         resetWsUploadState();
@@ -260,17 +244,14 @@ void CrossPointWebServer::onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* 
       wsUploadOwnerValid = true;
 
       const String filePath = buildWsUploadFilePath();
-      const String tempPath = filePath + ".part";
-      const String backupPath = filePath + ".bak";
       LOG_DBG("WS", "Starting upload: %s (%u bytes) to %s", wsUploadFileName.c_str(),
               static_cast<unsigned int>(wsUploadSize), filePath.c_str());
 
-      // Clean any stale staging artifacts without touching an existing target file yet.
+      // Recover any interrupted prior transfer and clear stale staging without touching the target.
       esp_task_wdt_reset();
       {
         SpiBusMutex::Guard guard;
-        Storage.remove(tempPath.c_str());
-        Storage.remove(backupPath.c_str());
+        safe_replace::recover(filePath.c_str());
       }
 
       // Open staging file for writing
@@ -278,7 +259,7 @@ void CrossPointWebServer::onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* 
       bool fileOpened = false;
       {
         SpiBusMutex::Guard guard;
-        fileOpened = Storage.openFileForWrite("WS", tempPath, wsUploadFile);
+        fileOpened = Storage.openFileForWrite("WS", tempPath.c_str(), wsUploadFile);
       }
       if (!fileOpened) {
         wsServer->sendTXT(num, "ERROR:Failed to create file");
@@ -293,8 +274,12 @@ void CrossPointWebServer::onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* 
           SpiBusMutex::Guard guard;
           wsUploadFile.close();
         }
-        if (!verifyWsTempFileSize(tempPath.c_str(), 0) ||
-            !finalizeWsUploadReplace(filePath.c_str(), tempPath.c_str(), backupPath.c_str())) {
+        bool committed = false;
+        if (verifyWsTempFileSize(tempPath.c_str(), 0)) {
+          SpiBusMutex::Guard guard;
+          committed = safe_replace::commit(filePath.c_str());
+        }
+        if (!committed) {
           cleanupPartialWsUpload("zero-byte finalize failure");
           resetWsUploadState();
           wsServer->sendTXT(num, "ERROR:Failed to finalize upload");
@@ -375,9 +360,8 @@ void CrossPointWebServer::onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* 
           wsUploadFile.close();
         }
         const String filePath = buildWsUploadFilePath();
-        const String tempPath = filePath + ".part";
-        const String backupPath = filePath + ".bak";
-        if (!verifyWsTempFileSize(tempPath.c_str(), wsUploadSize)) {
+        const std::string tempPath = safe_replace::stagingPath(filePath.c_str());
+        if (tempPath.empty() || !verifyWsTempFileSize(tempPath.c_str(), wsUploadSize)) {
           LOG_ERR("WS", "Size verification failed for %s (expected %u bytes)", tempPath.c_str(),
                   static_cast<unsigned int>(wsUploadSize));
           cleanupPartialWsUpload("size verification failed");
@@ -385,7 +369,12 @@ void CrossPointWebServer::onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* 
           wsServer->sendTXT(num, "ERROR:Upload size verification failed");
           return;
         }
-        if (!finalizeWsUploadReplace(filePath.c_str(), tempPath.c_str(), backupPath.c_str())) {
+        bool committed = false;
+        {
+          SpiBusMutex::Guard guard;
+          committed = safe_replace::commit(filePath.c_str());
+        }
+        if (!committed) {
           LOG_ERR("WS", "Failed to finalize upload: %s", filePath.c_str());
           cleanupPartialWsUpload("finalize failed");
           resetWsUploadState();

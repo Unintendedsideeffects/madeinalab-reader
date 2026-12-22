@@ -227,4 +227,20 @@ constexpr Reason classifyParse(const bool parserError, const bool truncated, con
   return Reason::Ok;
 }
 
+// Single completeness rule for downloadToFile:
+// - chunked: incomplete when esp_http_client_is_complete_data_received() is false;
+// - Content-Length known (expectedBytes > 0): incomplete when receivedBytes != expectedBytes;
+// - neither (close-delimited): length cannot be verified, so not incomplete.
+// Zero-byte downloads are handled separately by the caller.
+constexpr bool downloadIsIncomplete(const bool chunked, const size_t expectedBytes, const size_t receivedBytes,
+                                    const bool clientSaysComplete) {
+  if (chunked) {
+    return !clientSaysComplete;
+  }
+  if (expectedBytes > 0) {
+    return receivedBytes != expectedBytes;
+  }
+  return false;
+}
+
 }  // namespace http_fetch
