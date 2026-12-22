@@ -235,7 +235,8 @@ class EpubReaderActivity final : public Activity {
 
   std::vector<std::string> endOfBookNextBooks;
   int endOfBookSelectedIndex = 0;
-  bool endOfBookLoaded = false;
+  std::atomic<bool> endOfBookLoaded{false};
+  bool endOfBookPickerArmed = false;
   void ensureEndOfBookSuggestions();
 
   bool pendingCoverThumbBake_ = false;

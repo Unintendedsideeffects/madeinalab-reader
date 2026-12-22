@@ -93,9 +93,14 @@ bool AnnotationStore::add(const Annotation& annotation) {
             static_cast<unsigned>(kMaxTextBytes));
     return false;
   }
+  const bool wasDirty = dirty;
   annotations.push_back(annotation);
   dirty = true;
-  saveToFile();
+  if (!saveToFile()) {
+    annotations.pop_back();
+    dirty = wasDirty;
+    return false;
+  }
   return true;
 }
 
@@ -165,16 +170,17 @@ bool AnnotationStore::updateHints(const Annotation* const annotation, const uint
   return false;
 }
 
-void AnnotationStore::saveToFile() {
+bool AnnotationStore::saveToFile() {
   if (!loaded || filePath.empty()) {
-    return;
+    return false;
   }
   const std::string tmpPath = filePath + ".tmp";
+  bool writeOk = false;
   {
     HalFile file;
     if (!Storage.openFileForWrite("ANN", tmpPath, file)) {
       LOG_ERR("ANN", "Failed to open %s for write", tmpPath.c_str());
-      return;
+      return false;
     }
     serialization::BufferedWriter writer(file);
     serialization::writePod(writer, kFileVersion);
@@ -186,19 +192,22 @@ void AnnotationStore::saveToFile() {
       serialization::writePod(writer, a.endWord);
       serialization::writeString(writer, a.text);
     }
-    if (!writer.flush()) {
-      LOG_ERR("ANN", "Failed to flush annotations");
-      return;
-    }
-    // temp file closes at scope exit (DESTRUCTOR_CLOSES_FILE=1) before rename —
-    // SdFat must not rename a path that still has an open FsFile.
+    writeOk = writer.flush();
+    // temp file closes at scope exit (DESTRUCTOR_CLOSES_FILE=1) before rename/remove —
+    // SdFat must not rename or remove a path that still has an open FsFile.
+  }
+  if (!writeOk) {
+    LOG_ERR("ANN", "Failed to flush annotations");
+    Storage.remove(tmpPath.c_str());
+    return false;
   }
   Storage.remove(filePath.c_str());
   if (!Storage.rename(tmpPath.c_str(), filePath.c_str())) {
     LOG_ERR("ANN", "Failed to rename %s into place", filePath.c_str());
-    return;
+    return false;
   }
   dirty = false;
+  return true;
 }
 
 #endif  // ENABLE_ANNOTATIONS

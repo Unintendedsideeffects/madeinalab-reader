@@ -6,6 +6,7 @@
 
 #include <new>
 #include <string>
+#include <vector>
 
 #include "SettingInfo.h"
 #include "core/features/FeatureCatalog.h"
@@ -13,6 +14,7 @@
 #include "core/registries/WebRouteRegistry.h"
 
 #if ENABLE_FAVORITES_APP
+#include "SpiBusMutex.h"
 #include "activities/apps/FavoritesActivity.h"
 #include "util/FavoritesStore.h"
 #endif
@@ -34,10 +36,19 @@ Activity* createSettingsActivity(GfxRenderer& renderer, MappedInputManager& mapp
 bool shouldRegisterRoutes() { return core::FeatureCatalog::isEnabled("favorites_app"); }
 
 void handleGetFavorites(WebServer* server) {
-  FAVORITES.ensureLoaded();
+  std::vector<FavoriteBook> books;
+  bool loadedOk = false;
+  {
+    SpiBusMutex::Guard guard;
+    loadedOk = FAVORITES.loadSnapshot(books);
+  }
+  if (!loadedOk) {
+    server->send(500, "application/json", "{\"error\":\"failed to load favorites\"}");
+    return;
+  }
   JsonDocument doc;
   JsonArray arr = doc["books"].to<JsonArray>();
-  for (const auto& b : FAVORITES.getBooks()) {
+  for (const auto& b : books) {
     JsonObject obj = arr.add<JsonObject>();
     obj["path"] = b.path;
     obj["title"] = b.title;
@@ -45,7 +56,6 @@ void handleGetFavorites(WebServer* server) {
   }
   String out;
   serializeJson(doc, out);
-  FAVORITES.unload();
   server->send(200, "application/json", out);
 }
 
@@ -65,14 +75,16 @@ void handlePostFavorites(WebServer* server) {
   const std::string title = doc["title"] | "";
   const std::string author = doc["author"] | "";
   bool ok = false;
-  if (action == "add") {
-    ok = FAVORITES.addBook(path, title, author);
-  } else if (action == "remove") {
-    ok = FAVORITES.removeBook(path);
-  } else {
-    ok = FAVORITES.toggleBook(path, title, author);
+  {
+    SpiBusMutex::Guard guard;
+    if (action == "add") {
+      ok = FAVORITES.addBook(path, title, author);
+    } else if (action == "remove") {
+      ok = FAVORITES.removeBook(path);
+    } else {
+      ok = FAVORITES.toggleBook(path, title, author);
+    }
   }
-  FAVORITES.unload();
   server->send(ok ? 200 : 400, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false}");
 }
 

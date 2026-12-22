@@ -190,6 +190,7 @@ g++ -std=c++20 -O0 -g -Wno-narrowing \
   "$ROOT_DIR/src/util/PokemonPartySprites.cpp" \
   "$ROOT_DIR/src/util/PokemonTeamStore.cpp" \
   "$ROOT_DIR/src/util/RecentBooksStore.cpp" \
+  "$ROOT_DIR/src/util/FavoritesStore.cpp" \
   "$ROOT_DIR/src/util/FlashcardsStore.cpp" \
   "$ROOT_DIR/src/util/DictionaryLookup.cpp" \
   "$ROOT_DIR/src/CrossPointSettings.cpp" \

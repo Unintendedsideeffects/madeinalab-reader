@@ -7,6 +7,7 @@
 
 #include "BookmarkStore.h"
 #include "SpiBusMutex.h"
+#include "core/features/FeatureModules.h"
 #include "network/server/CacheInvalidation.h"
 #include "network/server/CrossPointWebServer.h"
 #include "network/server/FileMutationApi.h"
@@ -81,6 +82,11 @@ void migrateBookData(const network::FileMutationResult& result) {
   if (bookType) {
     SpiBusMutex::Guard guard;
     BookmarkStore::migrateFilePath(from, to, bookType);
+  }
+
+  {
+    SpiBusMutex::Guard guard;
+    core::FeatureModules::updateFavoritePath(from, to);
   }
 }
 }  // namespace

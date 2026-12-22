@@ -334,3 +334,63 @@ TEST_CASE("AnnotationStore stale temp file cleanup") {
 
   store.unload();
 }
+
+TEST_CASE("AnnotationStore add rolls back and restores dirty when write fails") {
+  Storage.reset();
+  auto& store = AnnotationStore::getInstance();
+
+  CHECK(store.saveToFile() == false);
+  CHECK(store.loadForBook("/cache_fail_write"));
+
+  Annotation existing{1, 2, 0, 3, "existing highlight"};
+  CHECK(store.add(existing));
+  REQUIRE(store.all().size() == 1);
+
+  const int writesBeforeFailure = HalFile::writeCalls();
+  HalFile::failNextWrites(1);
+  Annotation doomed{1, 2, 4, 7, "failed highlight"};
+  CHECK(store.add(doomed) == false);
+  REQUIRE(store.all().size() == 1);
+  CHECK(store.all()[0].text == "existing highlight");
+  CHECK(Storage.exists("/cache_fail_write/annotations.bin.tmp") == false);
+
+  // dirty was restored to false, so unload() must not trigger another write.
+  const int writesAfterFailure = HalFile::writeCalls();
+  CHECK(writesAfterFailure > writesBeforeFailure);
+  store.unload();
+  CHECK(HalFile::writeCalls() == writesAfterFailure);
+
+  CHECK(store.loadForBook("/cache_fail_write"));
+  REQUIRE(store.all().size() == 1);
+  CHECK(store.all()[0].text == "existing highlight");
+
+  // Prior dirty state (from updateHints) must be preserved when a subsequent add() fails.
+  const auto spineEntries = store.forSpine(1);
+  REQUIRE(spineEntries.size() == 1);
+  CHECK(store.updateHints(spineEntries[0], 9, 1, 4));
+
+  HalFile::failNextWrites(1);
+  CHECK(store.add(doomed) == false);
+  REQUIRE(store.all().size() == 1);
+  CHECK(store.all()[0].page == 9);
+
+  // unload() flushes the preserved dirty state (healed hints) without the rolled-back entry.
+  const int writesBeforeDirtyUnload = HalFile::writeCalls();
+  store.unload();
+  CHECK(HalFile::writeCalls() > writesBeforeDirtyUnload);
+
+  CHECK(store.loadForBook("/cache_fail_write"));
+  REQUIRE(store.all().size() == 1);
+  CHECK(store.all()[0].text == "existing highlight");
+  CHECK(store.all()[0].page == 9);
+  CHECK(store.all()[0].startWord == 1);
+  CHECK(store.all()[0].endWord == 4);
+
+  // Rename failure also rolls back the in-memory addition and returns false.
+  Storage.failNextRenames(1);
+  CHECK(store.add(doomed) == false);
+  REQUIRE(store.all().size() == 1);
+  CHECK(store.all()[0].text == "existing highlight");
+
+  store.unload();
+}

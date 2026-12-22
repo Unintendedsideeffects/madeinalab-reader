@@ -26,13 +26,12 @@ class EpubReaderMenuActivity final : public Activity {
     GO_TO_PERCENT,
     AUTO_PAGE_TURN,
     ROTATE_SCREEN,
-    BOOKMARKS,
-    TOGGLE_BOOKMARK,
     SCREENSHOT,
     DISPLAY_QR,
     GO_HOME,
     SYNC,
     TOGGLE_COMPLETED,
+    TOGGLE_FAVORITE,
     ADD_TO_ANKI,
 #if ENABLE_DICTIONARY
     DICTIONARY,
@@ -53,7 +52,7 @@ class EpubReaderMenuActivity final : public Activity {
 
   explicit EpubReaderMenuActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, const std::string& title,
                                   int currentPage, int totalPages, int bookProgressPercent, uint8_t currentOrientation,
-                                  bool hasFootnotes, bool isBookCompleted,
+                                  bool hasFootnotes, bool isBookCompleted, bool isBookFavorite = false,
                                   ReaderPreviewRefreshFn previewRefresh = nullptr
 #if ENABLE_BOOKMARKS
                                   ,
@@ -72,7 +71,7 @@ class EpubReaderMenuActivity final : public Activity {
     StrId labelId;
   };
 
-  static std::vector<MenuItem> buildMenuItems(bool hasFootnotes, bool isBookCompleted
+  static std::vector<MenuItem> buildMenuItems(bool hasFootnotes, bool isBookCompleted, bool isBookFavorite
 #if ENABLE_BOOKMARKS
                                               ,
                                               bool hasBookmarks, bool isCurrentPageBookmarked
