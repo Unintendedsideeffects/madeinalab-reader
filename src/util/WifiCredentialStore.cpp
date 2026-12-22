@@ -163,6 +163,42 @@ std::string wifi_credentials::describe(const WifiCredentialSnapshot& snapshot) {
   return summary;
 }
 
+bool wifi_credentials::rename(WifiCredentialSnapshot& snapshot, const std::string& oldSsid, const std::string& newSsid,
+                              const std::string& password) {
+  if (oldSsid.empty() || newSsid.empty()) {
+    return false;
+  }
+  if (password.size() > WifiCredentialStore::MAX_PASSWORD_LENGTH) {
+    return false;
+  }
+
+  const auto oldIt = std::find_if(snapshot.credentials.begin(), snapshot.credentials.end(),
+                                  [&oldSsid](const WifiCredential& cred) { return cred.ssid == oldSsid; });
+  if (oldIt == snapshot.credentials.end()) {
+    return false;
+  }
+
+  if (oldSsid == newSsid) {
+    oldIt->password = password;
+    return true;
+  }
+
+  const auto existingNewIt = std::find_if(snapshot.credentials.begin(), snapshot.credentials.end(),
+                                          [&newSsid](const WifiCredential& cred) { return cred.ssid == newSsid; });
+  if (existingNewIt != snapshot.credentials.end()) {
+    existingNewIt->password = password;
+    snapshot.credentials.erase(oldIt);
+  } else {
+    oldIt->ssid = newSsid;
+    oldIt->password = password;
+  }
+
+  if (snapshot.lastConnectedSsid == oldSsid) {
+    snapshot.lastConnectedSsid = newSsid;
+  }
+  return true;
+}
+
 WifiCredentialSnapshot WifiCredentialStore::snapshot() const {
   std::lock_guard<std::mutex> lock(credentialsMutex);
   return WifiCredentialSnapshot{credentials, lastConnectedSsid};
@@ -238,6 +274,42 @@ bool WifiCredentialStore::addCredential(const std::string& ssid, const std::stri
     BackgroundWebServer::getInstance().invalidateCredentialsCache();
   }
   return saved;
+}
+
+bool WifiCredentialStore::renameCredential(const std::string& oldSsid, const std::string& newSsid,
+                                           const std::string& password) {
+  WifiCredentialSnapshot previous;
+  {
+    std::lock_guard<std::mutex> lock(credentialsMutex);
+    previous = WifiCredentialSnapshot{credentials, lastConnectedSsid};
+    WifiCredentialSnapshot updated = previous;
+    if (!wifi_credentials::rename(updated, oldSsid, newSsid, password)) {
+      LOG_WRN("WCS", "Rejecting credential rename from '%s' to '%s'", oldSsid.c_str(), newSsid.c_str());
+      return false;
+    }
+    credentials = std::move(updated.credentials);
+    lastConnectedSsid = std::move(updated.lastConnectedSsid);
+  }
+
+  const bool saved = saveToFile();
+  if (!saved) {
+    {
+      std::lock_guard<std::mutex> lock(credentialsMutex);
+      credentials = std::move(previous.credentials);
+      lastConnectedSsid = std::move(previous.lastConnectedSsid);
+    }
+    LOG_ERR("WCS", "Failed to save renamed credential '%s' -> '%s'; restored previous state", oldSsid.c_str(),
+            newSsid.c_str());
+    return false;
+  }
+
+  LOG_INF("WCS", "Renamed credentials: %s -> %s", oldSsid.c_str(), newSsid.c_str());
+  if (APP_STATE.wifiAutoConnectWaitingForNewCredential) {
+    APP_STATE.wifiAutoConnectWaitingForNewCredential = false;
+    APP_STATE.saveToFile();
+  }
+  BackgroundWebServer::getInstance().invalidateCredentialsCache();
+  return true;
 }
 
 bool WifiCredentialStore::removeCredential(const std::string& ssid) {

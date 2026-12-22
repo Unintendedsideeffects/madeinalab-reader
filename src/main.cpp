@@ -1183,8 +1183,12 @@ void loop() {
           // not an auto-connect target until lastConnectedSsid names it.  The
           // device-walk hook is used to prepare timer-wake tests, where no UI is
           // awake to perform that second state transition later.
+          const std::string previousLastSsid = WIFI_STORE.getLastConnectedSsid();
           WIFI_STORE.setLastConnectedSsid(ssid);
           const bool ok = WIFI_STORE.addCredential(ssid, password);
+          if (!ok) {
+            WIFI_STORE.setLastConnectedSsid(previousLastSsid);
+          }
           logSerial.printf(ok ? "WIFICRED_OK:%s\n" : "WIFICRED_ERR:%s\n", ssid.c_str());
         }
       } else if (cmd.startsWith("SETTINGS:")) {

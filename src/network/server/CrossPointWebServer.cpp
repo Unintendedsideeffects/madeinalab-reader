@@ -1238,7 +1238,27 @@ void CrossPointWebServer::handleKoreaderUseOpds() {
       return;
     }
   }
-  const std::string syncUrl = core::applyOpdsServerToKoreaderSync(*srv, explicitSyncUrl);
+  std::string savedUsername = srv->username;
+  std::string syncUrl;
+  if (core::syncUrlNeedsExplicitCredentials(*srv, explicitSyncUrl)) {
+    const bool hasUsername = doc["username"].is<const char*>() || doc["username"].is<std::string>();
+    const bool hasPassword = doc["password"].is<const char*>() || doc["password"].is<std::string>();
+    if (!hasUsername || !hasPassword) {
+      LOG_WRN("WEB", "KOReader-use-OPDS rejected: cross-origin sync URL without explicit credentials");
+      server->send(400, "text/plain", "Credentials required for a different server");
+      return;
+    }
+    const auto userVal = doc["username"].as<JsonString>();
+    const auto passVal = doc["password"].as<JsonString>();
+    const core::OpdsCredentials explicitCreds{
+        std::string(userVal.c_str(), userVal.size()),
+        std::string(passVal.c_str(), passVal.size()),
+    };
+    syncUrl = core::applyOpdsServerToKoreaderSync(*srv, explicitSyncUrl, explicitCreds);
+    savedUsername = explicitCreds.username;
+  } else {
+    syncUrl = core::applyOpdsServerToKoreaderSync(*srv, explicitSyncUrl);
+  }
   if (syncUrl.empty()) {
     server->send(400, "text/plain", "Server URL has no usable host");
     return;
@@ -1246,7 +1266,7 @@ void CrossPointWebServer::handleKoreaderUseOpds() {
   JsonDocument resp;
   resp["ok"] = true;
   resp["serverUrl"] = syncUrl;
-  resp["username"] = srv->username;  // password is never returned
+  resp["username"] = savedUsername;  // password is never returned
   String json;
   serializeJson(resp, json);
   server->send(200, "application/json", json);
@@ -1450,7 +1470,7 @@ void CrossPointWebServer::handlePostWifiNetwork() {
 
     bool ok = true;
     if (oldSsid != ssid) {
-      ok = WIFI_STORE.removeCredential(oldSsid) && WIFI_STORE.addCredential(ssid, password);
+      ok = WIFI_STORE.renameCredential(oldSsid, ssid, password);
     } else {
       ok = WIFI_STORE.addCredential(ssid, password);
     }

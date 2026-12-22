@@ -2209,6 +2209,14 @@ paths:
       tags: [opds]
       operationId: koreaderUseOpds
       summary: Configure KOReader sync to use OPDS server credentials
+      description: >
+        Configures KOReader sync from a saved OPDS server. When `serverUrl` is
+        omitted or shares the OPDS server's origin (same scheme, host, and
+        effective port), the stored OPDS credentials and custom headers are
+        copied. When `serverUrl` targets a different origin, `username` and
+        `password` string fields are required in the request body (otherwise
+        HTTP 400 `Credentials required for a different server`), stored OPDS
+        secrets are never copied, and KOReader custom headers are cleared.
       requestBody:
         required: true
         content:
@@ -2224,6 +2232,12 @@ paths:
                   type: string
                   format: uri
                   description: Optional HTTP or HTTPS sync base URL. Defaults to the OPDS origin plus /api/koreader.
+                username:
+                  type: string
+                  description: Required when `serverUrl` has a different origin than the OPDS server.
+                password:
+                  type: string
+                  description: Required when `serverUrl` has a different origin than the OPDS server.
       responses:
         '200':
           description: KOReader sync configured
@@ -2240,8 +2254,15 @@ paths:
                     type: string
                   username:
                     type: string
+                    description: Username saved for KOReader sync (password is never returned).
         '400':
-          $ref: '#/components/responses/BadRequestText'
+          description: >
+            Invalid request, unusable server URL, or cross-origin `serverUrl`
+            without `username` and `password` (`Credentials required for a different server`).
+          content:
+            text/plain:
+              schema:
+                type: string
         '404':
           $ref: '#/components/responses/NotFoundText'
         '503':
