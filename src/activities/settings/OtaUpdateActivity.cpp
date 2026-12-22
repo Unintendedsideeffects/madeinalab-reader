@@ -7,15 +7,20 @@
 #include <Logging.h>
 #include <WiFi.h>
 
-#include "CrossPointSettings.h"
+#include <cstdio>
+#include <string>
+
 #include "MappedInputManager.h"
 #include "activities/network/WifiSelectionActivity.h"
+#include "components/UITheme.h"
 #include "core/registries/HeapReclaimRegistry.h"
-#include "features/status_overlay/Layout.h"
 #include "fontIds.h"
+#include "network/ota/OtaReleaseOrder.h"
 #include "network/ota/OtaUpdater.h"
 
 namespace {
+constexpr uint32_t kOtaWorkerStackBytes = 16384;
+
 void reclaimHeapForOta(GfxRenderer& renderer, const char* stage) {
   // cppcheck-suppress knownConditionTrueFalse
   if (!core::HeapReclaimRegistry::empty()) {
@@ -29,14 +34,74 @@ void reclaimHeapForOta(GfxRenderer& renderer, const char* stage) {
           static_cast<unsigned>(ESP.getMaxAllocHeap()));
 }
 
-String formatOtaByteCount(const size_t bytes) {
-  if (bytes >= 1024 * 1024) {
-    return String(static_cast<unsigned long>(bytes / (1024 * 1024))) + " MB";
+std::string formatOtaByteCount(const size_t bytes) {
+  char buf[32];
+  if (bytes >= 1024u * 1024u) {
+    const unsigned long tenths =
+        static_cast<unsigned long>((static_cast<uint64_t>(bytes) * 10u + (512u * 1024u)) / (1024u * 1024u));
+    snprintf(buf, sizeof(buf), "%lu.%lu MB", tenths / 10u, tenths % 10u);
+    return buf;
   }
-  if (bytes >= 1024) {
-    return String(static_cast<unsigned long>(bytes / 1024)) + " KB";
+  if (bytes >= 1024u) {
+    snprintf(buf, sizeof(buf), "%lu KB", static_cast<unsigned long>(bytes / 1024u));
+    return buf;
   }
-  return String(static_cast<unsigned long>(bytes)) + " B";
+  snprintf(buf, sizeof(buf), "%lu B", static_cast<unsigned long>(bytes));
+  return buf;
+}
+
+const char* variantLabel(const ReleaseVariant variant) {
+  switch (variant) {
+    case ReleaseVariant::Standard:
+      return tr(STR_OTA_VARIANT_STANDARD);
+    case ReleaseVariant::Full:
+      return tr(STR_OTA_VARIANT_FULL);
+    case ReleaseVariant::Lean:
+      return tr(STR_OTA_VARIANT_LEAN);
+  }
+  return tr(STR_OTA_VARIANT_STANDARD);
+}
+
+const char* translateFetchReason(const http_fetch::Reason reason, const int httpStatus) {
+  if (httpStatus == 403 || httpStatus == 429) {
+    return tr(STR_OTA_ERR_RATE_LIMITED);
+  }
+  switch (reason) {
+    case http_fetch::Reason::LowMemory:
+    case http_fetch::Reason::AllocationFailure:
+      return tr(STR_OTA_ERR_LOW_MEMORY);
+    case http_fetch::Reason::Connect:
+      return tr(STR_OTA_ERR_CONNECTION);
+    case http_fetch::Reason::TlsHandshake:
+      return tr(STR_OTA_ERR_TLS);
+    case http_fetch::Reason::IncompleteBody:
+      return tr(STR_OTA_ERR_INCOMPLETE);
+    case http_fetch::Reason::InvalidXml:
+      return tr(STR_OTA_ERR_BAD_RESPONSE);
+    case http_fetch::Reason::Authentication:
+    case http_fetch::Reason::HttpStatus:
+      return tr(STR_OTA_ERR_HTTP);
+    case http_fetch::Reason::Ok:
+    case http_fetch::Reason::Aborted:
+    case http_fetch::Reason::Unknown:
+      return tr(STR_UPDATE_FAILED);
+  }
+  return tr(STR_UPDATE_FAILED);
+}
+
+const char* translateInstallError(const OtaUpdater::OtaUpdaterError err) {
+  switch (err) {
+    case OtaUpdater::WRONG_DEVICE_ERROR:
+      return tr(STR_FIRMWARE_WRONG_DEVICE);
+    case OtaUpdater::UNVERIFIED_ERROR:
+      return tr(STR_FIRMWARE_UNVERIFIED);
+    case OtaUpdater::OOM_ERROR:
+      return tr(STR_OTA_ERR_LOW_MEMORY);
+    case OtaUpdater::HTTP_ERROR:
+      return tr(STR_OTA_ERR_DOWNLOAD);
+    default:
+      return tr(STR_UPDATE_FAILED);
+  }
 }
 }  // namespace
 
@@ -45,11 +110,93 @@ void OtaUpdateActivity::otaWorkerTrampoline(void* param) {
   self->otaWorkerLoop();
 }
 
-void OtaUpdateActivity::dispatchWorker(OtaWorkerCmd cmd) {
+void OtaUpdateActivity::dispatchWorker(const OtaWorkerCmd cmd) {
   workerCmd.store(cmd);
   if (otaWorkerTaskHandle) {
     xTaskNotify(otaWorkerTaskHandle, 1, eIncrement);
   }
+}
+
+bool OtaUpdateActivity::ensureWorkerTask() {
+  if (otaWorkerTaskHandle != nullptr) {
+    return true;
+  }
+  workerExitRequested.store(false);
+  workerHasExited.store(false);
+  workerCmd.store(OtaWorkerCmd::NONE);
+  if (xTaskCreate(&OtaUpdateActivity::otaWorkerTrampoline, "OtaWorkerTask", kOtaWorkerStackBytes, this, 1,
+                  &otaWorkerTaskHandle) != pdPASS) {
+    LOG_ERR("OTA", "Failed to create OTA worker task (free=%u, largest=%u)", static_cast<unsigned>(ESP.getFreeHeap()),
+            static_cast<unsigned>(ESP.getMaxAllocHeap()));
+    otaWorkerTaskHandle = nullptr;
+    return false;
+  }
+  return true;
+}
+
+void OtaUpdateActivity::startLoadReleases(const char* reclaimStage) {
+  reclaimHeapForOta(renderer, reclaimStage);
+
+  if (!ensureWorkerTask()) {
+    {
+      RenderLock lock(*this);
+      failedDuringInstall = false;
+      failedDetail = tr(STR_OTA_ERR_LOW_MEMORY);
+      state = FAILED;
+    }
+    requestUpdate(true);
+    return;
+  }
+
+  {
+    RenderLock lock(*this);
+    failedDuringInstall = false;
+    failedDetail = nullptr;
+    state = CHECKING_RELEASES;
+  }
+  requestUpdate(true);
+  dispatchWorker(OtaWorkerCmd::LOAD_RELEASES);
+}
+
+void OtaUpdateActivity::startInstallUpdate(const char* reclaimStage) {
+  {
+    RenderLock lock(*this);
+    displayReleases.clear();
+    displayReleases.shrink_to_fit();
+    selectedReleaseIndex = 0;
+    failedDuringInstall = false;
+    failedDetail = nullptr;
+    state = UPDATE_IN_PROGRESS;
+  }
+  restartAtMs = 0;
+  lastUpdaterPercentage = UNINITIALIZED_PERCENTAGE;
+  requestUpdate(true);
+
+  reclaimHeapForOta(renderer, reclaimStage);
+
+  if (!ensureWorkerTask()) {
+    {
+      RenderLock lock(*this);
+      failedDuringInstall = true;
+      failedDetail = tr(STR_OTA_ERR_LOW_MEMORY);
+      state = FAILED;
+    }
+    requestUpdate(true);
+    return;
+  }
+
+  dispatchWorker(OtaWorkerCmd::INSTALL_UPDATE);
+}
+
+bool OtaUpdateActivity::waitForRenderLockOrExit() {
+  // Yield while RenderLock is held so onExit() (which holds RenderLock) cannot deadlock waiting for the worker.
+  while (RenderLock::peek()) {
+    if (workerExitRequested.load()) {
+      return false;
+    }
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+  return !workerExitRequested.load();
 }
 
 void OtaUpdateActivity::otaWorkerLoop() {
@@ -59,55 +206,34 @@ void OtaUpdateActivity::otaWorkerLoop() {
 
     const auto cmd = workerCmd.exchange(OtaWorkerCmd::NONE);
 
-    if (cmd == OtaWorkerCmd::LOAD_CATALOG) {
-      const bool catalogLoaded = updater.loadFeatureStoreCatalog() && updater.hasFeatureStoreCatalog();
+    if (cmd == OtaWorkerCmd::LOAD_RELEASES) {
+      const http_fetch::Reason reason = updater.loadReleases();
+      if (workerExitRequested.load()) break;
 
-      if (catalogLoaded) {
-        LOG_INF("OTA", "Feature store catalog loaded, %d bundles", (int)updater.getFeatureStoreEntries().size());
-        selectedBundleIndex = 0;
-        usingFeatureStore = true;
+      if (reason == http_fetch::Reason::Ok) {
+        std::vector<OtaUpdater::ReleaseEntry> fetched = updater.getReleases();
+        const bool truncated = updater.areReleasesTruncated();
+        if (!waitForRenderLockOrExit()) break;
         {
           RenderLock lock(*this);
-          state = SELECTING_FEATURE_STORE_BUNDLE;
+          displayReleases.swap(fetched);
+          displayTruncated = truncated;
+          selectedReleaseIndex = 0;
+          failedDuringInstall = false;
+          failedDetail = nullptr;
+          state = displayReleases.empty() ? EMPTY_LIST : SELECTING_RELEASE;
         }
       } else {
-        LOG_WRN("OTA", "Feature store unavailable, falling back to channel OTA");
-        usingFeatureStore = false;
+        const int status = updater.getLastHttpStatus();
+        LOG_ERR("OTA", "Release list load failed: reason=%s status=%d", http_fetch::reasonName(reason), status);
+        if (!waitForRenderLockOrExit()) break;
         {
           RenderLock lock(*this);
-          state = CHECKING_FOR_UPDATE;
-        }
-        requestUpdate(true);
-
-        const auto res = updater.checkForUpdate();
-        {
-          RenderLock lock(*this);
-          if (res != OtaUpdater::OK) {
-            LOG_ERR("OTA", "Update check failed: %d", res);
-            state = FAILED;
-          } else if (!updater.isUpdateNewer()) {
-            LOG_INF("OTA", "No new update available");
-            state = NO_UPDATE;
-          } else {
-            state = WAITING_CONFIRMATION;
-          }
-        }
-      }
-      requestUpdate(true);
-    }
-
-    if (cmd == OtaWorkerCmd::CHECK_UPDATE) {
-      const auto res = updater.checkForUpdate();
-      {
-        RenderLock lock(*this);
-        if (res != OtaUpdater::OK) {
-          LOG_ERR("OTA", "Update check failed: %d", res);
+          displayReleases.clear();
+          displayTruncated = false;
+          failedDuringInstall = false;
+          failedDetail = translateFetchReason(reason, status);
           state = FAILED;
-        } else if (!updater.isUpdateNewer()) {
-          LOG_INF("OTA", "No new update available");
-          state = NO_UPDATE;
-        } else {
-          state = WAITING_CONFIRMATION;
         }
       }
       requestUpdate(true);
@@ -115,17 +241,15 @@ void OtaUpdateActivity::otaWorkerLoop() {
 
     if (cmd == OtaWorkerCmd::INSTALL_UPDATE) {
       const auto res = updater.installUpdate();
+      if (workerExitRequested.load()) break;
+
+      if (!waitForRenderLockOrExit()) break;
       {
         RenderLock lock(*this);
         if (res != OtaUpdater::OK) {
-          LOG_ERR("OTA", "Update install failed: %d", res);
-          if (res == OtaUpdater::WRONG_DEVICE_ERROR) {
-            failedDetail = tr(STR_FIRMWARE_WRONG_DEVICE);
-          } else if (res == OtaUpdater::UNVERIFIED_ERROR) {
-            failedDetail = tr(STR_FIRMWARE_UNVERIFIED);
-          } else {
-            failedDetail = nullptr;
-          }
+          LOG_ERR("OTA", "Update install failed: %d (%s)", res, updater.getLastError().c_str());
+          failedDuringInstall = true;
+          failedDetail = translateInstallError(res);
           state = FAILED;
         } else {
           state = FINISHED;
@@ -146,16 +270,8 @@ void OtaUpdateActivity::onWifiSelectionComplete(const bool success) {
     return;
   }
 
-  LOG_INF("OTA", "WiFi connected, dispatching OTA catalog load to worker");
-
-  {
-    RenderLock lock(*this);
-    state = LOADING_FEATURE_STORE;
-  }
-  requestUpdate(true);
-
-  reclaimHeapForOta(renderer, "pre-catalog");
-  dispatchWorker(OtaWorkerCmd::LOAD_CATALOG);
+  LOG_INF("OTA", "WiFi connected, loading OTA releases");
+  startLoadReleases("pre-releases");
 }
 
 void OtaUpdateActivity::onEnter() {
@@ -166,25 +282,14 @@ void OtaUpdateActivity::onEnter() {
   workerExitRequested.store(false);
   workerHasExited.store(false);
   workerCmd.store(OtaWorkerCmd::NONE);
+  otaWorkerTaskHandle = nullptr;
   updater.setCancelFlag(&workerExitRequested);
 
-  // Clear any stale handle from a prior enter/exit cycle so a failed create
-  // can't leave onExit() notifying a dead task.
-  otaWorkerTaskHandle = nullptr;
-  if (xTaskCreate(&OtaUpdateActivity::otaWorkerTrampoline, "OtaWorkerTask", 16384,
-                  this,                  // Parameters
-                  1,                     // Priority
-                  &otaWorkerTaskHandle)  // Task handle
-      != pdPASS) {
-    LOG_ERR("OTA", "Failed to create OTA worker task");
-    otaWorkerTaskHandle = nullptr;
-  }
-
-  // Turn on WiFi immediately
+  // Turn on WiFi immediately; defer creating the 16 KB worker task until after
+  // Wi-Fi selection succeeds so scanning/association doesn't compete with it.
   LOG_INF("OTA", "Turning on WiFi...");
   WiFi.mode(WIFI_STA);
 
-  // Launch WiFi selection subactivity
   LOG_DBG("OTA", "Launching WifiSelectionActivity...");
   startActivityForResult(std::make_unique<WifiSelectionActivity>(renderer, mappedInput),
                          [this](const ActivityResult& result) { onWifiSelectionComplete(!result.isCancelled); });
@@ -193,18 +298,16 @@ void OtaUpdateActivity::onEnter() {
 void OtaUpdateActivity::onExit() {
   Activity::onExit();
 
-  // Ask worker to stop before network shutdown so long-running OTA loops can
-  // observe cancelRequested and exit cooperatively.
+  // Note: onExit() runs with RenderLock already held by ActivityManager.
+  // Never acquire RenderLock here. Signal exit first so any in-flight worker
+  // exits cooperatively instead of blocking on RenderLock.
   workerExitRequested.store(true);
 
-  // Turn off wifi — this causes any in-progress HTTP in the worker to fail quickly
-  WiFi.disconnect(false);  // false = don't erase credentials, send disconnect frame
+  WiFi.disconnect(false);
   delay(100);
   WiFi.mode(WIFI_OFF);
   delay(100);
 
-  // Give the worker longer to exit — WiFi going down causes in-flight HTTP to
-  // fail, but esp_https_ota abort + cleanup can take a few seconds.
   if (otaWorkerTaskHandle) {
     xTaskNotify(otaWorkerTaskHandle, 1, eIncrement);
     constexpr int workerExitTimeoutMs = 45000;
@@ -227,182 +330,176 @@ void OtaUpdateActivity::render(RenderLock&&) {
   if (state == UPDATE_IN_PROGRESS) {
     const size_t processed = updater.getProcessedSize();
     const size_t total = updater.getTotalSize();
-    LOG_DBG("OTA", "Update progress: %u / %u", (unsigned)processed, (unsigned)total);
+    LOG_DBG("OTA", "Update progress: %u / %u", static_cast<unsigned>(processed), static_cast<unsigned>(total));
     updaterProgress = (total > 0) ? static_cast<float>(processed) / static_cast<float>(total) : 0.0f;
     // Only update every 2% at the most
-    if (total > 0 && static_cast<int>(updaterProgress * 50) == lastUpdaterPercentage / 2) {
+    if (total > 0 && static_cast<int>(updaterProgress * 50) == static_cast<int>(lastUpdaterPercentage / 2)) {
       return;
     }
-    lastUpdaterPercentage = static_cast<int>(updaterProgress * 100);
+    lastUpdaterPercentage = static_cast<unsigned int>(updaterProgress * 100);
   }
 
+  const auto& metrics = UITheme::getInstance().getMetrics();
   const auto pageWidth = renderer.getScreenWidth();
+  const auto pageHeight = renderer.getScreenHeight();
+  const int contentTop = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing;
+  const int contentHeight = pageHeight - contentTop - metrics.buttonHintsHeight - metrics.verticalSpacing * 2;
 
   renderer.clearScreen();
-  const int top = features::status_overlay::topInset();
-  renderer.drawCenteredText(UI_12_FONT_ID, 15 + top, tr(STR_UPDATE), true, EpdFontFamily::BOLD);
 
-  if (state == CHECKING_FOR_UPDATE) {
-    renderer.drawCenteredText(UI_10_FONT_ID, 300, tr(STR_CHECKING_UPDATE), true, EpdFontFamily::BOLD);
+  if (state == CHECKING_RELEASES) {
+    GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, tr(STR_UPDATE));
+    renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2, tr(STR_CHECKING_UPDATE), true, EpdFontFamily::BOLD);
     renderer.displayBuffer();
     return;
   }
 
-  if (state == LOADING_FEATURE_STORE) {
-    renderer.drawCenteredText(UI_10_FONT_ID, 300, "Loading feature store...", true, EpdFontFamily::BOLD);
-    renderer.displayBuffer();
-    return;
-  }
+  if (state == SELECTING_RELEASE) {
+    GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, tr(STR_UPDATE),
+                   displayTruncated ? tr(STR_OTA_LIST_TRUNCATED) : nullptr);
 
-  if (state == SELECTING_FEATURE_STORE_BUNDLE) {
-    const auto& entries = updater.getFeatureStoreEntries();
-    if (selectedBundleIndex >= entries.size()) {
-      renderer.drawCenteredText(UI_10_FONT_ID, 300, "No feature bundles available", true, EpdFontFamily::BOLD);
-      renderer.displayBuffer();
-      return;
-    }
-    const auto& entry = entries[selectedBundleIndex];
-    const bool isInstalled = (String(SETTINGS.installedOtaBundle) == entry.id);
+    const int itemCount = static_cast<int>(displayReleases.size());
+    const int safeIndex =
+        (itemCount > 0 && selectedReleaseIndex >= 0 && selectedReleaseIndex < itemCount) ? selectedReleaseIndex : 0;
 
-    // Section header + navigation counter
-    renderer.drawText(UI_10_FONT_ID, 15, 55 + top, "Feature Store", true, EpdFontFamily::BOLD);
-    const String counter = String((int)(selectedBundleIndex + 1)) + " / " + String((int)entries.size());
-    const int counterW = renderer.getTextWidth(UI_10_FONT_ID, counter.c_str());
-    renderer.drawText(UI_10_FONT_ID, pageWidth - counterW - 15, 55 + top, counter.c_str());
+    GUI.drawList(
+        renderer, Rect{0, contentTop, pageWidth, contentHeight}, itemCount, safeIndex,
+        [this](const int index) -> std::string {
+          const auto& entry = displayReleases[static_cast<size_t>(index)];
+          return entry.version + " · " + variantLabel(entry.variant);
+        },
+        [this](const int index) -> std::string {
+          const auto& entry = displayReleases[static_cast<size_t>(index)];
+          std::string sub = entry.tagName;
+          const std::string date = ota_release::formatIsoDate(entry.updatedAt);
+          if (!date.empty()) {
+            sub += " · ";
+            sub += date;
+          }
+          if (entry.size > 0) {
+            sub += " · ";
+            sub += formatOtaByteCount(entry.size);
+          }
+          if (!entry.installable) {
+            sub += " · ";
+            sub += tr(STR_OTA_TOO_LARGE);
+          }
+          return sub;
+        },
+        nullptr,
+        [this](const int index) -> std::string {
+          const auto& entry = displayReleases[static_cast<size_t>(index)];
+          if (ota_release::isInstalledBuild(entry.version.c_str(), entry.variant, CROSSPOINT_VERSION)) {
+            return tr(STR_OTA_INSTALLED);
+          }
+          return "";
+        },
+        false, [this](const int index) -> bool { return !displayReleases[static_cast<size_t>(index)].installable; });
 
-    // Card border
-    const int cardX = 15;
-    const int cardY = 78 + top;
-    const int cardW = pageWidth - 30;
-    const int cardH = 510;
-    renderer.drawRoundedRect(cardX, cardY, cardW, cardH, 2, 8, true);
-
-    int y = cardY + 24;
-    const int textX = cardX + 14;
-    const int innerW = cardW - 28;
-
-    // Bundle name
-    const auto nameStr = renderer.truncatedText(UI_12_FONT_ID, entry.displayName.c_str(), innerW, EpdFontFamily::BOLD);
-    renderer.drawText(UI_12_FONT_ID, textX, y, nameStr.c_str(), true, EpdFontFamily::BOLD);
-    y += 32;
-
-    // Installed badge
-    if (isInstalled) {
-      renderer.drawText(UI_10_FONT_ID, textX, y, "* Installed *");
-      y += 22;
-    }
-
-    // Compatibility warning (shown early so user sees it before selecting)
-    if (!entry.compatible) {
-      const auto warnStr =
-          renderer.truncatedText(UI_10_FONT_ID, ("! " + entry.compatibilityError).c_str(), innerW, EpdFontFamily::BOLD);
-      renderer.drawText(UI_10_FONT_ID, textX, y, warnStr.c_str(), true, EpdFontFamily::BOLD);
-      y += 22;
-    }
-
-    // Version: add "v" prefix only for numeric-style versions (semver, date, commit count)
-    const String& ver = entry.version;
-    const String versionLabel = (!ver.isEmpty() && ver[0] >= '0' && ver[0] <= '9') ? "v" + ver : ver;
-    renderer.drawText(UI_10_FONT_ID, textX, y, versionLabel.c_str());
-    y += 26;
-
-    // Divider
-    renderer.drawLine(cardX + 10, y, cardX + cardW - 10, y);
-    y += 15;
-
-    // Feature flags: split on comma, strip "FEATURE_" prefix, replace '_' with ' '
-    {
-      String remaining = entry.featureFlags;
-      int featureCount = 0;
-      while (remaining.length() > 0 && featureCount < 12) {
-        const int commaIdx = remaining.indexOf(',');
-        String flag = (commaIdx >= 0) ? remaining.substring(0, commaIdx) : remaining;
-        if (flag.startsWith("FEATURE_")) {
-          flag = flag.substring(8);
-        }
-        flag.replace("_", " ");
-        if (flag.length() > 0) {
-          renderer.drawText(UI_10_FONT_ID, textX + 6, y, ("• " + flag).c_str());
-          y += 20;
-          ++featureCount;
-        }
-        if (commaIdx < 0) break;
-        remaining = remaining.substring(commaIdx + 1);
-      }
-    }
-
-    // Binary size (when known)
-    if (entry.binarySize > 0) {
-      y += 8;
-      renderer.drawText(UI_10_FONT_ID, textX, y, ("Size: " + String(entry.binarySize / 1024) + " KB").c_str());
-    }
-
-    const auto labels = mappedInput.mapLabels("Back", "Select", "Prev", "Next");
-    renderer.drawButtonHints(UI_10_FONT_ID, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+    const bool canSelect = itemCount > 0 && displayReleases[static_cast<size_t>(safeIndex)].installable;
+    const auto labels =
+        mappedInput.mapLabels(tr(STR_BACK), canSelect ? tr(STR_SELECT) : "", tr(STR_DIR_UP), tr(STR_DIR_DOWN));
+    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
     renderer.displayBuffer();
     return;
   }
 
   if (state == WAITING_CONFIRMATION) {
-    renderer.drawCenteredText(UI_10_FONT_ID, 200, tr(STR_NEW_UPDATE), true, EpdFontFamily::BOLD);
-    renderer.drawText(UI_10_FONT_ID, 20, 250, "Current Version: " CROSSPOINT_VERSION);
-    renderer.drawText(UI_10_FONT_ID, 20, 270, ("New Version: " + updater.getLatestVersion()).c_str());
-    if (usingFeatureStore) {
-      renderer.drawText(UI_10_FONT_ID, 20, 290, ("Bundle: " + String(SETTINGS.selectedOtaBundle)).c_str());
-    }
-    if (updater.willFactoryResetOnInstall()) {
-      renderer.drawCenteredText(UI_10_FONT_ID, 315, "Factory reset update selected.", true, EpdFontFamily::BOLD);
-      renderer.drawCenteredText(UI_10_FONT_ID, 340, "CrossPoint data will be erased after install.");
+    GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, tr(STR_OTA_CONFIRM_TITLE));
+
+    const int left = metrics.contentSidePadding;
+    const int maxW = pageWidth - left * 2;
+    const int lineStep = renderer.getLineHeight(UI_10_FONT_ID) + 10;
+    int y = contentTop + metrics.verticalSpacing * 2;
+
+    const std::string currentLine = std::string(tr(STR_OTA_CURRENT_VERSION)) + ": " + CROSSPOINT_VERSION;
+    const std::string chosenLine = std::string(tr(STR_OTA_CHOSEN_VERSION)) + ": " + confirmedEntry.version;
+    const std::string variantLine = std::string(tr(STR_OTA_VARIANT)) + ": " + variantLabel(confirmedEntry.variant) +
+                                    " (" + confirmedEntry.tagName + ")";
+    const std::string sizeLine = std::string(tr(STR_OTA_SIZE)) + ": " + formatOtaByteCount(confirmedEntry.size);
+
+    renderer.drawText(UI_10_FONT_ID, left, y, renderer.truncatedText(UI_10_FONT_ID, currentLine.c_str(), maxW).c_str());
+    y += lineStep;
+    renderer.drawText(UI_10_FONT_ID, left, y,
+                      renderer.truncatedText(UI_10_FONT_ID, chosenLine.c_str(), maxW, EpdFontFamily::BOLD).c_str(),
+                      true, EpdFontFamily::BOLD);
+    y += lineStep;
+    renderer.drawText(UI_10_FONT_ID, left, y, renderer.truncatedText(UI_10_FONT_ID, variantLine.c_str(), maxW).c_str());
+    y += lineStep;
+    renderer.drawText(UI_10_FONT_ID, left, y, renderer.truncatedText(UI_10_FONT_ID, sizeLine.c_str(), maxW).c_str());
+    y += lineStep + 12;
+
+    const auto rel = ota_release::compareToInstalled(confirmedEntry.version.c_str(), CROSSPOINT_VERSION);
+    if (rel == ota_release::VersionRelation::Older) {
+      renderer.drawText(
+          UI_10_FONT_ID, left, y,
+          renderer.truncatedText(UI_10_FONT_ID, tr(STR_OTA_OLDER_WARNING), maxW, EpdFontFamily::BOLD).c_str(), true,
+          EpdFontFamily::BOLD);
+    } else if (ota_release::isInstalledBuild(confirmedEntry.version.c_str(), confirmedEntry.variant,
+                                             CROSSPOINT_VERSION)) {
+      renderer.drawText(UI_10_FONT_ID, left, y,
+                        renderer.truncatedText(UI_10_FONT_ID, tr(STR_OTA_SAME_VERSION_NOTE), maxW).c_str());
     }
 
-    const auto labels = mappedInput.mapLabels("Cancel", "Update", "", "");
-    renderer.drawButtonHints(UI_10_FONT_ID, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+    const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_INSTALL), "", "");
+    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
     renderer.displayBuffer();
     return;
   }
 
   if (state == UPDATE_IN_PROGRESS) {
-    renderer.drawCenteredText(UI_10_FONT_ID, 310, tr(STR_UPDATING), true, EpdFontFamily::BOLD);
-    renderer.drawRect(20, 350, pageWidth - 40, 50);
+    GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, tr(STR_UPDATE));
+
+    const int barX = metrics.contentSidePadding;
+    const int barW = pageWidth - barX * 2;
+    const int barH = 44;
+    const int barY = contentTop + contentHeight / 2 - barH / 2;
+
+    renderer.drawCenteredText(UI_10_FONT_ID, barY - 36, tr(STR_UPDATING), true, EpdFontFamily::BOLD);
+    renderer.drawRect(barX, barY, barW, barH);
     if (updater.getTotalSize() > 0) {
-      renderer.fillRect(24, 354, static_cast<int>(updaterProgress * static_cast<float>(pageWidth - 44)), 42);
-      renderer.drawCenteredText(UI_10_FONT_ID, 420,
-                                (std::to_string(static_cast<int>(updaterProgress * 100)) + "%").c_str());
-      renderer.drawCenteredText(
-          UI_10_FONT_ID, 440,
-          (formatOtaByteCount(updater.getProcessedSize()) + " / " + formatOtaByteCount(updater.getTotalSize()))
-              .c_str());
+      const int innerW = static_cast<int>(updaterProgress * static_cast<float>(barW - 8));
+      if (innerW > 0) {
+        renderer.fillRect(barX + 4, barY + 4, innerW, barH - 8);
+      }
+      const std::string pctText = std::to_string(static_cast<int>(updaterProgress * 100)) + "%";
+      const std::string bytesText =
+          formatOtaByteCount(updater.getProcessedSize()) + " / " + formatOtaByteCount(updater.getTotalSize());
+      renderer.drawCenteredText(UI_10_FONT_ID, barY + barH + 18, pctText.c_str());
+      renderer.drawCenteredText(UI_10_FONT_ID, barY + barH + 42, bytesText.c_str());
     } else {
-      renderer.drawCenteredText(UI_10_FONT_ID, 420, tr(STR_DOWNLOADING), true, EpdFontFamily::BOLD);
-      renderer.drawCenteredText(UI_10_FONT_ID, 440, formatOtaByteCount(updater.getProcessedSize()).c_str());
+      renderer.drawCenteredText(UI_10_FONT_ID, barY + barH + 18, tr(STR_DOWNLOADING), true, EpdFontFamily::BOLD);
+      const std::string bytesText = formatOtaByteCount(updater.getProcessedSize());
+      renderer.drawCenteredText(UI_10_FONT_ID, barY + barH + 42, bytesText.c_str());
     }
     renderer.displayBuffer();
     return;
   }
 
-  if (state == NO_UPDATE) {
-    renderer.drawCenteredText(UI_10_FONT_ID, 300, tr(STR_NO_UPDATE), true, EpdFontFamily::BOLD);
+  if (state == EMPTY_LIST) {
+    GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, tr(STR_UPDATE));
+    renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2, tr(STR_OTA_NO_RELEASES), true, EpdFontFamily::BOLD);
+    const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_RETRY), "", "");
+    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
     renderer.displayBuffer();
     return;
   }
 
   if (state == FAILED) {
-    renderer.drawCenteredText(UI_10_FONT_ID, 300, "Update failed", true, EpdFontFamily::BOLD);
-    if (failedDetail != nullptr) {
-      renderer.drawCenteredText(UI_10_FONT_ID, 330, failedDetail);
-    } else {
-      const String& error = updater.getLastError();
-      if (error.length() > 0) {
-        renderer.drawCenteredText(UI_10_FONT_ID, 330, error.c_str());
-      }
-    }
+    GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, tr(STR_UPDATE));
+    renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2 - 20, tr(STR_UPDATE_FAILED), true, EpdFontFamily::BOLD);
+    const char* detail = failedDetail != nullptr ? failedDetail : tr(STR_UPDATE_FAILED);
+    renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2 + 12, detail);
+    const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_RETRY), "", "");
+    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
     renderer.displayBuffer();
     return;
   }
 
   if (state == FINISHED) {
-    renderer.drawCenteredText(UI_10_FONT_ID, 300, tr(STR_UPDATE_COMPLETE), true, EpdFontFamily::BOLD);
-    renderer.drawCenteredText(UI_10_FONT_ID, 350, tr(STR_BOOTING), true);
+    GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, tr(STR_UPDATE));
+    renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2 - 20, tr(STR_UPDATE_COMPLETE), true, EpdFontFamily::BOLD);
+    renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2 + 20, tr(STR_BOOTING), true);
     renderer.displayBuffer();
     state = SHUTTING_DOWN;
     restartAtMs = millis() + 1500;
@@ -411,49 +508,50 @@ void OtaUpdateActivity::render(RenderLock&&) {
 }
 
 void OtaUpdateActivity::loop() {
-  // TODO @ngxson : refactor this logic later
   if (updater.getRender()) {
     requestUpdate();
   }
 
-  if (state == SELECTING_FEATURE_STORE_BUNDLE) {
-    const auto& entries = updater.getFeatureStoreEntries();
-
-    if (mappedInput.wasReleased(MappedInputManager::Button::Up)) {
-      if (selectedBundleIndex > 0) {
-        selectedBundleIndex--;
+  if (state == SELECTING_RELEASE) {
+    const int itemCount = static_cast<int>(displayReleases.size());
+    if (itemCount > 0) {
+      buttonNavigator.onNext([this, itemCount] {
+        selectedReleaseIndex = ButtonNavigator::nextIndex(selectedReleaseIndex, itemCount);
         requestUpdate();
-      }
-    }
+      });
 
-    if (mappedInput.wasReleased(MappedInputManager::Button::Down)) {
-      if (selectedBundleIndex < entries.size() - 1) {
-        selectedBundleIndex++;
+      buttonNavigator.onPrevious([this, itemCount] {
+        selectedReleaseIndex = ButtonNavigator::previousIndex(selectedReleaseIndex, itemCount);
         requestUpdate();
-      }
-    }
+      });
 
-    if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
-      if (updater.selectFeatureStoreBundleByIndex(selectedBundleIndex)) {
-        LOG_INF("OTA", "Selected bundle: %s", entries[selectedBundleIndex].id.c_str());
-        {
-          RenderLock lock(*this);
-          state = CHECKING_FOR_UPDATE;
+      if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+        const size_t idx = static_cast<size_t>(selectedReleaseIndex);
+        if (idx < displayReleases.size() && displayReleases[idx].installable) {
+          if (updater.selectRelease(idx)) {
+            LOG_INF("OTA", "Selected release: %s (%s)", displayReleases[idx].version.c_str(),
+                    displayReleases[idx].assetName.c_str());
+            {
+              RenderLock lock(*this);
+              confirmedEntry = displayReleases[idx];
+              state = WAITING_CONFIRMATION;
+            }
+            requestUpdate(true);
+          } else {
+            {
+              RenderLock lock(*this);
+              failedDuringInstall = false;
+              failedDetail = tr(STR_OTA_TOO_LARGE);
+              state = FAILED;
+            }
+            requestUpdate(true);
+          }
         }
-        requestUpdate(true);
-        reclaimHeapForOta(renderer, "pre-check");
-        dispatchWorker(OtaWorkerCmd::CHECK_UPDATE);
-      } else {
-        {
-          RenderLock lock(*this);
-          state = FAILED;
-        }
-        requestUpdate(true);
       }
     }
 
     if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
-      usingFeatureStore = false;
+      workerExitRequested.store(true);
       finish();
     }
 
@@ -463,18 +561,27 @@ void OtaUpdateActivity::loop() {
   if (state == WAITING_CONFIRMATION) {
     if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
       LOG_INF("OTA", "User confirmed update, dispatching install to worker");
-      {
-        RenderLock lock(*this);
-        state = UPDATE_IN_PROGRESS;
-      }
-      restartAtMs = 0;
-      lastUpdaterPercentage = UNINITIALIZED_PERCENTAGE;
-      requestUpdate(true);
-      reclaimHeapForOta(renderer, "pre-install");
-      dispatchWorker(OtaWorkerCmd::INSTALL_UPDATE);
+      startInstallUpdate("pre-install");
     }
 
-    if (mappedInput.wasPressed(MappedInputManager::Button::Back)) {
+    if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+      {
+        RenderLock lock(*this);
+        state = SELECTING_RELEASE;
+      }
+      requestUpdate(true);
+    }
+
+    return;
+  }
+
+  if (state == EMPTY_LIST) {
+    if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+      startLoadReleases("retry-releases");
+    }
+
+    if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+      workerExitRequested.store(true);
       finish();
     }
 
@@ -482,16 +589,19 @@ void OtaUpdateActivity::loop() {
   }
 
   if (state == FAILED) {
-    if (mappedInput.wasPressed(MappedInputManager::Button::Back)) {
-      finish();
+    if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+      if (failedDuringInstall && updater.hasSelectedRelease()) {
+        startInstallUpdate("retry-install");
+      } else {
+        startLoadReleases("retry-releases");
+      }
     }
-    return;
-  }
 
-  if (state == NO_UPDATE) {
-    if (mappedInput.wasPressed(MappedInputManager::Button::Back)) {
+    if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+      workerExitRequested.store(true);
       finish();
     }
+
     return;
   }
 

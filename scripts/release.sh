@@ -11,14 +11,10 @@
 # The three profiles come from one commit, so they are compiled ONCE and the same
 # bytes are published to every channel given (rebuilding identical bytes per
 # channel would only waste time). Each channel gets the asset set the device
-# expects on both OTA paths:
-#   - Feature store (Settings > OTA picker): crosspoint-{lean,standard,full}.bin
-#     + the -reset variants + crosspoint-partitions.bin (feature-store-catalog.json)
-#   - Release channel fallback: firmware-<YYYYMMDD>-<sha>.bin (standard build)
+# expects for the OTA release picker:
+#   - firmware-<YYYYMMDD>-<sha>.bin (Standard), crosspoint-full.bin (Full),
+#     crosspoint-lean.bin (Lean), plus crosspoint-partitions.bin and legacy aliases.
 # Release title = "<commit-count>-dev"; the device compares it to decide "newer".
-#
-# After publishing it refreshes binarySize in docs/ota/feature-store-catalog.json;
-# commit + push that file so devices see accurate sizes (served from the branch).
 set -uo pipefail
 
 # --publish-only reuses already-staged profile bins (no rebuild), so a failed
@@ -121,30 +117,4 @@ for ch in "${CHANNELS[@]}"; do
   publish_channel "$ch"
 done
 
-# Refresh feature-store catalog sizes for the published channels.
-echo ">> Refreshing feature-store-catalog.json sizes..."
-CHANNELS="${CHANNELS[*]}" STAGE="$STAGE" python3 - <<'PY'
-import json, os
-channels = os.environ["CHANNELS"].split()
-chan_dir = os.path.join(os.environ["STAGE"], "channel")
-path = "docs/ota/feature-store-catalog.json"
-with open(path) as f:
-    doc = json.load(f)
-changed = 0
-for b in doc.get("bundles", []):
-    url = b.get("downloadUrl", "")
-    if not any(f"/releases/download/{c}/" in url for c in channels):
-        continue
-    asset = url.rsplit("/", 1)[-1]
-    local = os.path.join(chan_dir, asset)
-    if os.path.isfile(local):
-        b["binarySize"] = os.path.getsize(local)
-        changed += 1
-with open(path, "w") as f:
-    json.dump(doc, f, indent=2)
-    f.write("\n")
-print(f"   updated {changed} bundle size(s)")
-PY
-
 echo ">> Done. Canon published to: ${CHANNELS[*]} (title $VERSION)."
-echo ">> NOTE: commit + push docs/ota/feature-store-catalog.json so devices see new sizes."

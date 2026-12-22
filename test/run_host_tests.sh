@@ -131,6 +131,7 @@ g++ -std=c++20 -O0 -g -Wno-narrowing \
   "$ROOT_DIR/lib/OpdsParser/OpdsParser.cpp" \
   "$ROOT_DIR/lib/JsonParser/StreamingJsonParser.cpp" \
   "$ROOT_DIR/lib/JsonParser/ReleaseJsonParser.cpp" \
+  "$ROOT_DIR/lib/JsonParser/ReleaseListParser.cpp" \
   "$ROOT_DIR/lib/SdWebPlugin/SdWebPluginPolicy.cpp" \
   "$ROOT_DIR/src/network/wifi/BleCredentialParser.cpp" \
   "$ROOT_DIR/src/network/server/AssetReadApi.cpp" \

@@ -1,40 +1,46 @@
 #pragma once
 
 #include <Arduino.h>
+#include <ReleaseListParser.h>
 
 #include <atomic>
 #include <cstddef>
-#include <functional>
 #include <string>
 #include <vector>
 
+#include "network/http/FetchFailure.h"
+
 class OtaUpdater {
  public:
-  struct FeatureStoreEntry {
-    String id;
-    String displayName;
-    String version;
-    String featureFlags;
-    String downloadUrl;
-    String checksum;
-    size_t binarySize = 0;
-    bool compatible = true;
-    String compatibilityError;
+  struct ReleaseEntry {
+    std::string tagName;
+    std::string releaseName;
+    std::string version;
+    std::string assetName;
+    std::string downloadUrl;
+    std::string digest;
+    std::string updatedAt;
+    size_t size = 0;
+    ReleaseVariant variant = ReleaseVariant::Standard;
+    bool prerelease = false;
+    bool installable = true;
   };
 
  private:
   bool updateAvailable = false;
+  bool releaseSelected = false;
+  bool releasesTruncated = false;
   std::string latestVersion;
   std::string otaUrl;
   size_t otaSize = 0;
   size_t processedSize = 0;
   size_t totalSize = 0;
   bool render = false;
-  bool factoryResetOnInstall = false;
+  int lastHttpStatus = 0;
   const std::atomic<bool>* cancelRequested = nullptr;
-  std::vector<FeatureStoreEntry> featureStoreEntries;
+  std::vector<ReleaseEntry> releases;
+  ReleaseEntry selectedEntry;
   String selectedBundleId;
-  String selectedFeatureFlags;
   String selectedChecksum;
   String lastError;
 
@@ -53,10 +59,6 @@ class OtaUpdater {
     UNVERIFIED_ERROR,
   };
 
-  static constexpr const char* CATALOG_UNAVAILABLE_ERROR = "Feature store catalog unavailable";
-  static constexpr const char* BUNDLE_UNAVAILABLE_ERROR = "Selected bundle unavailable";
-  static constexpr const char* INCOMPATIBLE_BUNDLE_ERROR = "Selected bundle incompatible with this device";
-
   size_t getOtaSize() const { return otaSize; }
 
   size_t getProcessedSize() const { return processedSize; }
@@ -65,17 +67,20 @@ class OtaUpdater {
 
   bool getRender() const { return render; }
 
-  bool willFactoryResetOnInstall() const { return factoryResetOnInstall; }
+  bool willFactoryResetOnInstall() const { return false; }
 
   OtaUpdater() = default;
   bool isUpdateNewer() const;
   const std::string& getLatestVersion() const;
+  http_fetch::Reason loadReleases();
+  const std::vector<ReleaseEntry>& getReleases() const;
+  bool areReleasesTruncated() const { return releasesTruncated; }
+  bool selectRelease(size_t index);
+  const ReleaseEntry& getSelectedRelease() const { return selectedEntry; }
+  bool hasSelectedRelease() const { return releaseSelected; }
   OtaUpdaterError checkForUpdate();
   OtaUpdaterError installUpdate();
-  bool loadFeatureStoreCatalog();
-  bool hasFeatureStoreCatalog() const;
-  const std::vector<FeatureStoreEntry>& getFeatureStoreEntries() const;
-  bool selectFeatureStoreBundleByIndex(size_t index);
   const String& getLastError() const;
+  int getLastHttpStatus() const { return lastHttpStatus; }
   void setCancelFlag(const std::atomic<bool>* cancelFlag) { cancelRequested = cancelFlag; }
 };

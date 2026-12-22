@@ -138,11 +138,13 @@ jobs:
       - name: Report firmware size
         if: steps.reuse.outputs.found != 'true'
         run: |
-          echo "### Firmware Size (${{ matrix.profile }})" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          ls -lh .pio/build/custom/firmware.bin >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
+          {
+            echo "### Firmware Size (${{ matrix.profile }})"
+            echo ""
+            echo '```'
+            ls -lh .pio/build/custom/firmware.bin
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Prepare artifact
         if: steps.reuse.outputs.found != 'true'
@@ -194,8 +196,8 @@ jobs:
           COUNT=$(git rev-list --count HEAD)
           COUNT=$((COUNT > 99999 ? 99999 : COUNT))
           BASE=$(grep -E '^version\s*=' platformio.ini | head -n1 | cut -d= -f2 | tr -d '[:space:]')
-          echo "version=${BASE}-dev+${COUNT}" >> $GITHUB_OUTPUT
-          echo "GIT_COMMIT_COUNT=${COUNT}" >> $GITHUB_ENV
+          echo "version=${BASE}-dev+${COUNT}" >> "$GITHUB_OUTPUT"
+          echo "GIT_COMMIT_COUNT=${COUNT}" >> "$GITHUB_ENV"
 
       - name: Check for reusable build artifact
         id: reuse
@@ -342,10 +344,35 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p channel
-          standard_firmware="$(find artifacts/latest-standard -name 'firmware-*.bin' -type f | sort | tail -n1)"
-          lean_firmware="$(find artifacts/lean -name 'firmware-*.bin' -type f | sort | tail -n1)"
-          full_firmware="$(find artifacts/full -name 'firmware-*.bin' -type f | sort | tail -n1)"
-          cp "$standard_firmware" "channel/$(basename "$standard_firmware")"
+          shopt -s nullglob
+          standard_matches=(artifacts/latest-standard/firmware-*.bin)
+          lean_matches=(artifacts/lean/firmware-*.bin)
+          full_matches=(artifacts/full/firmware-*.bin)
+          if [ "${#standard_matches[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly 1 latest-standard firmware-*.bin, found ${#standard_matches[@]}"
+            exit 1
+          fi
+          if [ "${#lean_matches[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly 1 lean firmware-*.bin, found ${#lean_matches[@]}"
+            exit 1
+          fi
+          if [ "${#full_matches[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly 1 full firmware-*.bin, found ${#full_matches[@]}"
+            exit 1
+          fi
+          standard_firmware="${standard_matches[0]}"
+          lean_firmware="${lean_matches[0]}"
+          full_firmware="${full_matches[0]}"
+          standard_base="$(basename "$standard_firmware")"
+          if [[ ! "$standard_base" =~ ^firmware-[0-9]{8}-[0-9a-fA-F]{7,40}\.bin$ ]]; then
+            echo "::error::Unexpected standard firmware filename: $standard_base"
+            exit 1
+          fi
+          if [ ! -f artifacts/latest-standard/partitions.bin ]; then
+            echo "::error::Missing artifacts/latest-standard/partitions.bin"
+            exit 1
+          fi
+          cp "$standard_firmware" "channel/$standard_base"
           cp "$standard_firmware" channel/madeinalab.bin
           cp "$standard_firmware" channel/crosspoint-standard.bin
           cp artifacts/latest-standard/partitions.bin channel/crosspoint-partitions.bin
@@ -379,4 +406,5 @@ jobs:
           prerelease: true
           draft: false
           generate_release_notes: false
+          fail_on_unmatched_files: true
           files: channel/*.bin

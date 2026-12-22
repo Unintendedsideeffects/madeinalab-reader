@@ -220,14 +220,3 @@ def test_configurator_does_not_accept_removed_extended_fonts_query_alias():
 
     assert 'params.get("extended_fonts")' not in html
     assert "legacyExtendedFonts" not in html
-
-
-def test_ota_catalog_uses_explicit_font_feature_keys():
-    root = Path(__file__).resolve().parents[1]
-    catalog = root / "docs/ota/feature-store-catalog.json"
-
-    text = catalog.read_text()
-
-    assert "extended_fonts" not in text
-    assert "bookerly_fonts" in text
-    assert "lexenddeca_fonts" in text

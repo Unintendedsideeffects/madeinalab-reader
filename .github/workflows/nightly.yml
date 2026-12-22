@@ -62,8 +62,8 @@ jobs:
         run: |
           DATE=$(date -u +%Y%m%d)
           BASE=$(grep -E '^version\s*=' platformio.ini | head -n1 | cut -d= -f2 | tr -d '[:space:]')
-          echo "BUILD_DATE=${DATE}" >> $GITHUB_ENV
-          echo "CHANNEL_VERSION=${BASE}-nightly+${DATE}" >> $GITHUB_ENV
+          echo "BUILD_DATE=${DATE}" >> "$GITHUB_ENV"
+          echo "CHANNEL_VERSION=${BASE}-nightly+${DATE}" >> "$GITHUB_ENV"
 
       - name: Build firmware (nightly)
         run: |
@@ -76,6 +76,27 @@ jobs:
             --log pio.log \
             --firmware .pio/build/gh_nightly/firmware.bin \
             --min-headroom-kb 64
+
+      - name: Verify nightly firmware artifact
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(firmware/firmware-*.bin)
+          if [ "${#files[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly 1 firmware/firmware-*.bin artifact, found ${#files[@]}"
+            exit 1
+          fi
+          base="$(basename "${files[0]}")"
+          if [[ ! "$base" =~ ^firmware-[0-9]{8}-[0-9a-fA-F]{7,40}\.bin$ ]]; then
+            echo "::error::Unexpected nightly firmware filename: $base"
+            exit 1
+          fi
+          for required in .pio/build/gh_nightly/partitions.bin .pio/build/gh_nightly/bootloader.bin; do
+            if [ ! -f "$required" ]; then
+              echo "::error::Missing required nightly artifact: $required"
+              exit 1
+            fi
+          done
 
       - name: Remove existing nightly assets (if any)
         env:
@@ -99,8 +120,9 @@ jobs:
           generate_release_notes: false
           draft: false
           prerelease: true
+          fail_on_unmatched_files: true
           files: |
-            .pio/build/gh_nightly/firmware-*.bin
+            firmware/firmware-*.bin
             .pio/build/gh_nightly/partitions.bin
             .pio/build/gh_nightly/bootloader.bin
 

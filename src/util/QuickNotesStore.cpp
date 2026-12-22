@@ -2,6 +2,7 @@
 
 #include <HalStorage.h>
 
+#include <algorithm>
 #include <cctype>
 
 #include "SpiBusMutex.h"
@@ -79,9 +80,7 @@ Result writeLocked(const Notes& notes) {
 
 std::string normalize(const std::string& text) {
   std::string result = text;
-  for (char& c : result) {
-    if (c == '\r' || c == '\n') c = ' ';
-  }
+  std::replace_if(result.begin(), result.end(), [](const char c) { return c == '\r' || c == '\n'; }, ' ');
   size_t start = 0;
   while (start < result.size() && std::isspace(static_cast<unsigned char>(result[start]))) ++start;
   size_t end = result.size();

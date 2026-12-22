@@ -3,6 +3,8 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "ReleaseAssetName.h"
+
 namespace {
 
 void safeCopy(char* dst, size_t dstSize, const char* src, size_t srcLen) {
@@ -12,39 +14,7 @@ void safeCopy(char* dst, size_t dstSize, const char* src, size_t srcLen) {
 }
 
 bool isFirmwareAssetName(const char* name) {
-  if (strcmp(name, "firmware.bin") == 0) {
-    return true;
-  }
-
-  constexpr char prefix[] = "firmware-";
-  constexpr char suffix[] = ".bin";
-  constexpr size_t dateLength = 8;
-  constexpr size_t minShaLength = 7;
-  const size_t prefixLength = strlen(prefix);
-  const size_t suffixLength = strlen(suffix);
-  const size_t nameLength = name ? strlen(name) : 0;
-  const size_t minLength = prefixLength + dateLength + 1 + minShaLength + suffixLength;
-
-  if (nameLength < minLength || strncmp(name, prefix, prefixLength) != 0 ||
-      strcmp(name + nameLength - suffixLength, suffix) != 0 || name[prefixLength + dateLength] != '-') {
-    return false;
-  }
-
-  for (size_t i = prefixLength; i < prefixLength + dateLength; ++i) {
-    if (name[i] < '0' || name[i] > '9') {
-      return false;
-    }
-  }
-
-  for (size_t i = prefixLength + dateLength + 1; i < nameLength - suffixLength; ++i) {
-    const char ch = name[i];
-    const bool isHex = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
-    if (!isHex) {
-      return false;
-    }
-  }
-
-  return true;
+  return name != nullptr && (strcmp(name, "firmware.bin") == 0 || release_asset::isVersionedFirmwareBin(name));
 }
 
 }  // namespace

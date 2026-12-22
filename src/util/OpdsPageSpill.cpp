@@ -4,6 +4,7 @@
 #include <Logging.h>
 #include <Serialization.h>
 
+#include <algorithm>
 #include <string>
 #include <utility>
 
@@ -64,12 +65,12 @@ bool save(const std::vector<OpdsEntry>& entries, const int selectorIndex, const 
     LOG_WRN(kLogTag, "Refusing to spill %zu entries (cap %zu)", entries.size(), kMaxEntries);
     return false;
   }
-  for (const auto& entry : entries) {
-    if (entry.title.size() > kMaxStringBytes || entry.author.size() > kMaxStringBytes ||
-        entry.href.size() > kMaxStringBytes || entry.id.size() > kMaxStringBytes) {
-      LOG_WRN(kLogTag, "Refusing to spill oversized entry string");
-      return false;
-    }
+  if (std::any_of(entries.begin(), entries.end(), [](const OpdsEntry& entry) {
+        return entry.title.size() > kMaxStringBytes || entry.author.size() > kMaxStringBytes ||
+               entry.href.size() > kMaxStringBytes || entry.id.size() > kMaxStringBytes;
+      })) {
+    LOG_WRN(kLogTag, "Refusing to spill oversized entry string");
+    return false;
   }
 
   SpiBusMutex::Guard guard;

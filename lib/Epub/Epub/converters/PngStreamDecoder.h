@@ -472,9 +472,10 @@ StreamDecodeResult decodePngStream(ByteSource& src, int dstHeight, RowCallback&&
           res.error = DecodeError::OutOfMemory;
           return res;
         }
-        std::memset(palette.get(), 0, 768);
-        std::memset(palette.get() + 768, 0xFF, 256);
-        if (!detail::readExact(src, palette.get(), len) || !src.skip(src.ctx, 4)) {
+        uint8_t* const paletteData = palette.get();
+        std::memset(paletteData, 0, 768);
+        std::memset(paletteData + 768, 0xFF, 256);
+        if (!detail::readExact(src, paletteData, len) || !src.skip(src.ctx, 4)) {
           res.error = DecodeError::CorruptStream;
           return res;
         }
@@ -492,11 +493,13 @@ StreamDecodeResult decodePngStream(ByteSource& src, int dstHeight, RowCallback&&
             res.error = DecodeError::OutOfMemory;
             return res;
           }
-          std::memset(palette.get(), 0, 768);
-          std::memset(palette.get() + 768, 0xFF, 256);
+          uint8_t* const paletteInit = palette.get();
+          std::memset(paletteInit, 0, 768);
+          std::memset(paletteInit + 768, 0xFF, 256);
         }
+        uint8_t* const paletteData = palette.get();
         const size_t alphaLen = std::min<size_t>(len, 256u);
-        if (alphaLen > 0 && !detail::readExact(src, palette.get() + 768, alphaLen)) {
+        if (alphaLen > 0 && !detail::readExact(src, paletteData + 768, alphaLen)) {
           res.error = DecodeError::CorruptStream;
           return res;
         }

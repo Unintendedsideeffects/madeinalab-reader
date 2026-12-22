@@ -12,7 +12,7 @@ matches what src/main.cpp now expects:
   * HalGPIO::WakeupReason gains the TimerRefresh enumerator (timed sleep refresh).
   * HalPowerManager::startDeepSleep gains the 2-arg overload
     (HalGPIO&, uint64_t timerWakeupMicros = 0); the simulator ignores the timer.
-  * OtaUpdater gains non-destructive feature-store catalog stubs.
+  * OtaUpdater gains non-destructive release-list picker stubs.
   * Simulator image-mock OOM: malloc-backed pixel buffers, header-only probes, and deferred PNG decoding.
 
 Each edit is guarded so re-running (or a fresh libdep checkout that already
@@ -206,19 +206,12 @@ def patch_simulator_hal(env):
         marker="OtaUpdater::installUpdate() {",
     )
 
-    # 5c) Feature-store OTA methods added after the pinned simulator revision.
-    #     Keep native runs offline and expose a useful unsupported diagnostic.
-    _replace_once(
-        os.path.join(src, "simulator_ota.cpp"),
-        "OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {\n"
-        '  LOG_DBG("OTA", "[SIM] OTA check is non-destructive; reporting no update");\n'
-        "  return NO_UPDATE;\n"
-        "}",
-        "OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {\n"
-        '  LOG_DBG("OTA", "[SIM] OTA check is non-destructive; reporting no update");\n'
-        "  return NO_UPDATE;\n"
-        "}\n\n"
-        "bool OtaUpdater::loadFeatureStoreCatalog() {\n"
+    # 5c) Release-list OTA methods added after the pinned simulator revision.
+    #     First migrate any cached simulator_ota.cpp that still carries the
+    #     retired feature-store stubs, then patch from the upstream anchor.
+    sim_ota_path = os.path.join(src, "simulator_ota.cpp")
+    legacy_feature_store_block = (
+        "\n\nbool OtaUpdater::loadFeatureStoreCatalog() {\n"
         "  featureStoreEntries.clear();\n"
         "  lastError = CATALOG_UNAVAILABLE_ERROR;\n"
         "  return false;\n"
@@ -231,8 +224,82 @@ def patch_simulator_hal(env):
         "  lastError = BUNDLE_UNAVAILABLE_ERROR;\n"
         "  return false;\n"
         "}\n"
+        "const String& OtaUpdater::getLastError() const { return lastError; }"
+    )
+    if os.path.isfile(sim_ota_path):
+        with open(sim_ota_path, "r", encoding="utf-8") as f:
+            sim_ota_text = f.read()
+        if legacy_feature_store_block in sim_ota_text:
+            with open(sim_ota_path, "w", encoding="utf-8") as f:
+                f.write(sim_ota_text.replace(legacy_feature_store_block, "", 1))
+
+    _replace_once(
+        sim_ota_path,
+        "OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {\n"
+        '  LOG_DBG("OTA", "[SIM] OTA check is non-destructive; reporting no update");\n'
+        "  return NO_UPDATE;\n"
+        "}",
+        "OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {\n"
+        '  LOG_DBG("OTA", "[SIM] OTA check is non-destructive; reporting no update");\n'
+        "  return NO_UPDATE;\n"
+        "}\n\n"
+        "http_fetch::Reason OtaUpdater::loadReleases() {\n"
+        "  releases.clear();\n"
+        "  releasesTruncated = false;\n"
+        '  lastError = "";\n'
+        "  lastHttpStatus = 200;\n"
+        "  ReleaseEntry latestStd;\n"
+        '  latestStd.tagName = "latest";\n'
+        '  latestStd.releaseName = "1.4.1-dev+9999";\n'
+        '  latestStd.version = "1.4.1-dev+9999";\n'
+        '  latestStd.assetName = "firmware-20261222-39072d6.bin";\n'
+        '  latestStd.downloadUrl = "https://example.invalid/latest/firmware-20261222-39072d6.bin";\n'
+        '  latestStd.digest = "sha256:0000000000000000000000000000000000000000000000000000000000000001";\n'
+        '  latestStd.updatedAt = "2026-12-22T12:00:00Z";\n'
+        "  latestStd.size = 3800000;\n"
+        "  latestStd.variant = ReleaseVariant::Standard;\n"
+        "  latestStd.prerelease = true;\n"
+        "  latestStd.installable = true;\n"
+        "  releases.push_back(latestStd);\n"
+        "  ReleaseEntry latestFull = latestStd;\n"
+        '  latestFull.assetName = "crosspoint-full.bin";\n'
+        '  latestFull.downloadUrl = "https://example.invalid/latest/crosspoint-full.bin";\n'
+        "  latestFull.size = 4200000;\n"
+        "  latestFull.variant = ReleaseVariant::Full;\n"
+        "  releases.push_back(latestFull);\n"
+        "  ReleaseEntry stableStd;\n"
+        '  stableStd.tagName = "v1.4.0";\n'
+        '  stableStd.releaseName = "1.4.0";\n'
+        '  stableStd.version = "1.4.0";\n'
+        '  stableStd.assetName = "firmware-20261101-abcdef1.bin";\n'
+        '  stableStd.downloadUrl = "https://example.invalid/v1.4.0/firmware-20261101-abcdef1.bin";\n'
+        '  stableStd.digest = "sha256:0000000000000000000000000000000000000000000000000000000000000002";\n'
+        '  stableStd.updatedAt = "2026-11-01T08:00:00Z";\n'
+        "  stableStd.size = 3600000;\n"
+        "  stableStd.variant = ReleaseVariant::Standard;\n"
+        "  stableStd.prerelease = false;\n"
+        "  stableStd.installable = true;\n"
+        "  releases.push_back(stableStd);\n"
+        "  return http_fetch::Reason::Ok;\n"
+        "}\n"
+        "const std::vector<OtaUpdater::ReleaseEntry>& OtaUpdater::getReleases() const { return releases; }\n"
+        "bool OtaUpdater::selectRelease(size_t index) {\n"
+        "  if (index >= releases.size() || !releases[index].installable) {\n"
+        '    lastError = "Selected release unavailable";\n'
+        "    return false;\n"
+        "  }\n"
+        "  selectedEntry = releases[index];\n"
+        "  releaseSelected = true;\n"
+        "  updateAvailable = true;\n"
+        "  latestVersion = selectedEntry.version;\n"
+        "  otaUrl = selectedEntry.downloadUrl;\n"
+        "  otaSize = selectedEntry.size;\n"
+        "  totalSize = selectedEntry.size;\n"
+        "  selectedChecksum = selectedEntry.digest.c_str();\n"
+        "  return true;\n"
+        "}\n"
         "const String& OtaUpdater::getLastError() const { return lastError; }",
-        marker="OtaUpdater::loadFeatureStoreCatalog()",
+        marker="OtaUpdater::loadReleases()",
     )
 
     # 5d) HalFile::getModifyDateTime: fork API the sim mock lacks; stub as

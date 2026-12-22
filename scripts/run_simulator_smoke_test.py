@@ -87,9 +87,6 @@ def resolve_program(env_name: str = "simulator") -> Path:
     return next((candidate for candidate in candidates if candidate.is_file()), candidates[0])
 
 
-PROGRAM = resolve_program()
-
-
 def build_simulator(env_name: str = "simulator") -> None:
     print(f"Building {env_name}...", flush=True)
     proc = subprocess.run(["bash", "scripts/pio-locked.sh", "run", "-e", env_name], cwd=ROOT)

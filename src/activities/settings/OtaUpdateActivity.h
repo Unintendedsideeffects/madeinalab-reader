@@ -4,19 +4,20 @@
 
 #include <atomic>
 #include <cstddef>
+#include <vector>
 
 #include "activities/Activity.h"
 #include "network/ota/OtaUpdater.h"
+#include "util/ButtonNavigator.h"
 
 class OtaUpdateActivity : public Activity {
   enum State {
     WIFI_SELECTION,
-    LOADING_FEATURE_STORE,
-    SELECTING_FEATURE_STORE_BUNDLE,
-    CHECKING_FOR_UPDATE,
+    CHECKING_RELEASES,
+    SELECTING_RELEASE,
     WAITING_CONFIRMATION,
     UPDATE_IN_PROGRESS,
-    NO_UPDATE,
+    EMPTY_LIST,
     FAILED,
     FINISHED,
     SHUTTING_DOWN
@@ -25,27 +26,32 @@ class OtaUpdateActivity : public Activity {
   // Can't initialize this to 0 or the first render doesn't happen
   static constexpr unsigned int UNINITIALIZED_PERCENTAGE = 111;
 
-  enum class OtaWorkerCmd { NONE, LOAD_CATALOG, CHECK_UPDATE, INSTALL_UPDATE };
+  enum class OtaWorkerCmd { NONE, LOAD_RELEASES, INSTALL_UPDATE };
 
   State state = WIFI_SELECTION;
   unsigned int lastUpdaterPercentage = UNINITIALIZED_PERCENTAGE;
   OtaUpdater updater;
-  size_t selectedBundleIndex = 0;
-  bool usingFeatureStore = false;
+  ButtonNavigator buttonNavigator;
+  std::vector<OtaUpdater::ReleaseEntry> displayReleases;
+  OtaUpdater::ReleaseEntry confirmedEntry;
+  int selectedReleaseIndex = 0;
+  bool displayTruncated = false;
+  bool failedDuringInstall = false;
   unsigned long restartAtMs = 0;
-  // Translated detail for the FAILED screen. getLastError() carries an
-  // untranslated diagnostic string; where we can name the cause precisely we
-  // show a localized line instead. nullptr means fall back to getLastError().
   const char* failedDetail = nullptr;
 
-  // Worker task for background OTA operations
+  // Worker task for background OTA operations (created after Wi-Fi connects).
   TaskHandle_t otaWorkerTaskHandle = nullptr;
   std::atomic<bool> workerExitRequested{false};
   std::atomic<bool> workerHasExited{false};
   std::atomic<OtaWorkerCmd> workerCmd{OtaWorkerCmd::NONE};
 
+  bool ensureWorkerTask();
+  void startLoadReleases(const char* reclaimStage);
+  void startInstallUpdate(const char* reclaimStage);
   void onWifiSelectionComplete(bool success);
   static void otaWorkerTrampoline(void* param);
+  bool waitForRenderLockOrExit();
   void otaWorkerLoop();
   void dispatchWorker(OtaWorkerCmd cmd);
 
@@ -56,9 +62,7 @@ class OtaUpdateActivity : public Activity {
   void onExit() override;
   void loop() override;
   void render(RenderLock&&) override;
-  bool preventAutoSleep() override {
-    return state == LOADING_FEATURE_STORE || state == CHECKING_FOR_UPDATE || state == UPDATE_IN_PROGRESS;
-  }
+  bool preventAutoSleep() override { return state == CHECKING_RELEASES || state == UPDATE_IN_PROGRESS; }
   bool skipLoopDelay() override { return true; }  // Prevent power-saving mode
   bool blocksBackgroundServer() override { return true; }
 };
