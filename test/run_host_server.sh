@@ -31,41 +31,57 @@ if [ ! -d "$ARDUINOJSON_DIR" ]; then
   exit 1
 fi
 
-g++ -std=c++20 -O2 -Wno-narrowing \
-  -DCROSSPOINT_HOST_BUILD=1 \
-  -fsanitize=address,undefined \
-  -fno-omit-frame-pointer \
-  -pthread \
-  -I"$BUILD_DIR" \
-  -I"$ROOT_DIR" \
-  -I"$ROOT_DIR/test" \
-  -I"$ROOT_DIR/test/host_server" \
-  -I"$ROOT_DIR/test/mock" \
-  -I"$ROOT_DIR/include" \
-  -I"$ROOT_DIR/src" \
-  -I"$ROOT_DIR/lib/FsHelpers" \
-  -I"$ROOT_DIR/lib/Memory" \
-  -I"$ROOT_DIR/lib/third_party/cpp-httplib" \
-  -I"$ARDUINOJSON_DIR" \
-  "$ROOT_DIR/test/host_server/main.cpp" \
-  "$ROOT_DIR/test/host_server/HostWebServer.cpp" \
-  "$ROOT_DIR/test/host_server/HostStorage.cpp" \
-  "$ROOT_DIR/test/host_server/HostSettingsApi.cpp" \
-  "$ROOT_DIR/test/mock/FeatureModuleHooks.cpp" \
-  "$ROOT_DIR/src/network/server/CoreWebRoutes.cpp" \
-  "$ROOT_DIR/src/network/server/FileListApi.cpp" \
-  "$ROOT_DIR/src/network/server/DirScan.cpp" \
-  "$ROOT_DIR/src/network/server/FileMutationApi.cpp" \
-  "$ROOT_DIR/src/network/server/FileRoutes.cpp" \
-  "$ROOT_DIR/src/network/server/FileReadApi.cpp" \
-  "$ROOT_DIR/src/network/server/UploadApi.cpp" \
-  "$ROOT_DIR/src/network/http/BufferedHttpUpload.cpp" \
-  "$ROOT_DIR/src/network/server/SettingsSnapshotApi.cpp" \
-  "$ROOT_DIR/src/util/InputValidation.cpp" \
-  "$ROOT_DIR/src/util/PathUtils.cpp" \
-  "$ROOT_DIR/src/util/SafeReplace.cpp" \
-  "$ROOT_DIR/lib/FsHelpers/FsHelpers.cpp" \
-  -o "$BINARY"
+source "$ROOT_DIR/test/lib/parallel_build.sh"
+
+SERVER_COMPILE_FLAGS=(
+  -std=c++20 -O2 -Wno-narrowing
+  -DCROSSPOINT_HOST_BUILD=1
+  -fsanitize=address,undefined
+  -fno-omit-frame-pointer
+  -pthread
+  -I"$BUILD_DIR"
+  -I"$ROOT_DIR"
+  -I"$ROOT_DIR/test"
+  -I"$ROOT_DIR/test/host_server"
+  -I"$ROOT_DIR/test/mock"
+  -I"$ROOT_DIR/include"
+  -I"$ROOT_DIR/src"
+  -I"$ROOT_DIR/lib/FsHelpers"
+  -I"$ROOT_DIR/lib/Memory"
+  -I"$ROOT_DIR/lib/third_party/cpp-httplib"
+  -I"$ARDUINOJSON_DIR"
+)
+
+SERVER_SOURCES=(
+  "$ROOT_DIR/test/host_server/main.cpp"
+  "$ROOT_DIR/test/host_server/HostWebServer.cpp"
+  "$ROOT_DIR/test/host_server/HostStorage.cpp"
+  "$ROOT_DIR/test/host_server/HostSettingsApi.cpp"
+  "$ROOT_DIR/test/mock/FeatureModuleHooks.cpp"
+  "$ROOT_DIR/src/network/server/CoreWebRoutes.cpp"
+  "$ROOT_DIR/src/network/server/FileListApi.cpp"
+  "$ROOT_DIR/src/network/server/DirScan.cpp"
+  "$ROOT_DIR/src/network/server/FileMutationApi.cpp"
+  "$ROOT_DIR/src/network/server/FileRoutes.cpp"
+  "$ROOT_DIR/src/network/server/FileReadApi.cpp"
+  "$ROOT_DIR/src/network/server/UploadApi.cpp"
+  "$ROOT_DIR/src/network/http/BufferedHttpUpload.cpp"
+  "$ROOT_DIR/src/network/server/SettingsSnapshotApi.cpp"
+  "$ROOT_DIR/src/util/InputValidation.cpp"
+  "$ROOT_DIR/src/util/PathUtils.cpp"
+  "$ROOT_DIR/src/util/SafeReplace.cpp"
+  "$ROOT_DIR/lib/FsHelpers/FsHelpers.cpp"
+)
+
+SERVER_LINK_FLAGS=(
+  -std=c++20 -O2
+  -fsanitize=address,undefined
+  -fno-omit-frame-pointer
+  -pthread
+)
+
+parallel_build_cxx "$ROOT_DIR" "$BUILD_DIR/obj_server" "$BINARY" \
+  SERVER_COMPILE_FLAGS SERVER_LINK_FLAGS SERVER_SOURCES
 
 PORT="$(python3 - <<'PY'
 import socket
